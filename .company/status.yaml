@@ -1,11 +1,11 @@
 # Company status report: read by the Company dashboard and checked before every PR.
 # Keep it current (at least every 14 days). See /project-status in the Company workspace.
 schema: 1
-updated: 2026-11-26
-goal: "M0: offline playground page with Arabic and English spelling and real-word fixes, plus an evaluation harness"
+updated: 2026-11-29
+goal: "M0: offline playground page with Arabic and English spelling and real-word fixes, an Arabic spelling check for words the model doesn't know, plus an evaluation harness"
 due: 2026-12-08
-progress: 85
-progress_note: "Core (#5), model delivery (#6), checkers (#7), evaluation (#10, merged; Arabic sets await the owner's review) and playground page (#8) done; offline (#9) in review; then M0 wrap-up and the 0.1.0 release"
+progress: 70
+progress_note: "Core, models, checkers, evaluation, playground (#8) and offline (#9) done. Arabic spelling added to M0 on 2026-11-29: test sets v2 (#17) in review, then the spelling check (#18) and the 0.1.0 release"
 health: on-track
 blockers:
 next_release: "0.1.0"

@@ -31,6 +31,25 @@ differs from what was typed.
 Below the table the runner lists every false alarm, wrong fix and miss with its
 case id; `report.json` also has the correct fixes.
 
+### Per kind of mistake
+
+Each error set also gets a table by kind of mistake ([AgDR-0009](../docs/agdr/AgDR-0009-error-kinds.md)).
+The kind comes from the typed and expected letters: `hamza`, `taa-marbuta`,
+`alef-maqsura`, `sound-alike` (س / ص, ت / ط, …), `dots` (letters of one shape
+that differ only in dots: ب ت ث ن ي, ج ح خ, ف ق, …), `keyboard` (neighbouring
+keys, such as ف / غ), `letter`, `swap`, `extra-letter`, `missing-letter`,
+`mixed` (letters of different kinds in one word) and `other`. A case may
+declare its `"kind"`; the loader rejects it if a word in it is of another
+kind. `written-form` (`لاكن` for `لكن`) can't be seen in the letters, so it is
+only ever declared.
+
+Precision per kind is fixed / (fixed + wrong fixes). A change to a correct word
+has no kind, so false alarms are counted per set only, on the clean sets.
+
+For Arabic sets the runner also looks each typed mistake up in the Arabic
+model's `vocab.txt`: the model only judges words it knows, so the line
+"Words the Arabic model doesn't know" shows how many mistakes it can't fix at all.
+
 ## Sets
 
 Each line of a `.jsonl` set is one case:
@@ -47,11 +66,14 @@ clean set whose `expected` differs from its `text`.
 |---|---|---|
 | `en-errors` | misspellings and real-word errors, one or two per sentence | 151 sentences, 1,224 words |
 | `en-clean` | correct English, many sentences using commonly confused words correctly | 150 sentences, 1,216 words |
-| `ar-errors` | hamza, taa marbuta, alef maqsura, sound-alike letters, letter swaps; some with English words inside | 150 sentences, 894 words |
-| `ar-clean` | correct MSA: names such as علي, words like ظل / ضل and سورة / صورة, diacritics, tatweel, Arabic-Indic digits, English words inside | 150 sentences, 861 words |
+| `ar-errors` | hamza, taa marbuta, alef maqsura, sound-alike letters, letter swaps; some with English words inside (seed-v1). Dot mistakes, keyboard slips and common written forms such as `لاكن`, most in words the model doesn't know (seed-v2) | 210 sentences, 1,184 words |
+| `ar-clean` | correct MSA: names such as علي, words like ظل / ضل and سورة / صورة, diacritics, tatweel, Arabic-Indic digits, English words inside (seed-v1). Correct words one dot or key away from another word, and rare forms the model doesn't know, such as `وبالشركة` (seed-v2) | 180 sentences, 1,013 words |
+| `ar-owner-text` | the owner's text: 18 sentences, each typed about four times with heavy typos (nearly all dots) | 72 sentences, 984 words |
 
-All four were written for ArabicCheck (MIT); nothing is copied from another
-corpus. `sets.json` lists them with their source and licence.
+The first four were written for ArabicCheck (MIT); nothing is copied from another
+corpus. `ar-owner-text` was provided by the owner for ArabicCheck. `sets.json`
+lists them with their source and licence. `إنشاء الله` for `إن شاء الله` can't be
+a case yet: it changes the number of words, which the M0 scorer doesn't handle.
 
 ### Review of the Arabic sets
 

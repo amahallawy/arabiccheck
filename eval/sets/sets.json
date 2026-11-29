@@ -20,7 +20,7 @@
     "file": "ar-errors.jsonl",
     "lang": "ar",
     "kind": "errors",
-    "source": "Written for ArabicCheck by Claude (seed-v1): hamza, taa marbuta, alef maqsura, sound-alike letters and typos; some with English words inside",
+    "source": "Written for ArabicCheck by Claude (seed-v1): hamza, taa marbuta, alef maqsura, sound-alike letters and typos; some with English words inside. seed-v2: dot mistakes, keyboard slips and common written forms, each case naming its kind",
     "licence": "MIT"
   },
   {
@@ -28,7 +28,16 @@
     "file": "ar-clean.jsonl",
     "lang": "ar",
     "kind": "clean",
-    "source": "Written for ArabicCheck by Claude (seed-v1): correct MSA, including names, diacritics, tatweel, Arabic-Indic digits and English words inside",
+    "source": "Written for ArabicCheck by Claude (seed-v1): correct MSA, including names, diacritics, tatweel, Arabic-Indic digits and English words inside. seed-v2: correct words one dot or key away from another word, and rare forms the model doesn't know",
     "licence": "MIT"
+  },
+  {
+    "name": "ar-owner-text",
+    "file": "ar-owner-text.jsonl",
+    "lang": "ar",
+    "kind": "errors",
+    "source": "Provided by the owner for ArabicCheck (2026-11-29): 18 sentences, each typed about four times with heavy typos, mostly dots and neighbouring keys",
+    "licence": "MIT",
+    "reviewed": { "by": "owner", "on": "2026-11-29" }
   }
 ]

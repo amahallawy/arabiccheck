@@ -13,7 +13,8 @@ import { loadArabicChecker } from "@arabiccheck/checker-ar";
 import { loadEnglishChecker } from "@arabiccheck/checker-en";
 import type { Suggestion } from "@arabiccheck/core";
 import { createHandler, type FromWorker } from "@arabiccheck/worker";
-import { startModelServer } from "../../scripts/lib/model-server.ts";
+import { MODELS_DIR, startModelServer } from "../../scripts/lib/model-server.ts";
+import { bareWord } from "./kinds.ts";
 import { formatReport, toJson, type SetRun } from "./report.ts";
 import { addCounts, scoreCase, ZERO, type TokenEvent } from "./score.ts";
 import { parseCases, parseManifest, type SetInfo, type TestCase } from "./sets.ts";
@@ -49,14 +50,27 @@ async function pipeline(baseUrl: string, mode: Mode): Promise<Check> {
   };
 }
 
-async function score(set: SetInfo, cases: readonly TestCase[], check: Check, config: Mode, external: boolean): Promise<SetRun> {
+/** The words the Arabic model judges; anything else it leaves alone (AgDR-0009). */
+const arabicVocabulary = async (): Promise<ReadonlySet<string>> =>
+  new Set((await readFile(join(MODELS_DIR, "ar", "vocab.txt"), "utf8")).split(/\r?\n/));
+
+async function score(
+  set: SetInfo,
+  cases: readonly TestCase[],
+  check: Check,
+  config: Mode,
+  external: boolean,
+  vocab: ReadonlySet<string>,
+): Promise<SetRun> {
   const started = performance.now();
   let counts = ZERO;
   const events: TokenEvent[] = [];
   for (const testCase of cases) {
     const result = scoreCase(testCase, await check(testCase.text));
     counts = addCounts(counts, result.counts);
-    events.push(...result.events);
+    for (const e of result.events) {
+      events.push(testCase.lang === "ar" && e.kind !== undefined ? { ...e, known: vocab.has(bareWord(e.typed)) } : e);
+    }
   }
   return { set, config, external, cases: cases.length, counts, events, ms: performance.now() - started };
 }
@@ -91,11 +105,12 @@ async function main(): Promise<void> {
   try {
     const careful = await pipeline(server.baseUrl, "careful");
     const balanced = await pipeline(server.baseUrl, "balanced");
+    const vocab = await arabicVocabulary();
     const runs: SetRun[] = [];
     for (const { set, cases, external } of sets) {
-      runs.push(await score(set, cases, careful, "careful", external));
+      runs.push(await score(set, cases, careful, "careful", external, vocab));
       // A local set may mix languages; any English in it gets the comparison run.
-      if (cases.some((c) => c.lang === "en")) runs.push(await score(set, cases, balanced, "balanced", external));
+      if (cases.some((c) => c.lang === "en")) runs.push(await score(set, cases, balanced, "balanced", external, vocab));
     }
     console.log(formatReport(runs));
     await writeFile(values.json, `${JSON.stringify(toJson(runs, new Date().toISOString()), null, 2)}\n`);
