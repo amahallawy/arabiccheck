@@ -31,6 +31,8 @@ describe("errorKind", () => {
     ["بتتها", "بيتها", "dots"],
     // neighbouring keys on the Arabic keyboard
     ["تشفيل", "تشغيل", "keyboard"],
+    // neighbouring keys that also share a shape count as dots (dots comes first)
+    ["تشعيل", "تشغيل", "dots"],
     ["قلم", "ثلم", "keyboard"],
     ["سلم", "يلم", "keyboard"],
     // English keyboard neighbours, any case

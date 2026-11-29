@@ -36,7 +36,7 @@
     "file": "ar-owner-text.jsonl",
     "lang": "ar",
     "kind": "errors",
-    "source": "Provided by the owner for ArabicCheck (2026-11-29): 18 sentences, each typed about four times with heavy typos, mostly dots and neighbouring keys",
+    "source": "Provided by the owner for ArabicCheck (2026-11-29): 18 sentences, each typed about four times with heavy typos, nearly all letters of one shape typed with the wrong dots (many of them on neighbouring keys, which count as dots)",
     "licence": "MIT",
     "reviewed": { "by": "owner", "on": "2026-11-29" }
   }

@@ -37,14 +37,17 @@ the shipped Arabic model's `vocab.txt` (always current).
   - `taa-marbuta` (ه / ة), `alef-maqsura` (ي / ى);
   - `sound-alike`: letters often confused by sound (س / ص, ت / ط, د / ض, ذ / ز, ذ / ظ, ز / ظ, ث / س, ض / ظ, ق / ك, ح / ه);
   - `dots`: the letters share a shape and differ only in dots (ب ت ث ن ي, ج ح خ, د ذ, ر ز, س ش, ص ض, ط ظ, ع غ, ف ق);
-  - `keyboard`: neighbouring keys on the standard Arabic keyboard (ف / غ, ع / غ, …), or on QWERTY for English;
+  - `keyboard`: neighbouring keys on the standard Arabic keyboard (ف / غ, ك / م, …), or on QWERTY for English.
+    A pair that is both one shape and neighbouring keys (ع / غ, ف / ق, ب / ي, س / ش, ج / ح / خ) counts as
+    `dots`, because `dots` comes first: the letters can't tell a slip of the finger from a misread dot;
   - `letter`: any other single-letter swap; `swap`: two neighbouring letters swapped;
   - `extra-letter` / `missing-letter`; `mixed` when the differing letters fall into different kinds; `other`.
   When several letters differ and all are the same kind, the word gets that kind.
 - A case may **declare** `"kind"`. For a kind the classifier knows, the loader
   rejects the case unless every error word in it computes to that kind. The
   declared-only kind is `written-form` (`لاكن` → `لكن`, `هاذا` → `هذا`), which
-  overrides the computed kind. `إنشاء الله` → `إن شاء الله` changes the word
+  overrides the computed kind; since nothing can check it, a `written-form`
+  case must have exactly one mistake. `إنشاء الله` → `إن شاء الله` changes the word
   count, so it waits for the M2 scorer (AgDR-0004).
 - **Vocabulary**: `npm run eval` looks each typed Arabic error word up in the
   shipped `vocab.txt` (punctuation, diacritics and tatweel removed) and

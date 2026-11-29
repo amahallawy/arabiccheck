@@ -38,10 +38,11 @@ The kind comes from the typed and expected letters: `hamza`, `taa-marbuta`,
 `alef-maqsura`, `sound-alike` (س / ص, ت / ط, …), `dots` (letters of one shape
 that differ only in dots: ب ت ث ن ي, ج ح خ, ف ق, …), `keyboard` (neighbouring
 keys, such as ف / غ), `letter`, `swap`, `extra-letter`, `missing-letter`,
-`mixed` (letters of different kinds in one word) and `other`. A case may
-declare its `"kind"`; the loader rejects it if a word in it is of another
-kind. `written-form` (`لاكن` for `لكن`) can't be seen in the letters, so it is
-only ever declared.
+`mixed` (letters of different kinds in one word) and `other`. Dots are checked
+before keyboard, so neighbouring keys of one shape (ع / غ, ف / ق) count as
+`dots`. A case may declare its `"kind"`; the loader rejects it if a word in it
+is of another kind. `written-form` (`لاكن` for `لكن`) can't be seen in the
+letters, so it is only ever declared, on a case with exactly one mistake.
 
 Precision per kind is fixed / (fixed + wrong fixes). A change to a correct word
 has no kind, so false alarms are counted per set only, on the clean sets.

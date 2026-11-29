@@ -24,6 +24,13 @@ describe("a case's declared kind", () => {
     expect(parseCases(written, "ar-errors", "errors")[0]?.kind).toBe("written-form");
   });
 
+  it("written-form is rejected on a case with more than one mistake", () => {
+    const two = line({ text: "لاكن الجو جميب", expected: "لكن الجو جميل", kind: "written-form" });
+    expect(() => parseCases(two, "ar-errors", "errors")).toThrow(
+      /ar-errors:1: a written-form case must have exactly one mistake, this one has 2/,
+    );
+  });
+
   it("is rejected when unknown, or on a clean set", () => {
     expect(() => parseCases(line({ kind: "unknown-word" }), "ar-errors", "errors")).toThrow(/unknown kind "unknown-word"/);
     const clean = line({ text: "خرجت من البيت", kind: "dots" });

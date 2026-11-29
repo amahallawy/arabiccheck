@@ -84,7 +84,14 @@ export function parseCases(content: string, setName: string, kind: SetKind): Tes
     const wanted = tokens(testCase.expected).length;
     if (typed === 0) throw new Error(`${where}: text is empty`);
     if (typed !== wanted) throw new Error(`${where}: text has ${typed} tokens but expected has ${wanted}`);
-    if (testCase.kind !== undefined && testCase.kind !== "written-form") {
+    if (testCase.kind === "written-form") {
+      // The letters can't confirm a written form, so the case may hold only that one mistake.
+      const want = tokens(testCase.expected);
+      const mistakes = tokens(testCase.text).filter((word, i) => word !== want[i]).length;
+      if (mistakes !== 1) {
+        throw new Error(`${where}: a written-form case must have exactly one mistake, this one has ${mistakes}`);
+      }
+    } else if (testCase.kind !== undefined) {
       const want = tokens(testCase.expected);
       tokens(testCase.text).forEach((word, i) => {
         const right = want[i] ?? word;
