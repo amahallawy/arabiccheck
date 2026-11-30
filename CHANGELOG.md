@@ -9,6 +9,18 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic results by kind of mistake, on harder test text
+
+`npm run eval` now shows, for each kind of mistake (hamza, taa marbuta, dot
+mistakes such as `مب` for `من`, keyboard slips such as `تشفيل` for `تشغيل`,
+common written forms such as `لاكن`, …), how many were caught and how often a
+fix was right, and how many Arabic mistakes are in words the model doesn't know
+at all. New test text: the owner's own 1,000-word text full of typos, 60 new
+Arabic sentences with dot mistakes, keyboard slips and written forms, and 30
+correct sentences that must stay untouched. They show what the Arabic checker
+misses today: no keyboard slips, 4 of 26 dot mistakes, and none of the 59
+mistakes in words it doesn't know. (#17)
+
 ### The page works offline, and never talks to another site
 
 After the page has loaded once, it keeps working with the network off: the

@@ -1,4 +1,5 @@
 import type { Suggestion } from "@arabiccheck/core";
+import { errorKind, type ErrorKind } from "./kinds.ts";
 import { tokens, type TestCase } from "./sets.ts";
 
 /** Token counts for one case or a whole set (AgDR-0004). */
@@ -38,6 +39,10 @@ export interface TokenEvent {
   readonly output: string;
   readonly expected: string;
   readonly outcome: Outcome;
+  /** The kind of mistake, for every outcome but a false alarm (AgDR-0009). */
+  readonly kind?: ErrorKind;
+  /** Whether the Arabic model's vocabulary has the typed word; set by the runner for Arabic mistakes. */
+  readonly known?: boolean;
 }
 
 /** What a token becomes when a suggestion crosses a token boundary: no expected token can match it. */
@@ -96,7 +101,11 @@ export function scoreCase(testCase: TestCase, suggestions: readonly Suggestion[]
     if (outcome === "fixed") correctFixes++;
     if (outcome === "false-alarm") falseAlarms++;
     if (outcome === "wrong-fix") wrongFixes++;
-    if (outcome) events.push({ id: testCase.id, index, typed: word, output: got, expected: want, outcome });
+    if (outcome) {
+      const event: TokenEvent = { id: testCase.id, index, typed: word, output: got, expected: want, outcome };
+      const kind = !isError ? undefined : testCase.kind === "written-form" ? "written-form" : errorKind(word, want);
+      events.push(kind === undefined ? event : { ...event, kind });
+    }
   });
 
   return {

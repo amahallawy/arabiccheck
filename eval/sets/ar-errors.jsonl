@@ -148,3 +148,63 @@
 {"id": "ar-errors-148", "lang": "ar", "text": "اتصلت بصديقي لأسأله عن موعد الحفله يوم الخميس.", "expected": "اتصلت بصديقي لأسأله عن موعد الحفلة يوم الخميس.", "source": "seed-v1"}
 {"id": "ar-errors-149", "lang": "ar", "text": "لم أجد مكانا لركن السيارة امام المكتب فركنتها في الشارع الخلفي.", "expected": "لم أجد مكانا لركن السيارة أمام المكتب فركنتها في الشارع الخلفي.", "source": "seed-v1"}
 {"id": "ar-errors-150", "lang": "ar", "text": "أعطتني جارتي وصفه لكعكة البرتقال التي يحبها الجميع.", "expected": "أعطتني جارتي وصفة لكعكة البرتقال التي يحبها الجميع.", "source": "seed-v1"}
+{"id":"ar-errors-151","lang":"ar","text":"خرجت مب البيت مبكرا اليوم.","expected":"خرجت من البيت مبكرا اليوم.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-152","lang":"ar","text":"قرأت الجريدة في الحديفة العامة.","expected":"قرأت الجريدة في الحديقة العامة.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-153","lang":"ar","text":"يشرب الأطفال الحليب كل صناح.","expected":"يشرب الأطفال الحليب كل صباح.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-154","lang":"ar","text":"سافر أخي إلى القاهزة الأسبوع الماضي.","expected":"سافر أخي إلى القاهرة الأسبوع الماضي.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-155","lang":"ar","text":"فتحت النافدة لأن الجو حار.","expected":"فتحت النافذة لأن الجو حار.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-156","lang":"ar","text":"اشتريت خبزا طازجا من المجبز.","expected":"اشتريت خبزا طازجا من المخبز.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-157","lang":"ar","text":"كتب الطالب الدرس في دفتزه.","expected":"كتب الطالب الدرس في دفتره.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-158","lang":"ar","text":"تعلمت السناحة في الصيف الماضي.","expected":"تعلمت السباحة في الصيف الماضي.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-159","lang":"ar","text":"جلسنا في الظل تحت الشجزة الكبيرة.","expected":"جلسنا في الظل تحت الشجرة الكبيرة.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-160","lang":"ar","text":"هذا الطعام لديد جدا.","expected":"هذا الطعام لذيذ جدا.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-161","lang":"ar","text":"وصل القطار إلى المحظة في الموعد.","expected":"وصل القطار إلى المحطة في الموعد.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-162","lang":"ar","text":"يعمل أبي في مصبع للسيارات.","expected":"يعمل أبي في مصنع للسيارات.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-163","lang":"ar","text":"اشترت أمي فستانا أحمز اللون.","expected":"اشترت أمي فستانا أحمر اللون.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-164","lang":"ar","text":"الثلج أبيض والسماء ررقاء.","expected":"الثلج أبيض والسماء زرقاء.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-165","lang":"ar","text":"سمعت صوت العصفوز على النافذة.","expected":"سمعت صوت العصفور على النافذة.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-166","lang":"ar","text":"نام الطفل في سريزه مبكرا.","expected":"نام الطفل في سريره مبكرا.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-167","lang":"ar","text":"قزأت قصة جميلة قبل النوم.","expected":"قرأت قصة جميلة قبل النوم.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-168","lang":"ar","text":"حضر الضيوف إلى الحفلة في المشاء.","expected":"حضر الضيوف إلى الحفلة في المساء.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-169","lang":"ar","text":"كان الامتحان سهلا والأسئلة واضخة.","expected":"كان الامتحان سهلا والأسئلة واضحة.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-170","lang":"ar","text":"يحب أخي لعب كرة الفدم كثيرا.","expected":"يحب أخي لعب كرة القدم كثيرا.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-171","lang":"ar","text":"بقيت شهران الليل كله أذاكر.","expected":"بقيت سهران الليل كله أذاكر.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-172","lang":"ar","text":"ركب المسافرون الطائزة إلى جدة.","expected":"ركب المسافرون الطائرة إلى جدة.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-173","lang":"ar","text":"دخلت عرفة النوم وأطفأت الضوء.","expected":"دخلت غرفة النوم وأطفأت الضوء.","source":"seed-v2","kind":"dots"}
+{"id":"ar-errors-174","lang":"ar","text":"يجب تشفيل السيارة قبل السفر.","expected":"يجب تشغيل السيارة قبل السفر.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-175","lang":"ar","text":"أكلت وجبة لذيذة في المطعن.","expected":"أكلت وجبة لذيذة في المطعم.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-176","lang":"ar","text":"اشترى أبي سيارة جديدة هذا العان.","expected":"اشترى أبي سيارة جديدة هذا العام.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-177","lang":"ar","text":"يدرس أخي في الجامعة كل يون.","expected":"يدرس أخي في الجامعة كل يوم.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-178","lang":"ar","text":"هذا الولد مؤدب ومحترك.","expected":"هذا الولد مؤدب ومحترم.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-179","lang":"ar","text":"أحب السفر إلى البحر في الصيغ.","expected":"أحب السفر إلى البحر في الصيف.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-180","lang":"ar","text":"نسيت متابي في المدرسة أمس.","expected":"نسيت كتابي في المدرسة أمس.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-181","lang":"ar","text":"دخلت ليت جدي القديم.","expected":"دخلت بيت جدي القديم.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-182","lang":"ar","text":"أعطني الثلم الأزرق من فضلك.","expected":"أعطني القلم الأزرق من فضلك.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-183","lang":"ar","text":"ذهبت إلى الندرسة صباحا.","expected":"ذهبت إلى المدرسة صباحا.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-184","lang":"ar","text":"كان الكعام لذيذا جدا.","expected":"كان الطعام لذيذا جدا.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-185","lang":"ar","text":"غابت الشنس خلف الجبال.","expected":"غابت الشمس خلف الجبال.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-186","lang":"ar","text":"أضعت مبتاح البيت أمس.","expected":"أضعت مفتاح البيت أمس.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-187","lang":"ar","text":"ذهب أبي إلى الهمل مبكرا.","expected":"ذهب أبي إلى العمل مبكرا.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-188","lang":"ar","text":"اشتريت هبزا من المخبز.","expected":"اشتريت خبزا من المخبز.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-189","lang":"ar","text":"لعب الأولاد في المبعب بعد المدرسة.","expected":"لعب الأولاد في الملعب بعد المدرسة.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-190","lang":"ar","text":"كان الطفل يعيدا بالهدية.","expected":"كان الطفل سعيدا بالهدية.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-191","lang":"ar","text":"ما لمن سيارتك الجديدة؟","expected":"ما لون سيارتك الجديدة؟","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-192","lang":"ar","text":"أغلق البلب خلفك من فضلك.","expected":"أغلق الباب خلفك من فضلك.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-193","lang":"ar","text":"نزل المكر بغزارة أمس.","expected":"نزل المطر بغزارة أمس.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-194","lang":"ar","text":"كان القكر بدرا الليلة.","expected":"كان القمر بدرا الليلة.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-195","lang":"ar","text":"جلسنا في المديقة بعد الظهر.","expected":"جلسنا في الحديقة بعد الظهر.","source":"seed-v2","kind":"keyboard"}
+{"id":"ar-errors-196","lang":"ar","text":"أردت الذهاب لاكن الجو كان ممطرا.","expected":"أردت الذهاب لكن الجو كان ممطرا.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-197","lang":"ar","text":"هاذا الكتاب مفيد جدا للطلاب.","expected":"هذا الكتاب مفيد جدا للطلاب.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-198","lang":"ar","text":"هاذه المدينة جميلة في الربيع.","expected":"هذه المدينة جميلة في الربيع.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-199","lang":"ar","text":"بعد ذالك عدنا إلى البيت.","expected":"بعد ذلك عدنا إلى البيت.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-200","lang":"ar","text":"هاكذا تعلمت القراءة والكتابة.","expected":"هكذا تعلمت القراءة والكتابة.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-201","lang":"ar","text":"هاؤلاء الطلاب مجتهدون في دراستهم.","expected":"هؤلاء الطلاب مجتهدون في دراستهم.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-202","lang":"ar","text":"حاول كثيرا لاكنه لم ينجح.","expected":"حاول كثيرا لكنه لم ينجح.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-203","lang":"ar","text":"تعبنا في العمل لاكننا سعداء.","expected":"تعبنا في العمل لكننا سعداء.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-204","lang":"ar","text":"هاذان الولدان أخوان.","expected":"هذان الولدان أخوان.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-205","lang":"ar","text":"أولائك الناس جيراننا الجدد.","expected":"أولئك الناس جيراننا الجدد.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-206","lang":"ar","text":"هذا هو الرجل اللذي ساعدني.","expected":"هذا هو الرجل الذي ساعدني.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-207","lang":"ar","text":"هذه هي المعلمة اللتي تدرسنا.","expected":"هذه هي المعلمة التي تدرسنا.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-208","lang":"ar","text":"بسم الله الرحمان الرحيم.","expected":"بسم الله الرحمن الرحيم.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-209","lang":"ar","text":"أنتي صديقتي المفضلة.","expected":"أنت صديقتي المفضلة.","source":"seed-v2","kind":"written-form"}
+{"id":"ar-errors-210","lang":"ar","text":"هل ذهبتي إلى السوق اليوم؟","expected":"هل ذهبت إلى السوق اليوم؟","source":"seed-v2","kind":"written-form"}

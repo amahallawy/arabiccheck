@@ -1,4 +1,5 @@
 import type { Lang } from "@arabiccheck/core";
+import { errorKind, isErrorKind, type ErrorKind } from "./kinds.ts";
 
 /** One test case: a text and what it should read once corrected (the same text if nothing is wrong). */
 export interface TestCase {
@@ -7,6 +8,8 @@ export interface TestCase {
   readonly text: string;
   readonly expected: string;
   readonly source: string;
+  /** The kind of mistake the case was written for, checked against its words (AgDR-0009). */
+  readonly kind?: ErrorKind;
 }
 
 export type SetKind = "errors" | "clean";
@@ -64,12 +67,16 @@ export function parseCases(content: string, setName: string, kind: SetKind): Tes
       });
     }
     if (!isObject(value)) throw new Error(`${where}: each line must be a JSON object`);
+    const kindValue = value["kind"];
+    if (kindValue !== undefined && !isErrorKind(kindValue)) throw new Error(`${where}: unknown kind ${JSON.stringify(kindValue)}`);
+    if (kindValue !== undefined && kind === "clean") throw new Error(`${where}: a clean case has no mistake to give a kind`);
     const testCase: TestCase = {
       id: text(value, "id", where),
       lang: lang(value, where),
       text: text(value, "text", where),
       expected: text(value, "expected", where),
       source: text(value, "source", where),
+      ...(kindValue === undefined ? {} : { kind: kindValue }),
     };
     if (ids.has(testCase.id)) throw new Error(`${where}: duplicate id ${testCase.id}`);
     ids.add(testCase.id);
@@ -77,6 +84,24 @@ export function parseCases(content: string, setName: string, kind: SetKind): Tes
     const wanted = tokens(testCase.expected).length;
     if (typed === 0) throw new Error(`${where}: text is empty`);
     if (typed !== wanted) throw new Error(`${where}: text has ${typed} tokens but expected has ${wanted}`);
+    if (testCase.kind === "written-form") {
+      // The letters can't confirm a written form, so the case may hold only that one mistake.
+      const want = tokens(testCase.expected);
+      const mistakes = tokens(testCase.text).filter((word, i) => word !== want[i]).length;
+      if (mistakes !== 1) {
+        throw new Error(`${where}: a written-form case must have exactly one mistake, this one has ${mistakes}`);
+      }
+    } else if (testCase.kind !== undefined) {
+      const want = tokens(testCase.expected);
+      tokens(testCase.text).forEach((word, i) => {
+        const right = want[i] ?? word;
+        if (word === right) return;
+        const actual = errorKind(word, right);
+        if (actual !== testCase.kind) {
+          throw new Error(`${where}: declared kind ${testCase.kind}, but "${word}" → "${right}" is ${actual}`);
+        }
+      });
+    }
     if (kind === "clean" && testCase.expected !== testCase.text) {
       throw new Error(`${where}: a clean set's expected must equal its text`);
     }
