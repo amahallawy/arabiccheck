@@ -281,6 +281,20 @@ describe("with the real model", () => {
     ]);
   });
 
+  it("checks a paragraph that repeats a sentence, giving each copy the same suggestions", { timeout: 10_000 }, async () => {
+    const sentence = "ذهبت الى المدرسه في الصباح.";
+    const suggestions = await checker.check(`${sentence} ${sentence} ${sentence}`);
+    const step = sentence.length + 1;
+    expect(suggestions.map(({ replacement, start }) => [replacement, start])).toEqual([
+      ["إلى", 5],
+      ["المدرسة", 9],
+      ["إلى", step + 5],
+      ["المدرسة", step + 9],
+      ["إلى", 2 * step + 5],
+      ["المدرسة", 2 * step + 9],
+    ]);
+  });
+
   it("runs the model a few times for a paragraph, not once per sentence and change", async () => {
     // The owner's text from #21: the first sentence of the first 7 groups, 105 words, 6 model changes.
     const owner = readFileSync(new URL("../../../eval/sets/ar-owner-text.jsonl", import.meta.url), "utf8")

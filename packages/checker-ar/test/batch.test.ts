@@ -107,6 +107,23 @@ describe("batching", () => {
     expect(fake.runs).toHaveLength(3);
   });
 
+  it("sends two tasks' identical calls together, rather than one waiting on the other's queued call", { timeout: 2_000 }, async () => {
+    // A paragraph that repeats a sentence asks the same thing twice in one round.
+    const fake = fakeRuntime();
+    const { batch, run } = await start(fake);
+    const out = await batch.together([
+      async () => (await run(feeds(2, 7)))["y"]!,
+      async () => (await run(feeds(2, 7)))["y"]!,
+      async () => (await run(feeds(1, 3)))["y"]!,
+    ]);
+    expect(rowsOfRuns(fake.runs)).toEqual([5]);
+    expect(out.map((t) => [...t.data])).toEqual([
+      [14, 14, 14, 14],
+      [14, 14, 14, 14],
+      [6, 6],
+    ]);
+  });
+
   it("runs calls that can't be stacked one at a time", async () => {
     const fake = fakeRuntime();
     const { batch, run } = await start(fake);

@@ -83,8 +83,12 @@ export function batching(ort: OnnxRuntime, beforeCreate: () => void = () => {}):
   /** Tasks of the current group that haven't finished. */
   let unfinished = 0;
   let waiting: { readonly session: Session; readonly call: Waiting }[] = [];
-  /** The current group's calls so far. tinyfix-ar's judge() asks again what fix() asked first. */
-  let asked: { readonly session: Session; readonly feeds: Feeds; readonly outputs: Promise<Outputs> }[] = [];
+  /**
+   * The current group's calls so far. tinyfix-ar's judge() asks again what fix() asked first.
+   * Only a call already sent to the model is reused: a task waiting on a call still in the
+   * queue would never count as waiting, and the queue would never be sent.
+   */
+  let asked: { readonly session: Session; readonly feeds: Feeds; readonly outputs: Promise<Outputs>; sent: boolean }[] = [];
   let turn: Promise<unknown> = Promise.resolve();
 
   const tensor = (type: Tensor["type"], data: Data, dims: readonly number[]): Tensor =>
@@ -131,6 +135,8 @@ export function batching(ort: OnnxRuntime, beforeCreate: () => void = () => {}):
     if (waiting.length === 0 || waiting.length < unfinished) return;
     const sent = waiting;
     waiting = [];
+    // Every call asked so far was queued, and the queue is now empty, so all have been sent.
+    for (const call of asked) call.sent = true;
     for (const session of new Set(sent.map((w) => w.session))) {
       const calls = sent.filter((w) => w.session === session).map((w) => w.call);
       // One call, or calls that can't be stacked, go to the model as they are.
@@ -150,13 +156,16 @@ export function batching(ort: OnnxRuntime, beforeCreate: () => void = () => {}):
   function wrap(session: Session): Session {
     const run = ((feeds: Feeds, ...rest: unknown[]): Promise<Outputs> => {
       if (unfinished === 0 || rest.length > 0) return (session.run as (...args: unknown[]) => Promise<Outputs>)(feeds, ...rest);
-      const earlier = asked.find((call) => call.session === session && sameFeeds(call.feeds, feeds));
+      const earlier = asked.find((call) => call.sent && call.session === session && sameFeeds(call.feeds, feeds));
       if (earlier) return earlier.outputs;
+      let call: Waiting | undefined;
       const outputs = new Promise<Outputs>((resolve, reject) => {
-        waiting.push({ session, call: { feeds, resolve, reject } });
-        flush();
+        call = { feeds, resolve, reject };
       });
-      asked.push({ session, feeds, outputs });
+      // Recorded before the flush below, which marks it sent if it goes now.
+      asked.push({ session, feeds, outputs, sent: false });
+      waiting.push({ session, call: call! });
+      flush();
       return outputs;
     }) as Session["run"];
     // The engine uses run() and release(); the rest of the session is passed through as is.
