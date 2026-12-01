@@ -118,7 +118,7 @@ describe("spell", () => {
   });
 
   it("prefers the cheaper edit over the more frequent word", () => {
-    // ه → ة costs 1; ه → ن (neighbouring keys) costs 2, however frequent مدرسن is
+    // ه → ة costs 1; ه → ن (neighbouring keys) costs 3, however frequent مدرسن is
     expect(spell("مدرسه", list("مدرسن", "مدرسة"))).toMatchObject({ replacement: "مدرسة" });
   });
 

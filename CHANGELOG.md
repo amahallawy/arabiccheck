@@ -16,7 +16,8 @@ Arabic misspellings that aren't words at all, such as `شركه` for `شركة` 
 words it knew, so these were never marked. A fix is offered only when one
 correction clearly wins: a correct word the checker doesn't recognise is left
 alone. Each fix says what kind of mistake it is, including the new "dot
-mistake" and "neighbouring key". Nothing new is downloaded: the check uses the
+mistake" and "neighbouring key". A word you typed with diacritics or tatweel
+gets no such fix, so your marks are never dropped. Nothing new is downloaded: the check uses the
 word list the Arabic model already has. On the test text, Arabic mistakes caught
 rose from 61% to 77%, and on the owner's own text from 7% to 60%, with about 97%
 of fixes right and no correct word changed. (#18)

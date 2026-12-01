@@ -136,6 +136,15 @@ describe("spellSuggestions", () => {
     expect(s).toMatchObject({ start: 7, end: 12, typed: "تشفيل" });
   });
 
+  it("counts offsets in UTF-16 code units after an emoji", () => {
+    const [s] = spellSuggestions("😀 تشفيل", words, []);
+    expect(s).toMatchObject({ start: 3, end: 8, typed: "تشفيل" });
+  });
+
+  it("leaves words in the vocabulary to the model, valid or a known misspelling", () => {
+    expect(spellSuggestions("تشغيل الى", words, [])).toEqual([]);
+  });
+
   it("names the speller and the word list it reads in its id", () => {
     expect(SPELLER_ID).toBe(`arabiccheck-spell@1+${CHECKER_ID}`);
   });
