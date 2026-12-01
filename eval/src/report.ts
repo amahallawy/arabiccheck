@@ -4,7 +4,10 @@ import type { SetInfo } from "./sets.ts";
 /** One set scored with one checker configuration. */
 export interface SetRun {
   readonly set: SetInfo;
-  /** The English checker's mode for this run: "careful" (what ships) or "balanced". */
+  /**
+   * The English checker's mode for this run: "careful" (what ships) or "balanced"; or
+   * "paragraphs", "careful" with the cases checked as ~100-word paragraphs (AgDR-0011).
+   */
   readonly config: string;
   /** Read from a local path given on the command line, never committed. */
   readonly external: boolean;

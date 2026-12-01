@@ -7,6 +7,8 @@ import {
   type TinyfixAr,
   type WordJudgement,
 } from "tinyfix-ar";
+import { batching, type Batching } from "./batch.js";
+import { sentences } from "./sentences.js";
 import { readWordList, spell, type WordList } from "./spell.js";
 
 /** The checker and version behind every Arabic suggestion. Must match the installed tinyfix-ar. */
@@ -113,9 +115,24 @@ async function loadWordList(read: ReadFile): Promise<WordList> {
 }
 
 /**
+ * onnxruntime-web's WebAssembly build, merging the model calls of a check's sentences. When the
+ * model loads, it is set up as tinyfix-ar's own default is: one thread, unless the worker has
+ * fixed another count for every checker (AgDR-0011).
+ */
+async function webRuntime(wasmPaths: string | undefined): Promise<Batching> {
+  const ort = await import("onnxruntime-web/wasm");
+  return batching(ort, () => {
+    ort.env.wasm.numThreads = 1;
+    if (wasmPaths !== undefined) ort.env.wasm.wasmPaths = wasmPaths;
+  });
+}
+
+/**
  * Loads the Arabic checker: the model, and the spelling pass over the words it doesn't know.
- * `fix()` and `judge()` run one after the other, never at once, on the one ONNX session.
- * `load` and `read` are replaceable for tests.
+ *
+ * A check reads each sentence on its own, the way `npm run eval` does. All sentences are
+ * checked at once, and their model calls are merged into one batch per round; checks run
+ * one at a time (AgDR-0011). `load` and `read` are replaceable for tests.
  */
 export async function loadArabicChecker(
   options: ArabicCheckerOptions,
@@ -123,17 +140,27 @@ export async function loadArabicChecker(
   read: ReadFile = fetchFrom(options.baseUrl),
 ): Promise<ArabicChecker> {
   const words = await loadWordList(read);
-  const model = await load({
-    baseUrl: options.baseUrl,
-    ...(options.wasmPaths === undefined ? {} : { wasmPaths: options.wasmPaths }),
-  });
+  const batch = await webRuntime(options.wasmPaths);
+  const model = await load({ baseUrl: options.baseUrl, ort: batch.runtime });
+
+  const checkSentence = async (sentence: string): Promise<Suggestion[]> => {
+    const { changes } = await model.fix(sentence);
+    const fixes = changes.length === 0 ? [] : toSuggestions(changes, await model.judge(sentence));
+    return [...fixes, ...spellSuggestions(sentence, words, changes)];
+  };
+
   return {
     id: CHECKER_ID,
     lang: "ar",
     check: async (text) => {
-      const { changes } = await model.fix(text);
-      const fixes = changes.length === 0 ? [] : toSuggestions(changes, await model.judge(text));
-      return [...fixes, ...spellSuggestions(text, words, changes)].sort((a, b) => a.start - b.start);
+      const parts = sentences(text);
+      const found = await batch.together(parts.map(({ start, end }) => () => checkSentence(text.slice(start, end))));
+      return found
+        .flatMap((list, i) => {
+          const offset = parts[i]?.start ?? 0;
+          return list.map((s) => ({ ...s, start: s.start + offset, end: s.end + offset }));
+        })
+        .sort((a, b) => a.start - b.start);
     },
     dispose: () => model.dispose(),
   };

@@ -15,6 +15,8 @@ const path = (relative: string): string => fileURLToPath(new URL(relative, impor
 const ortVersion = (JSON.parse(readFileSync(path("../../node_modules/onnxruntime-web/package.json"), "utf8")) as { version: string })
   .version;
 
+const ISOLATED = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
+
 export default defineConfig(({ command }) => ({
   // Relative URLs, so the built page also works from a sub-path; the page finds
   // models/ and ort/ from document.baseURI.
@@ -25,6 +27,10 @@ export default defineConfig(({ command }) => ({
   // Pre-bundling would move onnxruntime-web away from the files its import.meta.url points at.
   optimizeDeps: { exclude: ["onnxruntime-web", "tinyfix", "tinyfix-ar"] },
   build: { target: "es2022" },
+  // Cross-origin isolation, so onnxruntime can run the models on several threads (AgDR-0011).
+  // Any other host of the built page must send these too, or checking runs on one thread.
+  server: { headers: ISOLATED },
+  preview: { headers: ISOLATED },
   // The offline cache (AgDR-0008); `vite build` only.
   plugins: [
     serviceWorker({

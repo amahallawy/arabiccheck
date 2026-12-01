@@ -9,6 +9,16 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic paragraphs are checked about six times faster
+
+A check of a 100-word Arabic paragraph now takes about 50–70 ms instead of
+250–440 ms, so suggestions keep up with your typing. Arabic text is now read one
+sentence at a time, the way the checker has always been tested. That also stops
+two false alarms that only showed up in whole paragraphs, such as changing the
+correct `حظر` to `حذر`. The playground page now runs the models on several
+threads; served from a host without its two isolation headers, it still works, on
+one thread, at about 90–130 ms. (#21)
+
 ### Arabic spelling mistakes in words the model doesn't know
 
 Arabic misspellings that aren't words at all, such as `شركه` for `شركة` or

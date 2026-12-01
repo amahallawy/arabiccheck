@@ -46,7 +46,9 @@ choices it left open:
 - **Only the plain SIMD build ships.** Both packages import
   `onnxruntime-web/wasm` with one thread, which loads
   `ort-wasm-simd-threaded.wasm` (and its `.mjs` loader when unbundled). One
-  thread means no cross-origin isolation headers are needed.
+  thread means no cross-origin isolation headers are needed. (Since #21,
+  AgDR-0011: the same build runs on several threads when the page is
+  cross-origin isolated, and the playground sends the headers for that.)
 - `fetch-models` never edits the lock. `--relock` re-downloads every locked
   URL and rewrites sizes and hashes; it is the only way the lock changes.
   Downloads follow redirects (Hugging Face serves large files from its CDN).

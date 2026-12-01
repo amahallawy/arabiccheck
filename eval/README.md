@@ -13,7 +13,11 @@ npm run eval -- --json other-report.json          # write the report somewhere e
 `npm run eval` builds the packages, then runs every case through the same worker
 handler the playground uses (each checker sees only its own language, then the
 results are merged). English sets run twice: `careful`, which ships, and
-`balanced`, for comparison. It prints a table and writes `eval/report.json`
+`balanced`, for comparison. Arabic sets run twice too:
+- one case at a time;
+- as `paragraphs`: consecutive cases joined by a space into paragraphs of about 100 words, each checked whole and then scored per case.
+
+The page checks a whole paragraph at once, and the Arabic model reads each sentence of it in a shared batch, so the paragraph run measures what the writer gets ([AgDR-0011](../docs/agdr/AgDR-0011-check-speed.md)). The runner prints a table and writes `eval/report.json`
 (gitignored); record the table in the PR that changes a checker.
 
 ## What the numbers mean
