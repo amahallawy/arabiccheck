@@ -5,7 +5,8 @@
 **Decisions**: AgDR-0001 (repo tooling), AgDR-0002 (checker engines),
 AgDR-0003 (model delivery), AgDR-0004 (evaluation), AgDR-0005 (scripts and
 runtime delivery), AgDR-0006 (adapters, worker protocol, source resolution),
-AgDR-0007 (playground page), AgDR-0008 (offline)
+AgDR-0007 (playground page), AgDR-0008 (offline), AgDR-0009 (error kinds in
+the evaluation), AgDR-0010 (Arabic spelling for words the model doesn't know)
 
 ## Shape
 
@@ -15,7 +16,7 @@ arabiccheck/
   packages/
     core/                   types, language runs, masking, merging — no dependencies
     checker-en/             adapter over tinyfix 0.1.1 (AgDR-0002)
-    checker-ar/             adapter over tinyfix-ar 1.0.0 (AgDR-0002)
+    checker-ar/             adapter over tinyfix-ar 1.0.0 (AgDR-0002), plus spell.ts for unknown words (AgDR-0010)
     worker/                 worker protocol, handler, page-side client, worker entry (AgDR-0006)
   apps/playground/          Vite + plain TypeScript page, one Web Worker, a service worker
   models.lock.json          pinned model files: URL, size, SHA-256 (AgDR-0003)
@@ -51,7 +52,7 @@ interface Suggestion {
   lang: Lang;
   kind: "spelling" | "real-word";
   detail?: string;                     // Arabic edit kind: "hamza", "taa_marbuta", "typo", …
-  score: number; scoreKind: "confidence" | "margin";
+  score: number; scoreKind: "confidence" | "margin" | "rank";  // "rank": Arabic spelling (#18)
   checker: string;                     // "tinyfix@0.1.1", "tinyfix-ar@1.0.0"
 }
 interface Checker {
@@ -94,6 +95,15 @@ interface Checker {
   what the thresholds are calibrated for). `judge()` supplies the edit kind
   for `detail`. Kind is `spelling` when the typed word is a known
   misspelling, otherwise `real-word`. The score is the model's margin.
+- **Arabic spelling** (`checker-ar/src/spell.ts`, AgDR-0010, #18): after
+  `fix()`, every Arabic word outside the model's vocabulary that the model
+  left alone goes to a small speller. It reads `vocab.txt` and `valid.u8` from
+  the same folder (no new download). A word that is a known word with clitics
+  or an inflection is left alone; otherwise one-letter edits within the
+  confusion classes are tried, ranked by cost and then by frequency (line
+  order), and the best is suggested only when it clearly wins. Its
+  suggestions are `spelling`, with the class of the edit as `detail` and
+  score kind `rank`.
 - Both use the same `onnxruntime-web` (1.31.x satisfies both packages'
   ranges), WebAssembly build only.
 

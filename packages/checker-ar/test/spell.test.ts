@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import { MAX_RANK, MIN_RANK_RATIO, readWordList, spell, type WordList } from "../src/spell.js";
+
+/** A word list from words in rank order (the first is the most frequent), all valid. */
+function list(...words: string[]): WordList {
+  return readWordList(words.join("\n"), new Uint8Array(words.length).fill(1));
+}
+
+/** A word list with each word on the given line (1-based); the other lines are empty. */
+function at(lines: Record<string, number>): WordList {
+  const size = Math.max(...Object.values(lines));
+  const vocab = Array.from({ length: size }, () => "");
+  for (const [word, line] of Object.entries(lines)) vocab[line - 1] = word;
+  return readWordList(vocab.join("\n"), new Uint8Array(size).fill(1));
+}
+
+describe("readWordList", () => {
+  const vocab = ["<pad>", "<unk:ل-ة>", "!", "من", "في", "الى", "كتاب"].join("\n");
+  const valid = Uint8Array.from([0, 0, 0, 1, 1, 0, 1]);
+  const words = readWordList(vocab, valid);
+
+  it("keeps the valid Arabic words, ranked by line number", () => {
+    expect(words.rank("من")).toBe(4);
+    expect(words.rank("كتاب")).toBe(7);
+  });
+
+  it("leaves out special tokens, punctuation and known misspellings", () => {
+    expect(words.rank("<pad>")).toBeUndefined();
+    expect(words.rank("!")).toBeUndefined();
+    expect(words.rank("الى")).toBeUndefined();
+  });
+
+  it("still knows every vocabulary entry, so the model's words are left to the model", () => {
+    expect(words.inVocabulary("الى")).toBe(true);
+    expect(words.inVocabulary("كتاب")).toBe(true);
+    expect(words.inVocabulary("كتابي")).toBe(false);
+    expect(spell("الى", words)).toBeUndefined();
+  });
+
+  it("reads Windows line endings", () => {
+    expect(readWordList("من\r\nفي\r\n", Uint8Array.from([1, 1])).rank("في")).toBe(2);
+  });
+
+  it("refuses a valid table of another length", () => {
+    expect(() => readWordList("من\nفي", Uint8Array.from([1]))).toThrow(/valid\.u8 has 1 entries but vocab\.txt has 2 words/);
+  });
+});
+
+describe("spell", () => {
+  it("fixes the owner's examples: a neighbouring key, ه for ة, and ه for ة behind ال", () => {
+    expect(spell("تشفيل", list("تشغيل"))).toMatchObject({ replacement: "تشغيل", detail: "keyboard" });
+    expect(spell("شركه", list("شركة", "شرك"))).toMatchObject({ replacement: "شركة", detail: "taa_marbuta" });
+    expect(spell("الحديقه", list("حديقة"))).toMatchObject({ replacement: "الحديقة", detail: "taa_marbuta" });
+  });
+
+  it("fixes dots, hamza, alef maqsura and sound-alike letters", () => {
+    expect(spell("الحديفة", list("حديقة"))).toMatchObject({ replacement: "الحديقة", detail: "dots" });
+    expect(spell("رئيت", list("رأيت"))).toMatchObject({ replacement: "رأيت", detail: "hamza" });
+    expect(spell("مستشفي", list("مستشفى"))).toMatchObject({ replacement: "مستشفى", detail: "alif_maqsura" });
+    expect(spell("سحيحة", list("صحيحة"))).toMatchObject({ replacement: "صحيحة", detail: "sound_alike" });
+  });
+
+  it("keeps the clitics around the corrected stem", () => {
+    expect(spell("وبالمدرسه", list("مدرسة"))).toMatchObject({ replacement: "وبالمدرسة" });
+    expect(spell("كيابهم", list("كتاب"))).toMatchObject({ replacement: "كتابهم", detail: "dots" });
+  });
+
+  it("never flags a word in the list", () => {
+    const words = list("شركة", "شهرت");
+    expect(spell("شركة", words)).toBeUndefined();
+    expect(spell("شهرت", words)).toBeUndefined();
+  });
+
+  it("leaves a known word with clitics or an inflection alone, even one dot from another word", () => {
+    expect(spell("وبالشركة", list("شركة"))).toBeUndefined();
+    expect(spell("سهرت", list("شهرت", "سهر"))).toBeUndefined(); // سهر + ت
+    expect(spell("فسيكتبونها", list("يكتب"))).toBeUndefined(); // ف س + يكتب + ون ها
+    expect(spell("ننساه", list("ينسا"))).toBeUndefined(); // ن for ي, + ه
+    expect(spell("للمدينة", list("مدينة"))).toBeUndefined();
+    expect(spell("كتابهن", list("كتاب", "كتان"))).toBeUndefined(); // كتاب + هن
+  });
+
+  it("still offers ة for a final ه that could be a pronoun, when the ة word is in the list", () => {
+    expect(spell("شركه", list("شركة", "شرك"))?.replacement).toBe("شركة");
+    expect(spell("كتابه", list("كتاب"))).toBeUndefined(); // كتاب + ه, and no كتابة in the list
+  });
+
+  it("never turns a typed ة into ه: people write ه for ة, not the reverse", () => {
+    expect(spell("لكعكة", list("كعك"))).toBeUndefined(); // not ل + كعك + ه
+    expect(spell("وبالشركة", list("شرك"))).toBeUndefined();
+  });
+
+  it("fixes a ة inside a word, which is always a mistake", () => {
+    expect(spell("جدتةا", list("جدة", "جدتها"))).toMatchObject({ replacement: "جدتها", detail: "taa_marbuta" });
+  });
+
+  it("pairs a hamza only with its own seat: أ is never و or ي", () => {
+    expect(spell("أتواب", list("تواب", "أبواب"))).toMatchObject({ replacement: "أبواب", detail: "dots" });
+    expect(spell("لتقري", list("قري", "تقرأ"))).toBeUndefined(); // ي for أ isn't a hamza slip
+  });
+
+  it("builds candidates only from whole words, or proclitics + a known stem + a pronoun", () => {
+    // القدتم would read as ال + قد + تم; an inflection never makes a candidate, nor a two-letter stem
+    expect(spell("القدبم", list("قد", "قديم"))).toMatchObject({ replacement: "القديم", detail: "dots" });
+  });
+
+  it("puts the future س only before an imperfect verb", () => {
+    expect(spell("سازة", list("غزة", "سارة"))).toMatchObject({ replacement: "سارة", detail: "dots" }); // not س + غزة
+  });
+
+  it("prefers a whole word to one built from a stem at the same cost", () => {
+    // ث → ت and ث → ن are both dots; البين only reads as ال + بين, however frequent بين is
+    expect(spell("البيث", at({ بين: 1, البيت: 50 }))).toMatchObject({ replacement: "البيت", detail: "dots", score: 16 });
+  });
+
+  it("prefers a dot mistake to a neighbouring key", () => {
+    expect(spell("ظعام", list("كعام", "طعام"))).toMatchObject({ replacement: "طعام", detail: "dots" });
+  });
+
+  it("prefers the cheaper edit over the more frequent word", () => {
+    // ه → ة costs 1; ه → ن (neighbouring keys) costs 2, however frequent مدرسن is
+    expect(spell("مدرسه", list("مدرسن", "مدرسة"))).toMatchObject({ replacement: "مدرسة" });
+  });
+
+  it("ranks a word with clitics by its stem when the stem is more common", () => {
+    expect(spell("والحديقه", at({ حديقة: 2922, والحديقة: MAX_RANK + 1 }))).toMatchObject({ replacement: "والحديقة" });
+  });
+
+  it("suggests only a common word: a rare one is likelier the user's own word than a typo of it", () => {
+    expect(spell("يحرث", at({ يحرس: MAX_RANK + 1 }))).toBeUndefined();
+    expect(spell("يحرث", at({ يحرس: MAX_RANK }))).toMatchObject({ replacement: "يحرس" });
+    // a rare word still counts as a runner-up: it makes the common one less clear-cut
+    expect(spell("ثيت", at({ بيت: MAX_RANK - 10, تيت: MAX_RANK + 10 }))).toBeUndefined();
+  });
+
+  it("suggests nothing when no candidate clearly wins", () => {
+    // ث → ب and ث → ت are both dots, and the two words are about as frequent
+    expect(spell("ثيت", at({ بيت: 10, تيت: 12 }))).toBeUndefined();
+  });
+
+  it("suggests the far more frequent word when two tie on cost", () => {
+    const fix = spell("ثيت", at({ بيت: 10, تيت: 5000 }));
+    expect(fix).toMatchObject({ replacement: "بيت", detail: "dots" });
+    expect(fix?.score).toBeCloseTo(Math.log2(500));
+  });
+
+  it("scores 16 when there is no runner-up at the same cost", () => {
+    expect(spell("تشفيل", list("تشغيل"))?.score).toBe(16);
+    expect(MIN_RANK_RATIO).toBeGreaterThan(1);
+  });
+
+  it("ignores words it can't judge: one letter, not Arabic, or no candidate", () => {
+    expect(spell("ب", list("ت"))).toBeUndefined();
+    expect(spell("test", list("تست"))).toBeUndefined();
+    expect(spell("زقزقة", list("كتاب"))).toBeUndefined();
+  });
+});

@@ -79,7 +79,10 @@ export function shiftAfter(suggestions: readonly Suggestion[], applied: readonly
     });
 }
 
-/** tinyfix-ar's edit kinds, as a reader would name them. "typed" and "other" say nothing, so they are left out. */
+/**
+ * The Arabic edit kinds, as a reader would name them: tinyfix-ar's own, plus the speller's "dots" and
+ * "keyboard" (AgDR-0010). "typed" and "other" say nothing, so they are left out.
+ */
 const DETAILS: Readonly<Record<string, string | null>> = {
   typed: null,
   other: null,
@@ -91,6 +94,8 @@ const DETAILS: Readonly<Record<string, string | null>> = {
   sound_alike: "sound-alike letter",
   clitic: "attached word",
   typo: "typo",
+  dots: "dot mistake",
+  keyboard: "neighbouring key",
 };
 
 /** "spelling", "real-word", or "real-word · hamza" when the Arabic checker names the edit. */

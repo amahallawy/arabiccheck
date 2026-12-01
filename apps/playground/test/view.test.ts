@@ -125,6 +125,12 @@ describe("kindLabel", () => {
     expect(kindLabel(at("x", "x", "y", { detail: "sound_alike" }))).toBe("real-word · sound-alike letter");
   });
 
+  it("names the Arabic speller's own edit kinds (#18)", () => {
+    expect(kindLabel(at("x", "x", "y", { kind: "spelling", detail: "dots" }))).toBe("spelling · dot mistake");
+    expect(kindLabel(at("x", "x", "y", { kind: "spelling", detail: "keyboard" }))).toBe("spelling · neighbouring key");
+    expect(kindLabel(at("x", "x", "y", { kind: "spelling", detail: "taa_marbuta" }))).toBe("spelling · taa marbuta");
+  });
+
   it("shows an unknown edit kind readably and leaves out the uninformative ones", () => {
     expect(kindLabel(at("x", "x", "y", { detail: "new_kind" }))).toBe("real-word · new kind");
     expect(kindLabel(at("x", "x", "y", { detail: "other" }))).toBe("real-word");

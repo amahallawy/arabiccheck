@@ -1,0 +1,250 @@
+/**
+ * Arabic spelling for words outside tinyfix-ar's vocabulary (AgDR-0010, #18). A word that is a known
+ * word with clitics or an inflection is left alone; otherwise one-letter edits within the confusion
+ * classes are tried, ranked by cost and then by frequency, and the best is suggested only when it
+ * clearly wins. An unknown word is never flagged just because it is unknown.
+ *
+ * Words are in tinyfix-ar's normalized form (no diacritics or tatweel), as `tokenize` gives them.
+ * The letter classes mirror eval/src/kinds.ts (AgDR-0009), which scores them.
+ */
+
+/** The class of a one-letter edit, named as tinyfix-ar names its edit kinds where it has one. */
+export type SpellDetail = "hamza" | "taa_marbuta" | "alif_maqsura" | "sound_alike" | "dots" | "keyboard";
+
+export interface SpellFix {
+  readonly replacement: string;
+  readonly detail: SpellDetail;
+  /** log2 of the runner-up's rank over the suggestion's, at the same cost; MAX_SCORE when there is none. */
+  readonly score: number;
+}
+
+export interface WordList {
+  /** The word's line number in vocab.txt (1 is the most frequent), or undefined if it isn't a valid Arabic word. */
+  rank(word: string): number | undefined;
+  /** Whether the word is in the vocabulary at all, valid or a known misspelling: the model's to judge. */
+  inVocabulary(word: string): boolean;
+}
+
+/**
+ * A candidate is suggested over a runner-up at the same cost only when it is at least this many times
+ * more frequent (by rank: frequency roughly follows 1 / rank). Set beforehand, not tuned on the evaluation sets.
+ */
+export const MIN_RANK_RATIO = 4;
+/**
+ * A suggestion must be among this many most frequent words (a fifth of the vocabulary): an unknown word
+ * near only a rare word is likelier the user's own rare word (يحرث, بمحراثه) than a typo. Tuned on the
+ * evaluation sets; it trades about a tenth of the fixes for the false alarms SC-001 allows.
+ */
+export const MAX_RANK = 20_000;
+/** The score of a suggestion with no runner-up at its cost. */
+export const MAX_SCORE = 16;
+
+/** Arabic letters only: hamza to ghain and faa to yaa, with no tatweel, diacritics or extended letters. */
+const ARABIC_WORD = /^[ء-غف-ي]+$/;
+
+export function readWordList(vocab: string, valid: Uint8Array): WordList {
+  const lines = vocab.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  if (valid.length !== lines.length) {
+    throw new Error(`valid.u8 has ${valid.length} entries but vocab.txt has ${lines.length} words`);
+  }
+  const all = new Set(lines);
+  const ranks = new Map<string, number>();
+  lines.forEach((word, i) => {
+    if (valid[i] === 1 && ARABIC_WORD.test(word) && !ranks.has(word)) ranks.set(word, i + 1);
+  });
+  return { rank: (word) => ranks.get(word), inVocabulary: (word) => all.has(word) };
+}
+
+// --- Clitics and inflections -------------------------------------------------------------------
+
+/** و / ف, then ب ل ك س, then ال; ل + ال is written لل. س goes only before a verb, so never before ال. */
+const PROCLITICS: readonly string[] = (() => {
+  const out = new Set<string>();
+  for (const conj of ["", "و", "ف"]) {
+    for (const prep of ["", "ب", "ل", "ك", "س"]) {
+      for (const article of ["", "ال"]) {
+        if (prep === "س" && article) continue;
+        out.add(prep === "ل" && article ? `${conj}لل` : `${conj}${prep}${article}`);
+      }
+    }
+  }
+  return [...out];
+})();
+
+const PRONOUNS = ["", "ه", "ها", "هم", "هما", "هن", "ك", "كم", "كن", "كما", "ي", "ني", "نا"];
+const INFLECTIONS = ["", "ت", "تم", "تن", "تما", "نا", "وا", "ون", "ين", "ان", "ات"];
+/** An inflection, then a pronoun; وا drops its alef before a pronoun (كتبوه). */
+const SUFFIXES: readonly string[] = (() => {
+  const out = new Set<string>();
+  for (const inflection of INFLECTIONS) for (const pronoun of PRONOUNS) out.add(inflection + pronoun);
+  for (const pronoun of PRONOUNS.slice(1)) out.add(`و${pronoun}`);
+  return [...out];
+})();
+const IMPERFECT = ["أ", "ن", "ي", "ت"];
+
+/** Every (proclitics, stem, suffix) split of a word, where the future س is followed by an imperfect verb. */
+function* splits(word: string, suffixes: readonly string[], minStem: number): Generator<string> {
+  for (const prefix of PROCLITICS) {
+    if (!word.startsWith(prefix)) continue;
+    for (const suffix of suffixes) {
+      if (!prefix && !suffix) continue;
+      if (!word.endsWith(suffix) || word.length - prefix.length - suffix.length < minStem) continue;
+      const stem = word.slice(prefix.length, word.length - suffix.length);
+      if (prefix.endsWith("س") && !IMPERFECT.includes(stem[0]!)) continue;
+      yield stem;
+    }
+  }
+}
+
+/**
+ * Whether a word is known to be correct: in the list, or a word in the list with clitics, an inflection
+ * and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is). Generous on purpose: a word
+ * it accepts is never flagged.
+ */
+function isKnown(word: string, words: WordList): boolean {
+  const known = (stem: string) => {
+    if (stem.length >= 2 && words.rank(stem) !== undefined) return true;
+    if (stem.length < 3 || !IMPERFECT.includes(stem[0]!)) return false;
+    return IMPERFECT.some((other) => other !== stem[0] && words.rank(other + stem.slice(1)) !== undefined);
+  };
+  if (known(word)) return true;
+  for (const stem of splits(word, SUFFIXES, 2)) if (known(stem)) return true;
+  return false;
+}
+
+/**
+ * How a candidate correction stands in the list: as a whole word, or, more strictly than `isKnown`, as
+ * proclitics + a stem of three letters or more + a pronoun. Its rank is the best of its own and its stem's:
+ * clitics spread a word over many forms, so والحديقة (line 57,149) is as common as حديقة (line 2,922).
+ */
+function candidateRank(word: string, words: WordList): { rank: number; whole: boolean } | undefined {
+  const own = words.rank(word);
+  let best = own;
+  for (const stem of splits(word, PRONOUNS, 3)) {
+    const rank = words.rank(stem);
+    if (rank !== undefined && (best === undefined || rank < best)) best = rank;
+  }
+  return best === undefined ? undefined : { rank: best, whole: own !== undefined };
+}
+
+// --- Letter classes ----------------------------------------------------------------------------
+
+const HAMZA = new Set("أإآءؤئ");
+const HAMZA_SEATS = new Set("اأإآءؤئويى");
+const SHAPES = ["بتثنيى", "جحخ", "دذ", "رز", "سش", "صض", "طظ", "عغ", "فق"];
+const SOUND_ALIKE = ["سص", "تط", "دض", "ذز", "ذظ", "زظ", "ثس", "ضظ", "قك", "حه"];
+/** The standard Arabic PC layout, row by row; "." stands for the لا key. */
+const KEY_ROWS = ["ضصثقفغعهخحجد", "شسيبلاتنمكط", "ئءؤر.ىةوزظ"];
+
+const pair = (a: string, b: string) => (a < b ? a + b : b + a);
+const SOUND_ALIKE_PAIRS = new Set(SOUND_ALIKE.map((p) => pair(p[0]!, p[1]!)));
+const SHAPE_OF = new Map<string, number>();
+SHAPES.forEach((group, i) => {
+  for (const letter of group) SHAPE_OF.set(letter, i);
+});
+const KEY_PAIRS = (() => {
+  const out = new Set<string>();
+  const add = (a: string | undefined, b: string | undefined) => {
+    if (a && b && a !== "." && b !== ".") out.add(pair(a, b));
+  };
+  KEY_ROWS.forEach((row, r) => {
+    for (let i = 0; i < row.length; i++) {
+      add(row[i], row[i + 1]);
+      // Each key sits half a key right of the one above: it touches the keys above at i and i + 1.
+      if (r > 0) {
+        add(row[i], KEY_ROWS[r - 1]![i]);
+        add(row[i], KEY_ROWS[r - 1]![i + 1]);
+      }
+    }
+  });
+  return out;
+})();
+
+/** Dots before neighbouring keys: a letter of the right shape with the wrong dots is the likelier slip. */
+const COST: Readonly<Record<SpellDetail, number>> = {
+  hamza: 1,
+  taa_marbuta: 1,
+  alif_maqsura: 1,
+  sound_alike: 2,
+  dots: 2,
+  keyboard: 3,
+};
+
+/** The bare letters a hamza form may be typed as: its own seat, never another (أ is never و or ي). */
+const SEAT_OF: Readonly<Record<string, string>> = { أ: "ا", إ: "ا", آ: "ا", ؤ: "و", ئ: "يى", ء: "اويى" };
+
+function isHamzaSlip(typed: string, right: string): boolean {
+  if (!HAMZA_SEATS.has(typed) || !HAMZA_SEATS.has(right)) return false;
+  if (HAMZA.has(typed) && HAMZA.has(right)) return true; // the wrong seat: مسئول for مسؤول
+  const [hamza, bare] = HAMZA.has(typed) ? [typed, right] : [right, typed];
+  return HAMZA.has(hamza) && (SEAT_OF[hamza] ?? "").includes(bare);
+}
+
+/** The class of typing `typed` where `right` was meant, in AgDR-0009's order; undefined if none applies. */
+function letterClass(typed: string, right: string, final: boolean): SpellDetail | undefined {
+  if (isHamzaSlip(typed, right)) return "hamza";
+  const p = pair(typed, right);
+  // ه typed for a final ة; and a ة inside a word, which is always a mistake, for ه or ت. Never ة → ه at
+  // the end: people write ه for ة, not the reverse.
+  if (final ? typed === "ه" && right === "ة" : typed === "ة" && (right === "ه" || right === "ت")) return "taa_marbuta";
+  if (final && p === pair("ي", "ى")) return "alif_maqsura";
+  if (SOUND_ALIKE_PAIRS.has(p)) return "sound_alike";
+  if (SHAPE_OF.has(typed) && SHAPE_OF.get(typed) === SHAPE_OF.get(right)) return "dots";
+  if (KEY_PAIRS.has(p)) return "keyboard";
+  return undefined;
+}
+
+/** Every letter a typed letter could stand for. */
+const LETTERS = [
+  ...new Set([...HAMZA_SEATS, ..."ةه", ...SHAPES.join(""), ...SOUND_ALIKE.join(""), ...KEY_ROWS.join("")]),
+].filter((c) => c !== ".");
+
+interface Candidate {
+  readonly word: string;
+  readonly detail: SpellDetail;
+  readonly cost: number;
+  /** A word in the list itself, rather than one built from a stem. */
+  readonly whole: boolean;
+  readonly rank: number;
+}
+
+/** A candidate's tier: cost first, then whole words before ones built from a stem. */
+const tier = (c: Candidate) => c.cost * 2 + (c.whole ? 0 : 1);
+
+/** The corrections one classed letter away, best first: by tier, then by frequency. */
+function candidates(word: string, words: WordList): Candidate[] {
+  const best = new Map<string, Candidate>();
+  for (let i = 0; i < word.length; i++) {
+    const typed = word[i]!;
+    for (const right of LETTERS) {
+      if (right === typed) continue;
+      const detail = letterClass(typed, right, i === word.length - 1);
+      if (!detail) continue;
+      const fixed = word.slice(0, i) + right + word.slice(i + 1);
+      const standing = candidateRank(fixed, words);
+      if (!standing) continue;
+      const candidate = { word: fixed, detail, cost: COST[detail], ...standing };
+      const seen = best.get(fixed);
+      if (!seen || tier(candidate) < tier(seen)) best.set(fixed, candidate);
+    }
+  }
+  return [...best.values()].sort((a, b) => tier(a) - tier(b) || a.rank - b.rank);
+}
+
+/** A spelling suggestion for one normalized Arabic word, or undefined when there is no clear one. */
+export function spell(word: string, words: WordList): SpellFix | undefined {
+  if (word.length < 2 || !ARABIC_WORD.test(word) || words.inVocabulary(word)) return undefined;
+  let found = candidates(word, words);
+  if (isKnown(word, words)) {
+    // A known word with clitics. Only a final ه that may be a misspelt ة is still worth a suggestion:
+    // شركه reads as شرك + ه, but شركة is the word far more often meant.
+    found = found.filter((c) => c.detail === "taa_marbuta" && c.word.endsWith("ة"));
+  }
+  const [first, second] = found;
+  if (!first || first.rank > MAX_RANK) return undefined;
+  if (!second || tier(second) > tier(first)) return { replacement: first.word, detail: first.detail, score: MAX_SCORE };
+  const ratio = second.rank / first.rank;
+  if (ratio < MIN_RANK_RATIO) return undefined;
+  return { replacement: first.word, detail: first.detail, score: Math.min(MAX_SCORE, Math.log2(ratio)) };
+}
