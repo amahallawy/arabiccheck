@@ -40,6 +40,10 @@ load), type `ذهبت الى المدرسه في الرياظ`, and see three su
 3. **Given** a suggestion, **When** I ignore it, **Then** it disappears and is
    not shown again for that word during the session.
 4. **Given** correct Arabic text, **When** I type it, **Then** nothing is marked.
+5. **Given** a misspelled word the model doesn't know, **When** one known word
+   one confusable letter away clearly fits (`تشفيل` → `تشغيل`, `شركه` →
+   `شركة`), **Then** it is suggested as a spelling mistake, for me to accept.
+   (Added 2026-11-30, #18.)
 
 ### User Story 2 — Check English text on the page (Priority: P1)
 
@@ -105,7 +109,9 @@ at all, and no request ever goes to a third-party origin.
 - Empty text, very long text (10,000 words): the page stays responsive while
   typing; checking happens off the main thread.
 - Text with full diacritics (tashkeel), tatweel, Arabic-Indic digits, emoji.
-- A word the checker doesn't know (dialect, names): left alone.
+- A word the checker doesn't know (dialect, names): left alone, unless one
+  known word one confusable letter away clearly fits it (Arabic spelling,
+  #18). An unknown word is never flagged just because it is unknown.
 - Models fail to load (corrupt file, wrong hash): the page says which file and
   doesn't check with a broken model.
 - A suggestion that no longer matches the text because the user kept typing:
@@ -117,6 +123,11 @@ at all, and no request ever goes to a third-party origin.
 
 - **FR-001**: The page MUST check Arabic with tinyfix-ar and English with
   tinyfix, splitting text into Arabic and Latin runs first.
+- **FR-001a**: Arabic words outside tinyfix-ar's vocabulary MUST get a
+  spelling suggestion when one known word one confusable letter away (dots,
+  neighbouring keys, ه / ة, ي / ى, hamza, sound-alike letters) clearly fits,
+  and MUST NOT be flagged otherwise; the word list is tinyfix-ar's own
+  (AgDR-0010). (Added 2026-11-30, #18; owner decision of 2026-11-29.)
 - **FR-002**: Every suggestion MUST carry its span (start and end in the
   original text), the typed text, the replacement, its kind (spelling,
   real-word, and the Arabic edit kind such as hamza or taa marbuta where
@@ -145,7 +156,8 @@ at all, and no request ever goes to a third-party origin.
 
 - **Suggestion**: span, typed text, replacement, kind, confidence, checker id.
 - **Checker**: something that takes text in one language and returns
-  suggestions. M0 has two: English (tinyfix) and Arabic (tinyfix-ar).
+  suggestions. M0 has two: English (tinyfix) and Arabic (tinyfix-ar, plus a
+  spelling pass over the words it doesn't know).
 - **Test case**: a text, plus the expected corrected text (or "no change").
 - **Test set**: a named file of test cases, with its source and licence.
 
@@ -168,8 +180,10 @@ Recall is reported but has no target in M0: the point is to learn it.
 ## Out of Scope (later milestones)
 
 - The browser extension (M1).
-- Arabic words outside tinyfix-ar's 100,000-word vocabulary (a Hunspell-based
-  Arabic spell check is an M1 candidate).
+- A full Arabic lexicon or morphological analyser (Ayaspell / Hunspell or
+  similar) for words outside tinyfix-ar's vocabulary: an M1 candidate that
+  needs an owner decision on its licence. M0's spelling check for those words
+  uses tinyfix-ar's own word list (moved into M0 on 2026-11-29, #18).
 - Grammar rules (M2), neural grammar models (M3), tone or rewriting.
 - Settings such as "strict MSA / relaxed" (M1, once suggestions show in real
   text boxes).

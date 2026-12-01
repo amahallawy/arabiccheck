@@ -27,8 +27,11 @@ export interface Suggestion {
   readonly detail?: string;
   /** Higher is surer. Its scale depends on `scoreKind`; scores of different kinds are not comparable. */
   readonly score: number;
-  /** `confidence` is 0–1 (tinyfix); `margin` is the model's margin over the typed word (tinyfix-ar). */
-  readonly scoreKind: "confidence" | "margin";
+  /**
+   * `confidence` is 0–1 (tinyfix); `margin` is the model's margin over the typed word (tinyfix-ar);
+   * `rank` is log2 of how much more frequent the suggested word is than the runner-up (Arabic spelling, AgDR-0010).
+   */
+  readonly scoreKind: "confidence" | "margin" | "rank";
   /** Which checker made it, with its version, such as "tinyfix@0.1.1". */
   readonly checker: string;
 }

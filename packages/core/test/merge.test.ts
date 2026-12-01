@@ -65,6 +65,13 @@ describe("merge", () => {
     expect(merge(TEXT, [ILA, confidence, margin])).toEqual([ILA]);
   });
 
+  it("keeps the higher rank score when two speller suggestions overlap, and drops both against a margin one", () => {
+    const rank = (end: number, score: number): Suggestion => ({ ...suggestion(9, end, "المدرسة", score), scoreKind: "rank" });
+    expect(merge(TEXT, [rank(16, 2), rank(12, 16)])).toEqual([rank(12, 16)]);
+    const margin: Suggestion = { ...MADRASA, scoreKind: "margin" };
+    expect(merge(TEXT, [rank(16, 16), margin])).toEqual([]);
+  });
+
   it("keeps suggestions with different score kinds when they do not overlap", () => {
     const margin = { ...ILA, score: 3.2, scoreKind: "margin" as const };
     expect(merge(TEXT, [RECEIVE, margin])).toEqual([margin, RECEIVE]);

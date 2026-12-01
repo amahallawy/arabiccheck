@@ -9,6 +9,19 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic spelling mistakes in words the model doesn't know
+
+Arabic misspellings that aren't words at all, such as `شركه` for `شركة` or
+`تشفيل` for `تشغيل`, now get a fix too. Before, the Arabic checker only judged
+words it knew, so these were never marked. A fix is offered only when one
+correction clearly wins: a correct word the checker doesn't recognise is left
+alone. Each fix says what kind of mistake it is, including the new "dot
+mistake" and "neighbouring key". A word you typed with diacritics or tatweel
+gets no such fix, so your marks are never dropped. Nothing new is downloaded: the check uses the
+word list the Arabic model already has. On the test text, Arabic mistakes caught
+rose from 61% to 77%, and on the owner's own text from 7% to 60%, with about 97%
+of fixes right and no correct word changed. (#18)
+
 ### Arabic results by kind of mistake, on harder test text
 
 `npm run eval` now shows, for each kind of mistake (hamza, taa marbuta, dot

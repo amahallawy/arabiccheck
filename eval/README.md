@@ -49,7 +49,10 @@ has no kind, so false alarms are counted per set only, on the clean sets.
 
 For Arabic sets the runner also looks each typed mistake up in the Arabic
 model's `vocab.txt`: the model only judges words it knows, so the line
-"Words the Arabic model doesn't know" shows how many mistakes it can't fix at all.
+"Words the Arabic model doesn't know" shows how many mistakes are outside its
+vocabulary, and how many of those were fixed. Those fixes come from the Arabic
+checker's speller (AgDR-0010, #18), which suggests a correction for an unknown
+word only when one candidate clearly wins; before #18 the count was always 0.
 
 ## Sets
 
