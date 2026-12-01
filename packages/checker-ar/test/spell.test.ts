@@ -98,8 +98,15 @@ describe("spell", () => {
     expect(spell("يدا", list("يد", "بدا"))?.replacement).toBe("بدا");
     // After a letter that joins, ء sits on ئ before the alef: شيءا is a misspelling of شيئا.
     expect(spell("شيءا", list("شيء", "شيئا"))?.replacement).toBe("شيئا");
-    // Words whose accusative takes no alef: ة, ى and ا endings.
+    // Words whose accusative takes no alef: ة, ى, ا and اء endings, with or without و.
+    // (The suggestions are made up; the point is that these words still reach the candidates.)
     expect(spell("مدرسةا", list("مدرسة", "مدرسنا"))?.replacement).toBe("مدرسنا");
+    expect(spell("ومدرسةا", list("مدرسة", "ومدرسنا"))?.replacement).toBe("ومدرسنا");
+    expect(spell("مستشفىا", list("مستشفى", "مستشفيا"))?.replacement).toBe("مستشفيا");
+    expect(spell("عصاا", list("عصا", "عصاأ"))?.replacement).toBe("عصاأ");
+    expect(spell("سماءا", list("سماء", "سماءأ"))?.replacement).toBe("سماءأ");
+    // A final أ stays allowed: قرأا is a correct dual verb, though it leaves خطأا (for خطأً) unflagged.
+    expect(spell("قرأا", list("قرأ", "قرأت"))).toBeUndefined();
   });
 
   it("still offers ة for a final ه that could be a pronoun, when the ة word is in the list", () => {

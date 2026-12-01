@@ -46,7 +46,7 @@ also a real form (the dual verb in `أن يعيدا`), so a guess there was neve
 known when it is a stem in the list plus a final `ا`, and:
 - nothing, `و` or `ف` comes before the stem. A noun after `ال` or a preposition can't take the alef, and a pronoun can't follow it;
 - the stem has three letters or more. Two-letter stems are what make the other suffixes too generous (#24);
-- the stem's accusative really is stem + `ا`. Stems ending in `ة`, `ى` or `ا` take tanween without the alef. A final `ء` after a letter that joins sits on `ئ` before the alef: `شيء` becomes `شيئًا`, so `شيءا` is still corrected to `شيئا`. After a letter that doesn't join, the alef is written: `جزء` becomes `جزءًا`.
+- the stem's accusative really is stem + `ا`. Stems ending in `ة`, `ى` or `ا` take tanween without the alef. So do nouns ending in `أ` (`خطأً`), but those stay allowed: excluding them flagged correct dual verbs (`قرأا → قرأت`, `أنشأا`, `أخطأا`) in the synthetic set. That leaves the rarer misspelling `خطأا` unflagged. A final `ء` after a letter that joins sits on `ئ` before the alef: `شيء` becomes `شيئًا`, so `شيءا` is still corrected to `شيئا`. After a letter that doesn't join, the alef is written: `جزء` becomes `جزءًا`.
 
 The same rule also accepts dual verbs (`استخدما`, `يعملا`), which are correct
 too.

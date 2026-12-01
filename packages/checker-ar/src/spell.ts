@@ -85,8 +85,9 @@ const IMPERFECT = ["أ", "ن", "ي", "ت"];
 /** The only clitics before the indefinite accusative alef: a noun after ال or a preposition can't take it. */
 const ACCUSATIVE_PROCLITICS = ["", "و", "ف"];
 /**
- * Stems whose accusative isn't stem + ا: written without the alef (مدرسةً, مستشفىً, سماءً, عصاً), or
- * with the final ء seated on ئ after a letter that joins (شيء → شيئًا; but جزء → جزءًا).
+ * Stems whose accusative isn't stem + ا: written without the alef (مدرسةً, مستشفىً, عصاً, سماءً), or
+ * with the final ء seated on ئ after a letter that joins (شيء → شيئًا; but جزء → جزءًا). A final أ stays
+ * allowed although خطأً takes no alef: قرأا and أنشأا are correct dual verbs.
  */
 const NO_ACCUSATIVE_ALEF = /(?:ة|ى|ا|[^أإآدذرزوؤ]ء)$/;
 
