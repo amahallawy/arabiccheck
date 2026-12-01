@@ -31,6 +31,7 @@
   "dependencies": {
     "@arabiccheck/checker-ar": "0.0.0",
     "@arabiccheck/checker-en": "0.0.0",
-    "@arabiccheck/core": "0.0.0"
+    "@arabiccheck/core": "0.0.0",
+    "onnxruntime-web": "1.31.1"
   }
 }

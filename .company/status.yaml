@@ -5,7 +5,7 @@ updated: 2026-12-01
 goal: "M0: offline playground page with Arabic and English spelling and real-word fixes, an Arabic spelling check for words the model doesn't know, plus an evaluation harness"
 due: 2026-12-08
 progress: 85
-progress_note: "Core, models, checkers, evaluation, playground (#8), offline (#9) and Arabic test sets v2 (#17) done. Arabic spelling check (#18) in review; then the 0.1.0 release"
+progress_note: "Core, models, checkers, evaluation, playground (#8), offline (#9) and Arabic test sets v2 (#17) done. Arabic spelling check (#18) and check speed (#21, SC-003) in review; then the 0.1.0 release"
 health: on-track
 blockers:
 next_release: "0.1.0"

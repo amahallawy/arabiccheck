@@ -4,7 +4,8 @@
 //
 // Every case goes through the same worker handler the page uses (mask per language,
 // both checkers, merge), with the real models served from apps/playground/public/models/.
-// English sets run twice: "careful" (what ships) and "balanced", for comparison.
+// English sets run twice: "careful" (what ships) and "balanced", for comparison. Arabic
+// sets run twice too: one case at a time, and as ~100-word "paragraphs", as the page checks.
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,7 @@ import type { Suggestion } from "@arabiccheck/core";
 import { createHandler, type FromWorker } from "@arabiccheck/worker";
 import { MODELS_DIR, startModelServer } from "../../scripts/lib/model-server.ts";
 import { bareWord } from "./kinds.ts";
+import { PARAGRAPH_WORDS, paragraphs, perCase } from "./paragraphs.ts";
 import { formatReport, toJson, type SetRun } from "./report.ts";
 import { addCounts, scoreCase, ZERO, type TokenEvent } from "./score.ts";
 import { parseCases, parseManifest, type SetInfo, type TestCase } from "./sets.ts";
@@ -54,22 +56,28 @@ async function pipeline(baseUrl: string, mode: Mode): Promise<Check> {
 const arabicVocabulary = async (): Promise<ReadonlySet<string>> =>
   new Set((await readFile(join(MODELS_DIR, "ar", "vocab.txt"), "utf8")).split(/\r?\n/));
 
+/**
+ * Checks the cases and scores each one. `config` "paragraphs" checks them as ~100-word
+ * paragraphs of consecutive cases (AgDR-0011); anything else checks one case at a time.
+ */
 async function score(
   set: SetInfo,
   cases: readonly TestCase[],
   check: Check,
-  config: Mode,
+  config: Mode | "paragraphs",
   external: boolean,
   vocab: ReadonlySet<string>,
 ): Promise<SetRun> {
   const started = performance.now();
   let counts = ZERO;
   const events: TokenEvent[] = [];
-  for (const testCase of cases) {
-    const result = scoreCase(testCase, await check(testCase.text));
-    counts = addCounts(counts, result.counts);
-    for (const e of result.events) {
-      events.push(testCase.lang === "ar" && e.kind !== undefined ? { ...e, known: vocab.has(bareWord(e.typed)) } : e);
+  for (const paragraph of paragraphs(cases, config === "paragraphs" ? PARAGRAPH_WORDS : 0)) {
+    for (const { testCase, suggestions } of perCase(paragraph, await check(paragraph.text))) {
+      const result = scoreCase(testCase, suggestions);
+      counts = addCounts(counts, result.counts);
+      for (const e of result.events) {
+        events.push(testCase.lang === "ar" && e.kind !== undefined ? { ...e, known: vocab.has(bareWord(e.typed)) } : e);
+      }
     }
   }
   return { set, config, external, cases: cases.length, counts, events, ms: performance.now() - started };
@@ -111,6 +119,8 @@ async function main(): Promise<void> {
       runs.push(await score(set, cases, careful, "careful", external, vocab));
       // A local set may mix languages; any English in it gets the comparison run.
       if (cases.some((c) => c.lang === "en")) runs.push(await score(set, cases, balanced, "balanced", external, vocab));
+      // Arabic is also checked as paragraphs, the way the page checks it (AgDR-0011).
+      if (set.lang === "ar") runs.push(await score(set, cases, careful, "paragraphs", external, vocab));
     }
     console.log(formatReport(runs));
     await writeFile(values.json, `${JSON.stringify(toJson(runs, new Date().toISOString()), null, 2)}\n`);

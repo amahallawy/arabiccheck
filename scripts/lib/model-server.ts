@@ -32,6 +32,10 @@ export async function startModelServer(): Promise<ModelServer> {
     response.writeHead(200);
     createReadStream(path).pipe(response);
   });
+  // The server and its callers' fetch share one process. After seconds of model work with
+  // no request, the server could close an idle keep-alive socket just as fetch reuses it,
+  // and the request fails ("fetch failed"). Idle sockets never time out; close() ends them.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   return {

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import type { Change, LoadOptions, TinyfixAr, WordJudgement } from "tinyfix-ar";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as ort from "onnxruntime-web/wasm";
+import { loadTinyfixAr, type Change, type LoadOptions, type TinyfixAr, type WordJudgement } from "tinyfix-ar";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startModelServer, type ModelServer } from "../../../scripts/lib/model-server.js";
 import {
   CHECKER_ID,
@@ -151,11 +152,12 @@ describe("spellSuggestions", () => {
 });
 
 describe("loadArabicChecker", () => {
-  it("passes the folders through and skips judge() when there is nothing to change", async () => {
+  it("passes the folder and its own runtime through, and skips judge() when there is nothing to change", async () => {
     const { load, calls } = fakeLoader([], [judgement()]);
     const { read, asked } = fakeFiles();
     const checker = await loadArabicChecker({ baseUrl: "http://x/models/ar/", wasmPaths: "/ort/" }, load, read);
-    expect(calls.options).toEqual({ baseUrl: "http://x/models/ar/", wasmPaths: "/ort/" });
+    expect(calls.options?.baseUrl).toBe("http://x/models/ar/");
+    expect(Object.keys(calls.options?.ort ?? {}).sort()).toEqual(["InferenceSession", "Tensor"]);
     expect(asked.sort()).toEqual(["valid.u8", "vocab.txt"]);
     expect(checker).toMatchObject({ id: CHECKER_ID, lang: "ar" });
     expect(await checker.check("نص سليم")).toEqual([]);
@@ -235,6 +237,84 @@ describe("with the real model", () => {
     const started = performance.now();
     spellSuggestions(paragraph, words, []);
     expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it("checks a one-sentence text exactly as checking the whole text with fix() and judge() did", { timeout: 30_000 }, async () => {
+    // Every eval case is one sentence, which is why `npm run eval` is unchanged (AgDR-0011).
+    // All of the owner's text, and every 4th case of the others, to keep this test short.
+    const sets: [string, number][] = [
+      ["ar-owner-text.jsonl", 1],
+      ["ar-errors.jsonl", 4],
+      ["ar-clean.jsonl", 4],
+    ];
+    const texts = sets.flatMap(([file, every]) =>
+      readFileSync(new URL(`../../../eval/sets/${file}`, import.meta.url), "utf8")
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+        .filter((_, i) => i % every === 0)
+        .map((line) => (JSON.parse(line) as { text: string }).text),
+    );
+    const read = async (file: string) => new Uint8Array(await (await fetch(`${server.baseUrl}ar/${file}`)).arrayBuffer());
+    const words = readWordList(new TextDecoder().decode(await read("vocab.txt")), await read("valid.u8"));
+    const whole = await loadTinyfixAr({ baseUrl: `${server.baseUrl}ar/` });
+    try {
+      for (const text of texts) {
+        const { changes } = await whole.fix(text);
+        const fixes = changes.length === 0 ? [] : toSuggestions(changes, await whole.judge(text));
+        const before = [...fixes, ...spellSuggestions(text, words, changes)].sort((a, b) => a.start - b.start);
+        expect(await checker.check(text), text).toEqual(before);
+      }
+    } finally {
+      await whole.dispose();
+    }
+  });
+
+  it("checks each sentence of a paragraph on its own, at its place in the text", async () => {
+    const first = "ذهبت الى المدرسه في الصباح.";
+    const second = "ثم ذهبت الى الرياظ.";
+    const suggestions = await checker.check(`${first} ${second}`);
+    expect(suggestions.map(({ typed, replacement, start, end }) => [typed, replacement, start, end])).toEqual([
+      ["الى", "إلى", 5, 8],
+      ["المدرسه", "المدرسة", 9, 16],
+      ["الى", "إلى", first.length + 1 + 8, first.length + 1 + 11],
+      ["الرياظ", "الرياض", first.length + 1 + 12, first.length + 1 + 18],
+    ]);
+  });
+
+  it("checks a paragraph that repeats a sentence, giving each copy the same suggestions", { timeout: 10_000 }, async () => {
+    const sentence = "ذهبت الى المدرسه في الصباح.";
+    const suggestions = await checker.check(`${sentence} ${sentence} ${sentence}`);
+    const step = sentence.length + 1;
+    expect(suggestions.map(({ replacement, start }) => [replacement, start])).toEqual([
+      ["إلى", 5],
+      ["المدرسة", 9],
+      ["إلى", step + 5],
+      ["المدرسة", step + 9],
+      ["إلى", 2 * step + 5],
+      ["المدرسة", 2 * step + 9],
+    ]);
+  });
+
+  it("runs the model a few times for a paragraph, not once per sentence and change", async () => {
+    // The owner's text from #21: the first sentence of the first 7 groups, 105 words, 6 model changes.
+    const owner = readFileSync(new URL("../../../eval/sets/ar-owner-text.jsonl", import.meta.url), "utf8")
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line) as { id: string; text: string })
+      .filter((c) => c.id.endsWith("-1"))
+      .slice(0, 7)
+      .map((c) => c.text)
+      .join(" ");
+    // onnxruntime-web's sessions share one class; its type only shows the factory.
+    const sessions = (ort.InferenceSession as unknown as { prototype: ort.InferenceSession }).prototype;
+    const runs = vi.spyOn(sessions, "run");
+    try {
+      await checker.check(owner);
+      // fix() alone would make one pass per sentence and per change; the merged rounds make 3.
+      expect(runs.mock.calls.length).toBeLessThanOrEqual(3);
+    } finally {
+      runs.mockRestore();
+    }
   });
 
   it("names the file when the model can't be loaded", async () => {
