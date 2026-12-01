@@ -80,6 +80,28 @@ describe("spell", () => {
     expect(spell("كتابهن", list("كتاب", "كتان"))).toBeUndefined(); // كتاب + هن
   });
 
+  it("leaves a listed word with the accusative alef alone, also after و or ف (#23)", () => {
+    expect(spell("حقولا", list("حقول", "قولا"))).toBeUndefined(); // not ك + قولا
+    expect(spell("وحقولا", list("حقول", "قولا"))).toBeUndefined();
+    expect(spell("فحقولا", list("حقول", "قولا"))).toBeUndefined();
+    expect(spell("تقديما", list("تقديم", "قديما"))).toBeUndefined(); // not ب + قديما
+    expect(spell("تقليلا", list("تقليل", "قليلا"))).toBeUndefined();
+    expect(spell("استخدما", list("استخدمت", "استخدم"))).toBeUndefined(); // the dual verb, too
+    expect(spell("جزءا", list("جزء", "جزءي"))).toBeUndefined(); // ز doesn't join, so ء stays on the line
+  });
+
+  it("reads the accusative alef only where Arabic writes it", () => {
+    // Never after a preposition or ال: بقلما isn't ب + قلم + ا. (تقلما and الفلما are made up.)
+    expect(spell("بقلما", list("قلم", "تقلما"))?.replacement).toBe("تقلما");
+    expect(spell("القلما", list("قلم", "الفلما"))?.replacement).toBe("الفلما");
+    // A stem of two letters is too short to trust.
+    expect(spell("يدا", list("يد", "بدا"))?.replacement).toBe("بدا");
+    // After a letter that joins, ء sits on ئ before the alef: شيءا is a misspelling of شيئا.
+    expect(spell("شيءا", list("شيء", "شيئا"))?.replacement).toBe("شيئا");
+    // Words whose accusative takes no alef: ة, ى and ا endings.
+    expect(spell("مدرسةا", list("مدرسة", "مدرسنا"))?.replacement).toBe("مدرسنا");
+  });
+
   it("still offers ة for a final ه that could be a pronoun, when the ة word is in the list", () => {
     expect(spell("شركه", list("شركة", "شرك"))?.replacement).toBe("شركة");
     expect(spell("كتابه", list("كتاب"))).toBeUndefined(); // كتاب + ه, and no كتابة in the list

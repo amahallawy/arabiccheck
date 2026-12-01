@@ -9,6 +9,14 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Correct Arabic words ending in the accusative alef are left alone
+
+The Arabic checker no longer "corrects" a correct indefinite accusative such as
+`حقولا` (`حقولًا`) into an unrelated word like `كقولا`. It now reads the final alef
+as part of the word whenever the word without it is known, after `و` or `ف` too,
+so words like `تقديما` and `تقليلا` stay as you typed them. A misspelt hamza before
+the alef is still caught: `شيءا` still becomes `شيئا`. (#23)
+
 ### Arabic paragraphs are checked about six times faster
 
 A check of a 100-word Arabic paragraph now takes about 50–70 ms instead of

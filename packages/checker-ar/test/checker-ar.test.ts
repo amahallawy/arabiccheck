@@ -218,6 +218,11 @@ describe("with the real model", () => {
     expect(await checker.check("ذهبت إلى المدرسة في الرياض")).toEqual([]);
   });
 
+  it("leaves correct accusatives the model doesn't know alone: حقولا is never كقولا (#23)", async () => {
+    expect(await checker.check("خلال الرحلة، شاهد حقولا خضراء واسعة ومزارع صغيرة.")).toEqual([]);
+    expect(await checker.check("قدم الطالبان تقديما ممتازا، واستخدما وقتهما تقليلا للجهد.")).toEqual([]);
+  });
+
   it("spells words the model doesn't know: تشفيل → تشغيل, شركه → شركة, الحديقه → الحديقة", async () => {
     const suggestions = await checker.check("يجب تشفيل السيارة قبل زيارة الشركه والحديقه");
     expect(suggestions.map(({ typed, replacement, kind, detail }) => ({ typed, replacement, kind, detail }))).toEqual([
