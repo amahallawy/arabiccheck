@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONTEXT_MIN_LENGTH,
+  contextCandidates,
   MAX_RANK,
   MAX_RARE_RANK,
   MAX_SCORE,
@@ -55,6 +57,45 @@ describe("readWordList", () => {
 
   it("refuses a valid table of another length", () => {
     expect(() => readWordList("من\nفي", Uint8Array.from([1]))).toThrow(/valid\.u8 has 1 entries but vocab\.txt has 2 words/);
+  });
+
+  it("gives every vocabulary entry the model's id, its 0-based line (#27)", () => {
+    expect(words.id("<pad>")).toBe(0);
+    expect(words.id("<unk:ل-ة>")).toBe(1);
+    expect(words.id("الى")).toBe(5);
+    expect(words.id("كتاب")).toBe(6);
+    expect(words.id("كتابي")).toBeUndefined();
+  });
+});
+
+describe("contextCandidates", () => {
+  const word = (c: { word: string }) => c.word;
+
+  it("hands the model a tie the speller leaves alone, with each candidate's class and rank (#27)", () => {
+    const words = list("قبل", "قتل");
+    expect(spell("قنل", words)).toBeUndefined();
+    expect(contextCandidates("قنل", words)).toEqual([
+      { word: "قبل", detail: "dots", rank: 1 },
+      { word: "قتل", detail: "dots", rank: 2 },
+    ]);
+  });
+
+  it("adds whole words two dot mistakes away, even beside a one-letter candidate", () => {
+    const words = at({ فكرة: 10, قكرة: MAX_RANK + 1 });
+    expect(contextCandidates("قكزة", words).map(word)).toEqual(["قكرة", "فكرة"]);
+  });
+
+  it("keeps only whole words up to MAX_RARE_RANK", () => {
+    expect(contextCandidates("قنل", at({ قبل: 1, قتل: MAX_RARE_RANK + 1 })).map(word)).toEqual(["قبل"]);
+    expect(contextCandidates("وقنل", list("قبل"))).toEqual([]); // وقبل is built from a stem, so the model can't score it
+  });
+
+  it("asks nothing for a word that reads as a known word, a short word, or a word in the vocabulary", () => {
+    expect(contextCandidates("وكتاب", list("كتاب", "وكتان"))).toEqual([]);
+    expect(contextCandidates("قن", list("قط", "في"))).toEqual([]);
+    expect(CONTEXT_MIN_LENGTH).toBe(3);
+    expect(contextCandidates("قبل", list("قبل", "قتل"))).toEqual([]);
+    expect(contextCandidates("test", list("تست"))).toEqual([]);
   });
 });
 

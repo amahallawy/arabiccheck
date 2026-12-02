@@ -23,6 +23,8 @@ export interface WordList {
   rank(word: string): number | undefined;
   /** Whether the word is in the vocabulary at all, valid or a known misspelling: the model's to judge. */
   inVocabulary(word: string): boolean;
+  /** The model's id for a vocabulary entry (its 0-based line in vocab.txt), or undefined if it has none. */
+  id(word: string): number | undefined;
 }
 
 /**
@@ -58,6 +60,11 @@ export const TWO_EDIT_MIN_LENGTH = 4;
 export const TWO_EDIT_MAX_LENGTH = 15;
 /** The score of a suggestion with no runner-up at its cost. */
 export const MAX_SCORE = 16;
+/**
+ * A word the speller leaves alone is handed to the model only from this many letters (AgDR-0014): two-letter
+ * words have too many neighbours for the sentence to pick from (قت could be قط, في, …).
+ */
+export const CONTEXT_MIN_LENGTH = 3;
 
 /** Arabic letters only: hamza to ghain and faa to yaa, with no tatweel, diacritics or extended letters. */
 const ARABIC_WORD = /^[ء-غف-ي]+$/;
@@ -68,12 +75,13 @@ export function readWordList(vocab: string, valid: Uint8Array): WordList {
   if (valid.length !== lines.length) {
     throw new Error(`valid.u8 has ${valid.length} entries but vocab.txt has ${lines.length} words`);
   }
-  const all = new Set(lines);
+  const ids = new Map<string, number>();
   const ranks = new Map<string, number>();
   lines.forEach((word, i) => {
+    if (!ids.has(word)) ids.set(word, i);
     if (valid[i] === 1 && ARABIC_WORD.test(word) && !ranks.has(word)) ranks.set(word, i + 1);
   });
-  return { rank: (word) => ranks.get(word), inVocabulary: (word) => all.has(word) };
+  return { rank: (word) => ranks.get(word), inVocabulary: (word) => ids.has(word), id: (word) => ids.get(word) };
 }
 
 // --- Clitics and inflections -------------------------------------------------------------------
@@ -346,4 +354,28 @@ export function spell(word: string, words: WordList): SpellFix | undefined {
     if (!onlyNeighbour || first.rank > MAX_RARE_RANK || word.length < RARE_MIN_LENGTH) return undefined;
   }
   return clearWinner(first, second);
+}
+
+/** A correction the model may choose for a word, in its sentence. */
+export interface ContextCandidate {
+  readonly word: string;
+  readonly detail: SpellDetail;
+  readonly rank: number;
+}
+
+/**
+ * The corrections the model chooses among for a word that `spell` leaves alone (AgDR-0014, #27): whole words
+ * up to MAX_RARE_RANK, one classed letter or two dot mistakes away. Empty for a word that reads as a known word,
+ * since a correct form with clitics (وبالمدرسة) and a typo look alike to the model; and for a word shorter than
+ * CONTEXT_MIN_LENGTH, or one in the vocabulary, which the model judges itself.
+ */
+export function contextCandidates(word: string, words: WordList): ContextCandidate[] {
+  if (word.length < CONTEXT_MIN_LENGTH || !ARABIC_WORD.test(word) || words.inVocabulary(word)) return [];
+  if (reading(word, words).kind !== "unknown") return [];
+  const two = word.length >= TWO_EDIT_MIN_LENGTH && word.length <= TWO_EDIT_MAX_LENGTH ? twoDotCandidates(word, words) : [];
+  const out = new Map<string, ContextCandidate>();
+  for (const c of [...candidates(word, words), ...two]) {
+    if (c.whole && c.rank <= MAX_RARE_RANK && !out.has(c.word)) out.set(c.word, { word: c.word, detail: c.detail, rank: c.rank });
+  }
+  return [...out.values()];
 }

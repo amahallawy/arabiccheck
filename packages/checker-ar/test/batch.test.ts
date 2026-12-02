@@ -205,4 +205,11 @@ describe("batching", () => {
     await session.release();
     expect(fake.counts()).toEqual({ created: 1, released: 1 });
   });
+
+  it("keeps the sessions it created, wrapped, so the checker can run its own calls (#27)", async () => {
+    const fake = fakeRuntime();
+    const { batch, session } = await start(fake);
+    expect(batch.sessions).toHaveLength(1);
+    expect(batch.sessions[0]).toBe(session);
+  });
 });

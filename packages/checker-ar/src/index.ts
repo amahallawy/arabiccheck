@@ -8,13 +8,27 @@ import {
   type WordJudgement,
 } from "tinyfix-ar";
 import { batching, type Batching } from "./batch.js";
+import {
+  chooseInContext,
+  contextInputs,
+  readKinds,
+  readScores,
+  readShape,
+  type Ask,
+  type ContextChoice,
+  type KindIds,
+  type ModelShape,
+} from "./context.js";
 import { sentences } from "./sentences.js";
-import { readWordList, spell, type WordList } from "./spell.js";
+import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
 
 /** The checker and version behind every Arabic suggestion. Must match the installed tinyfix-ar. */
 export const CHECKER_ID = "tinyfix-ar@1.0.0";
-/** The spelling pass for words the model doesn't know (AgDR-0010), and the word list it reads. */
-export const SPELLER_ID = `arabiccheck-spell@1+${CHECKER_ID}`;
+/**
+ * The spelling pass for words the model doesn't know (AgDR-0010), with the model choosing among its candidates
+ * in the sentence when it can't (AgDR-0014), and the word list and model it reads.
+ */
+export const SPELLER_ID = `arabiccheck-spell@2+${CHECKER_ID}`;
 
 /** Reads one file of the model's folder, such as "vocab.txt". */
 export type ReadFile = (file: string) => Promise<Uint8Array>;
@@ -90,6 +104,56 @@ export function spellSuggestions(
   return out;
 }
 
+/** A word for the model to choose a correction for, and where it is in its sentence. */
+export interface ContextAsk {
+  readonly ask: Ask;
+  readonly start: number;
+  readonly end: number;
+  readonly typed: string;
+}
+
+/**
+ * The words of a sentence that the speller left alone but the model may correct in context (AgDR-0014). `found`
+ * holds every suggestion already made for the sentence, the speller's included: those words are skipped, and the
+ * words around each asked word are read with those fixes made. A word typed with diacritics or tatweel is skipped,
+ * as the speller skips it.
+ */
+export function contextAsks(text: string, words: WordList, found: readonly Suggestion[]): ContextAsk[] {
+  const { tokens } = tokenize(text);
+  const values = tokens.map((token) => token.value);
+  for (const s of found) {
+    const i = tokens.findIndex((token) => token.start === s.start && token.end === s.end);
+    const fixed = tokenize(s.replacement).tokens;
+    if (i >= 0 && fixed.length === 1) values[i] = fixed[0]!.value;
+  }
+  const out: ContextAsk[] = [];
+  tokens.forEach((token, position) => {
+    const typed = text.slice(token.start, token.end);
+    if (typed !== token.value) return;
+    if (found.some((s) => s.start < token.end && token.start < s.end)) return;
+    const candidates = contextCandidates(token.value, words);
+    if (candidates.length === 0) return;
+    out.push({ ask: { tokens: values, position, candidates }, start: token.start, end: token.end, typed });
+  });
+  return out;
+}
+
+/** The model's pick for an asked word, as a suggestion; its score is the pick's lead (AgDR-0014). */
+export function contextSuggestion(asked: ContextAsk, choice: ContextChoice): Suggestion {
+  return {
+    start: asked.start,
+    end: asked.end,
+    typed: asked.typed,
+    replacement: choice.replacement,
+    lang: "ar",
+    kind: "spelling",
+    detail: choice.detail,
+    score: choice.margin,
+    scoreKind: "margin",
+    checker: SPELLER_ID,
+  };
+}
+
 /** Reads a file of the model's folder over HTTP, naming the file when it can't. */
 function fetchFrom(baseUrl: string | URL): ReadFile {
   return async (file) => {
@@ -100,9 +164,9 @@ function fetchFrom(baseUrl: string | URL): ReadFile {
   };
 }
 
-/** Reads the word list from the model's own vocab.txt and valid.u8 (AgDR-0010). */
-async function loadWordList(read: ReadFile): Promise<WordList> {
-  const file = async (name: string) => {
+/** Reads a file, naming it in any error. */
+function named(read: ReadFile): ReadFile {
+  return async (name) => {
     try {
       return await read(name);
     } catch (error) {
@@ -110,8 +174,21 @@ async function loadWordList(read: ReadFile): Promise<WordList> {
       throw new Error(message.includes(name) ? message : `${name}: ${message}`, { cause: error });
     }
   };
+}
+
+/** Reads the word list from the model's own vocab.txt and valid.u8 (AgDR-0010). */
+async function loadWordList(read: ReadFile): Promise<WordList> {
+  const file = named(read);
   const [vocab, valid] = await Promise.all([file("vocab.txt"), file("valid.u8")]);
   return readWordList(new TextDecoder().decode(vocab), valid);
+}
+
+/** Reads the model's input shape and edit kinds from the bundle's manifest.json and kinds.json (AgDR-0014). */
+async function loadModelInputs(read: ReadFile): Promise<{ shape: ModelShape; kinds: KindIds }> {
+  const file = named(read);
+  const [manifest, kinds] = await Promise.all([file("manifest.json"), file("kinds.json")]);
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  return { shape: readShape(decode(manifest)), kinds: readKinds(decode(kinds)) };
 }
 
 /**
@@ -140,6 +217,7 @@ export async function loadArabicChecker(
   read: ReadFile = fetchFrom(options.baseUrl),
 ): Promise<ArabicChecker> {
   const words = await loadWordList(read);
+  const { shape, kinds } = await loadModelInputs(read);
   const batch = await webRuntime(options.wasmPaths);
   const model = await load({ baseUrl: options.baseUrl, ort: batch.runtime });
 
@@ -149,16 +227,43 @@ export async function loadArabicChecker(
     return [...fixes, ...spellSuggestions(sentence, words, changes)];
   };
 
+  /**
+   * The model's picks for the words the speller left alone, every sentence's in one call (AgDR-0014). The call is
+   * a group of its own, so it runs alone and the sentences' own results are unchanged.
+   */
+  const inContext = async (texts: readonly string[], found: readonly Suggestion[][]): Promise<Suggestion[][]> => {
+    const asked = texts.flatMap((text, part) => contextAsks(text, words, found[part] ?? []).map((a) => ({ ...a, part })));
+    const out = texts.map((): Suggestion[] => []);
+    if (asked.length === 0) return out;
+    const session = batch.sessions.at(-1);
+    if (!session) throw new Error("The Arabic model has no session to choose spelling fixes with.");
+    const asks = asked.map((a) => a.ask);
+    const inputs = contextInputs(asks, words, kinds, shape);
+    const tensor = (data: BigInt64Array) => new batch.runtime.Tensor("int64", data, [inputs.rows, data.length / inputs.rows]);
+    const feeds = { left: tensor(inputs.left), right: tensor(inputs.right), candidates: tensor(inputs.candidates), kinds: tensor(inputs.kinds) };
+    const [outputs] = await batch.together([() => session.run(feeds)]);
+    const scores = outputs?.["scores"]?.data;
+    if (!(scores instanceof Float32Array)) throw new Error("The Arabic model didn't return float scores.");
+    readScores(asks, scores, shape).forEach((scored, i) => {
+      const a = asked[i]!;
+      const choice = chooseInContext(a.ask.candidates, scored);
+      if (choice) out[a.part]!.push(contextSuggestion(a, choice));
+    });
+    return out;
+  };
+
   return {
     id: CHECKER_ID,
     lang: "ar",
     check: async (text) => {
       const parts = sentences(text);
-      const found = await batch.together(parts.map(({ start, end }) => () => checkSentence(text.slice(start, end))));
+      const texts = parts.map(({ start, end }) => text.slice(start, end));
+      const found = await batch.together(texts.map((sentence) => () => checkSentence(sentence)));
+      const chosen = await inContext(texts, found);
       return found
         .flatMap((list, i) => {
           const offset = parts[i]?.start ?? 0;
-          return list.map((s) => ({ ...s, start: s.start + offset, end: s.end + offset }));
+          return [...list, ...(chosen[i] ?? [])].map((s) => ({ ...s, start: s.start + offset, end: s.end + offset }));
         })
         .sort((a, b) => a.start - b.start);
     },
