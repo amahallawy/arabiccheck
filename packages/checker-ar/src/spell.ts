@@ -78,7 +78,7 @@ export function readWordList(vocab: string, valid: Uint8Array): WordList {
   const ids = new Map<string, number>();
   const ranks = new Map<string, number>();
   lines.forEach((word, i) => {
-    if (!ids.has(word)) ids.set(word, i);
+    ids.set(word, i); // the last line of a repeated entry, as tinyfix-ar's Lexicon keeps it
     if (valid[i] === 1 && ARABIC_WORD.test(word) && !ranks.has(word)) ranks.set(word, i + 1);
   });
   return { rank: (word) => ranks.get(word), inVocabulary: (word) => ids.has(word), id: (word) => ids.get(word) };

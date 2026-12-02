@@ -90,8 +90,12 @@ In `packages/checker-ar`:
    - those candidates are one letter of any class away, or two dot mistakes away
      (4–15 letters).
 2. **How it is scored** (`context.ts`).
-   - Each candidate is scored in the sentence, with the same window the model
-     reads elsewhere: the start token, then 16 words before, and 4 words after.
+   - Each candidate is scored in the sentence, laid out as tinyfix-ar lays
+     out its own rows: the start token, then 16 words before, and the model's
+     full right window of 4 words after. tinyfix-ar's own `fix()` reads only 2
+     words after, because its thresholds are calibrated for typing. Here the
+     text is complete, and reading 4 words measured better (79 against 76 on
+     `ar-owner-1000`).
    - Neighbouring words are read with every fix the checker has already made,
      from the model and from the speller.
    - All such words of a check go to the model in one call, after the

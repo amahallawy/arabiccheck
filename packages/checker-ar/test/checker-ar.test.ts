@@ -311,6 +311,16 @@ describe("with the real model", () => {
     expect(pick).toMatchObject({ kind: "spelling", detail: "dots", scoreKind: "margin", checker: SPELLER_ID });
   });
 
+  it("places the model's pick in a later sentence at its place in the whole text (#27)", async () => {
+    const first = "ذهبت إلى المدرسة في الصباح.";
+    const text = `${first} حتى توقفت الخاقلة أمامه.`;
+    const [pick, ...rest] = await checker.check(text);
+    expect(rest).toEqual([]);
+    expect(pick).toMatchObject({ typed: "الخاقلة", replacement: "الحافلة" });
+    expect(text.slice(pick!.start, pick!.end)).toBe("الخاقلة");
+    expect(pick!.start).toBeGreaterThan(first.length);
+  });
+
   it("spells words the model doesn't know: تشفيل → تشغيل, شركه → شركة, الحديقه → الحديقة", async () => {
     const suggestions = await checker.check("يجب تشفيل السيارة قبل زيارة الشركه والحديقه");
     expect(suggestions.map(({ typed, replacement, kind, detail }) => ({ typed, replacement, kind, detail }))).toEqual([

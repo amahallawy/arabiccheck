@@ -65,6 +65,7 @@ describe("readWordList", () => {
     expect(words.id("الى")).toBe(5);
     expect(words.id("كتاب")).toBe(6);
     expect(words.id("كتابي")).toBeUndefined();
+    expect(readWordList("من\nفي\nمن", Uint8Array.from([1, 1, 1])).id("من")).toBe(2); // the last copy, as tinyfix-ar keeps it
   });
 });
 

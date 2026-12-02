@@ -109,8 +109,10 @@ export interface ContextInputs {
 const rowsOf = (ask: Ask, shape: ModelShape) => Math.ceil(ask.candidates.length / (shape.candidates - 1));
 
 /**
- * The words before and after a word, as tinyfix-ar's engine reads them: the sentence start and the words
- * before, oldest first; the words after, nearest last; each padded at the front.
+ * The words before and after a word, laid out as tinyfix-ar's engine lays them out: the sentence start and the
+ * words before, oldest first; the words after, nearest last; each padded at the front. Unlike tinyfix-ar's own
+ * fix() and judge(), which read only 2 words after (what its thresholds are calibrated with, as while typing),
+ * this reads the model's full right window: the margins here were measured with it (AgDR-0014).
  */
 function window(ids: readonly number[], position: number, shape: ModelShape): { left: number[]; right: number[] } {
   const left = [START, ...ids].slice(Math.max(0, position + 1 - shape.leftWindow), position + 1);
