@@ -24,7 +24,12 @@ const id = (w: string) => vocab.indexOf(w);
 const KINDS = { hamza: 1, taa_marbuta: 2, alif_maqsura: 3, sound_alike: 6, dots: 8, keyboard: 8 } as const;
 /** A small shape so rows are easy to read: 3 words before, 2 after, 3 columns (typed + 2 candidates). */
 const SHAPE: ModelShape = { leftWindow: 3, rightWindow: 2, candidates: 3 };
-const cand = (word: string, rank: number, detail: ContextCandidate["detail"] = "dots"): ContextCandidate => ({ word, detail, rank });
+const cand = (word: string, rank: number, detail: ContextCandidate["detail"] = "dots", seen = 0): ContextCandidate => ({
+  word,
+  detail,
+  rank,
+  seen,
+});
 
 describe("the model's inputs", () => {
   it("reads an Arabic word outside the vocabulary as tinyfix-ar's class, keeping its clitics and ending", () => {
@@ -124,5 +129,38 @@ describe("chooseInContext", () => {
 
   it("chooses nothing from no candidates", () => {
     expect(chooseInContext([], { typed: 0, scores: [] })).toBeUndefined();
+  });
+});
+
+describe("chooseInContext with the text's own words (#28)", () => {
+  it("prefers the name the text uses when the sentence agrees, though the model scores it under the typed word", () => {
+    // سامي leads شامي by 0.7 - log2(6601) - (0.8 - log2(52335)) ≈ 2.9, but its score is 2.3 under the typed word's.
+    const choice = chooseInContext([cand("شامي", 52_335), cand("سامي", 6_601, "dots", 3)], { typed: 3, scores: [0.8, 0.7] });
+    expect(choice?.replacement).toBe("سامي");
+    expect(choice?.margin).toBeCloseTo(0.7 - Math.log2(6_601) - (0.8 - Math.log2(52_335)));
+  });
+
+  it("falls back to the sentence's own pick when the model ranks another candidate above the text's word", () => {
+    // The text uses يحمل, but the sentence wants تحمل.
+    const choice = chooseInContext([cand("تحمل", 3_000), cand("يحمل", 3_000, "dots", 1)], { typed: 0, scores: [5, 2] });
+    expect(choice?.replacement).toBe("تحمل");
+    expect(chooseInContext([cand("تحمل", 3_000), cand("يحمل", 3_000, "dots", 1)], { typed: 0, scores: [3, 2] })).toBeUndefined();
+  });
+
+  it("prefers the word the text uses most often, and settles a tie by frequency", () => {
+    const often = chooseInContext([cand("سامي", 6_601, "dots", 1), cand("سالم", 9_000, "dots", 4)], { typed: 9, scores: [1, 1] });
+    expect(often).toBeUndefined(); // سالم is used more, but the model ranks سامي (more frequent) above it
+    const tie = [cand("سامي", 6_601, "dots", 2), cand("شامي", 52_335, "dots", 2)];
+    expect(chooseInContext(tie, { typed: 9, scores: [1, 1] })?.replacement).toBe("سامي"); // 7.9× more frequent
+    const close = [cand("سامي", 6_601, "dots", 2), cand("سالم", 9_000, "dots", 2)];
+    expect(chooseInContext(close, { typed: 9, scores: [1, 1] })).toBeUndefined(); // under 4×, and no clear margin
+  });
+
+  it("takes the text's word when it is the only candidate, scoring it as a clear win", () => {
+    expect(chooseInContext([cand("سامي", 80_000, "dots", 2)], { typed: 9, scores: [-3] })).toEqual({
+      replacement: "سامي",
+      detail: "dots",
+      margin: 16,
+    });
   });
 });

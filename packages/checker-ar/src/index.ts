@@ -116,9 +116,14 @@ export interface ContextAsk {
  * The words of a sentence that the speller left alone but the model may correct in context (AgDR-0014). `found`
  * holds every suggestion already made for the sentence, the speller's included: those words are skipped, and the
  * words around each asked word are read with those fixes made. A word typed with diacritics or tatweel is skipped,
- * as the speller skips it.
+ * as the speller skips it. `seen` says how often the whole text uses a word (`documentWords`, AgDR-0015).
  */
-export function contextAsks(text: string, words: WordList, found: readonly Suggestion[]): ContextAsk[] {
+export function contextAsks(
+  text: string,
+  words: WordList,
+  found: readonly Suggestion[],
+  seen: (word: string) => number = () => 0,
+): ContextAsk[] {
   const { tokens } = tokenize(text);
   const values = tokens.map((token) => token.value);
   for (const s of found) {
@@ -131,11 +136,31 @@ export function contextAsks(text: string, words: WordList, found: readonly Sugge
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) return;
     if (found.some((s) => s.start < token.end && token.start < s.end)) return;
-    const candidates = contextCandidates(token.value, words);
+    const candidates = contextCandidates(token.value, words, seen);
     if (candidates.length === 0) return;
     out.push({ ask: { tokens: values, position, candidates }, start: token.start, end: token.end, typed });
   });
   return out;
+}
+
+/**
+ * The words a text uses, written correctly, and how often (AgDR-0015): its listed words, leaving out any word the
+ * check changes (`found[i]` holds the suggestions for `texts[i]`). Kept only for the check that asks for it.
+ */
+export function documentWords(
+  texts: readonly string[],
+  words: WordList,
+  found: readonly (readonly Suggestion[])[],
+): Map<string, number> {
+  const used = new Map<string, number>();
+  texts.forEach((text, part) => {
+    for (const token of tokenize(text).tokens) {
+      if (words.rank(token.value) === undefined) continue;
+      if ((found[part] ?? []).some((s) => s.start < token.end && token.start < s.end)) continue;
+      used.set(token.value, (used.get(token.value) ?? 0) + 1);
+    }
+  });
+  return used;
 }
 
 /** The model's pick for an asked word, as a suggestion; its score is the pick's lead (AgDR-0014). */
@@ -228,11 +253,14 @@ export async function loadArabicChecker(
   };
 
   /**
-   * The model's picks for the words the speller left alone, every sentence's in one call (AgDR-0014). The call is
-   * a group of its own, so it runs alone and the sentences' own results are unchanged.
+   * The model's picks for the words the speller left alone, every sentence's in one call (AgDR-0014), preferring
+   * words the text itself uses (AgDR-0015). The call is a group of its own, so it runs alone and the sentences' own
+   * results are unchanged.
    */
   const inContext = async (texts: readonly string[], found: readonly Suggestion[][]): Promise<Suggestion[][]> => {
-    const asked = texts.flatMap((text, part) => contextAsks(text, words, found[part] ?? []).map((a) => ({ ...a, part })));
+    const used = documentWords(texts, words, found);
+    const seen = (word: string) => used.get(word) ?? 0;
+    const asked = texts.flatMap((text, part) => contextAsks(text, words, found[part] ?? [], seen).map((a) => ({ ...a, part })));
     const out = texts.map((): Suggestion[] => []);
     if (asked.length === 0) return out;
     const session = batch.sessions.at(-1);

@@ -361,21 +361,26 @@ export interface ContextCandidate {
   readonly word: string;
   readonly detail: SpellDetail;
   readonly rank: number;
+  /** How many times the text being checked uses the word itself, written correctly (AgDR-0015); 0 when it doesn't. */
+  readonly seen: number;
 }
 
 /**
  * The corrections the model chooses among for a word that `spell` leaves alone (AgDR-0014, #27): whole words
- * up to MAX_RARE_RANK, one classed letter or two dot mistakes away. Empty for a word that reads as a known word,
- * since a correct form with clitics (وبالمدرسة) and a typo look alike to the model; and for a word shorter than
- * CONTEXT_MIN_LENGTH, or one in the vocabulary, which the model judges itself.
+ * one classed letter or two dot mistakes away, up to MAX_RARE_RANK, or rarer when the text itself uses them
+ * (`seen`, AgDR-0015): a name or a writer's own term may be rare in general. Empty for a word that reads as a known
+ * word, since a correct form with clitics (وبالمدرسة) and a typo look alike to the model; and for a word shorter
+ * than CONTEXT_MIN_LENGTH, or one in the vocabulary, which the model judges itself.
  */
-export function contextCandidates(word: string, words: WordList): ContextCandidate[] {
+export function contextCandidates(word: string, words: WordList, seen: (word: string) => number = () => 0): ContextCandidate[] {
   if (word.length < CONTEXT_MIN_LENGTH || !ARABIC_WORD.test(word) || words.inVocabulary(word)) return [];
   if (reading(word, words).kind !== "unknown") return [];
   const two = word.length >= TWO_EDIT_MIN_LENGTH && word.length <= TWO_EDIT_MAX_LENGTH ? twoDotCandidates(word, words) : [];
   const out = new Map<string, ContextCandidate>();
   for (const c of [...candidates(word, words), ...two]) {
-    if (c.whole && c.rank <= MAX_RARE_RANK && !out.has(c.word)) out.set(c.word, { word: c.word, detail: c.detail, rank: c.rank });
+    if (!c.whole || out.has(c.word)) continue;
+    const used = seen(c.word);
+    if (c.rank <= MAX_RARE_RANK || used > 0) out.set(c.word, { word: c.word, detail: c.detail, rank: c.rank, seen: used });
   }
   return [...out.values()];
 }

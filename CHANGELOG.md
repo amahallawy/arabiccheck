@@ -9,6 +9,16 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Typos of names and words your text already uses
+
+When a misspelt Arabic word is close to a word you have written correctly
+elsewhere in the same text, the checker now suggests that word, as long as it
+also fits the sentence. A name the checker can't know, such as `سامي`, now
+corrects its typos `شامن` and `شامث` wherever the text uses `سامي` itself. Your
+text's words are only read while it is checked: they are never stored or sent
+anywhere. On the owner's texts, checked a paragraph at a time, it fixes 4 and
+15 more words with no wrong change. (#28)
+
 ### Arabic spelling fixes chosen by the sentence around the word
 
 When a misspelt Arabic word could be corrected to more than one word, or its

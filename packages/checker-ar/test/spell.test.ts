@@ -76,8 +76,8 @@ describe("contextCandidates", () => {
     const words = list("قبل", "قتل");
     expect(spell("قنل", words)).toBeUndefined();
     expect(contextCandidates("قنل", words)).toEqual([
-      { word: "قبل", detail: "dots", rank: 1 },
-      { word: "قتل", detail: "dots", rank: 2 },
+      { word: "قبل", detail: "dots", rank: 1, seen: 0 },
+      { word: "قتل", detail: "dots", rank: 2, seen: 0 },
     ]);
   });
 
@@ -89,6 +89,16 @@ describe("contextCandidates", () => {
   it("keeps only whole words up to MAX_RARE_RANK", () => {
     expect(contextCandidates("قنل", at({ قبل: 1, قتل: MAX_RARE_RANK + 1 })).map(word)).toEqual(["قبل"]);
     expect(contextCandidates("وقنل", list("قبل"))).toEqual([]); // وقبل is built from a stem, so the model can't score it
+  });
+
+  it("lets in a rarer word the text itself uses, and says how often it does (#28)", () => {
+    const words = at({ شامي: 50_000, سامي: MAX_RARE_RANK + 1 });
+    expect(contextCandidates("شامن", words).map(word)).toEqual(["شامي"]);
+    const seen = (w: string) => (w === "سامي" ? 3 : 0);
+    expect(contextCandidates("شامن", words, seen)).toEqual([
+      { word: "شامي", detail: "dots", rank: 50_000, seen: 0 },
+      { word: "سامي", detail: "dots", rank: MAX_RARE_RANK + 1, seen: 3 },
+    ]);
   });
 
   it("asks nothing for a word that reads as a known word, a short word, or a word in the vocabulary", () => {

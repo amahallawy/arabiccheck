@@ -9,6 +9,7 @@ import {
   SPELLER_ID,
   contextAsks,
   contextSuggestion,
+  documentWords,
   loadArabicChecker,
   spellSuggestions,
   toSuggestions,
@@ -169,8 +170,8 @@ describe("contextAsks", () => {
         tokens: ["ذهب", "قنل", "إلى", "البيت"],
         position: 1,
         candidates: [
-          { word: "قبل", detail: "dots", rank: 2 },
-          { word: "قتل", detail: "dots", rank: 3 },
+          { word: "قبل", detail: "dots", rank: 2, seen: 0 },
+          { word: "قتل", detail: "dots", rank: 3, seen: 0 },
         ],
       },
       start: 4,
@@ -184,6 +185,21 @@ describe("contextAsks", () => {
     expect(contextAsks("ذهب قنل", tie, own)).toEqual([]);
     expect(contextAsks("ذهب قَنل", tie, [])).toEqual([]);
     expect(contextAsks("ذهب قنـل", tie, [])).toEqual([]);
+  });
+
+  it("counts the listed words the text uses, leaving out words the check changes (#28)", () => {
+    const texts = ["ذهب قبل الى البيت", "قبل قنل ذهب"];
+    const fix = toSuggestions([change({ start: 8, end: 11 })], [judgement({ start: 8, end: 11 })]);
+    const own = toSuggestions([change({ start: 0, end: 3, typed: "قبل", replacement: "قتل" })], []);
+    expect(Object.fromEntries(documentWords(texts, tie, [fix, own]))).toEqual({ ذهب: 2, قبل: 1 });
+  });
+
+  it("hands each candidate how often the text uses it", () => {
+    const [asked] = contextAsks("ذهب قنل", tie, [], (w) => (w === "قتل" ? 2 : 0));
+    expect(asked?.ask.candidates.map((c) => [c.word, c.seen])).toEqual([
+      ["قبل", 0],
+      ["قتل", 2],
+    ]);
   });
 
   it("makes the model's pick a spelling suggestion whose score is its lead", () => {
@@ -319,6 +335,14 @@ describe("with the real model", () => {
     expect(pick).toMatchObject({ typed: "الخاقلة", replacement: "الحافلة" });
     expect(text.slice(pick!.start, pick!.end)).toBe("الخاقلة");
     expect(pick!.start).toBeGreaterThan(first.length);
+  });
+
+  it("gives a typo of a name the name the text uses elsewhere: شامن → سامي (#28)", async () => {
+    const story = "خرج سامي من منزله في الصباح. قرر شامن أن يمشي قليلا قبل أن يركب الحافلة.";
+    const fixes = (await checker.check(story)).map(({ typed, replacement }) => `${typed} → ${replacement}`);
+    expect(fixes).toEqual(["شامن → سامي"]);
+    // Alone, the sentence doesn't say the name, and nothing is remembered from the check before.
+    expect(await checker.check("قرر شامن أن يمشي قليلا قبل أن يركب الحافلة.")).toEqual([]);
   });
 
   it("spells words the model doesn't know: تشفيل → تشغيل, شركه → شركة, الحديقه → الحديقة", async () => {
