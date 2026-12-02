@@ -9,6 +9,17 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### More Arabic dot mistakes are caught
+
+The Arabic checker now fixes more of the words where dots went wrong:
+- a word with two letters' dots wrong, such as `قكزة` for `فكرة`;
+- a typo that happened to look like a short word with a prefix, such as `وهت` for `وهي`;
+- a long word whose right spelling is a less common word, such as `يتباذلون` for `يتبادلون`.
+
+On a 1,000-word text where the checker had already fixed everything it could,
+it now finds 56 more of the 323 remaining mistakes, without changing any of
+its correct words, and the test texts stay free of false alarms. (#24)
+
 ### Correct Arabic words ending in the accusative alef are left alone
 
 The Arabic checker no longer "corrects" a correct indefinite accusative such as

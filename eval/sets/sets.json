@@ -39,5 +39,14 @@
     "source": "Provided by the owner for ArabicCheck (2026-11-29): 18 sentences, each typed about four times with heavy typos, nearly all letters of one shape typed with the wrong dots (many of them on neighbouring keys, which count as dots)",
     "licence": "MIT",
     "reviewed": { "by": "owner", "on": "2026-11-29" }
+  },
+  {
+    "name": "ar-owner-1000",
+    "file": "ar-owner-1000.jsonl",
+    "lang": "ar",
+    "kind": "errors",
+    "source": "Provided by the owner for ArabicCheck (2026-12-01): a 1,004-word story of 62 sentences, typed with typos and checked once, its suggestions applied; the owner then marked each of the 323 words still wrong with its correction (mostly dots). The other words are correct text, where any change is a false alarm",
+    "licence": "MIT",
+    "reviewed": { "by": "owner", "on": "2026-12-02" }
   }
 ]
