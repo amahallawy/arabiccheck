@@ -5,7 +5,7 @@
  * inputs from the word list the speller already reads, the way tinyfix-ar's engine does, and decide from its
  * scores. Running the model is the checker's job (index.ts).
  */
-import type { ContextCandidate, SpellDetail, WordList } from "./spell.js";
+import { MAX_SCORE, MIN_RANK_RATIO, type ContextCandidate, type SpellDetail, type WordList } from "./spell.js";
 
 /**
  * The best candidate, its score lowered by log2 of its rank, must lead the runner-up by this much. Tuned on the
@@ -179,12 +179,48 @@ export interface ContextChoice {
 }
 
 /**
- * The candidate the sentence clearly favours, or undefined. Each score is lowered by log2 of the candidate's rank,
- * so a common word wins when the model hesitates (وبدأ over the rare وبذا). The winner must lead the runner-up by
- * CONTEXT_MARGIN, and its own score must beat the typed word's by CONTEXT_TYPED_MARGIN.
+ * How far under the typed word's score the model may put a word the text uses (AgDR-0015). The model can't know a
+ * name: it scored سامي up to 5.5 under its typos. This only refuses a word the model clearly rejects in the sentence.
+ */
+export const TEXT_TYPED_TOLERANCE = 6;
+
+/**
+ * The word the text itself uses, when the sentence agrees (AgDR-0015): the candidate the text uses most often, a
+ * tie going to the one at least MIN_RANK_RATIO times more frequent. No other candidate may beat it on score minus
+ * log2 rank, and its score may be at most TEXT_TYPED_TOLERANCE under the typed word's. The model can't know a name
+ * (سامي), so it needs neither of AgDR-0014's margins. Its margin is its lead over the best other candidate, or 0
+ * when it is the only one: it leads nothing, so it is never scored as a sure fix.
+ */
+function chooseFromText(
+  candidates: readonly ContextCandidate[],
+  adjusted: readonly number[],
+  { typed, scores }: AskScores,
+): ContextChoice | undefined {
+  const used = candidates
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.seen > 0)
+    .sort((a, b) => b.c.seen - a.c.seen || a.c.rank - b.c.rank);
+  const [first, second] = used;
+  if (!first) return undefined;
+  if (second && second.c.seen === first.c.seen && second.c.rank / first.c.rank < MIN_RANK_RATIO) return undefined;
+  // Written as "not at least", so a NaN score refuses rather than passes.
+  if (!(scores[first.i]! - typed >= -TEXT_TYPED_TOLERANCE)) return undefined;
+  const others = adjusted.filter((_, i) => i !== first.i);
+  const lead = others.length === 0 ? 0 : adjusted[first.i]! - Math.max(...others);
+  if (!(lead >= 0)) return undefined;
+  return { replacement: first.c.word, detail: first.c.detail, margin: Math.min(lead, MAX_SCORE) };
+}
+
+/**
+ * The candidate the sentence clearly favours, or undefined. A candidate the text itself uses is preferred when the
+ * model agrees (`chooseFromText`). Otherwise each score is lowered by log2 of the candidate's rank, so a common word
+ * wins when the model hesitates (وبدأ over the rare وبذا); the winner must lead the runner-up by CONTEXT_MARGIN,
+ * and its own score must beat the typed word's by CONTEXT_TYPED_MARGIN.
  */
 export function chooseInContext(candidates: readonly ContextCandidate[], { typed, scores }: AskScores): ContextChoice | undefined {
   const adjusted = candidates.map((c, i) => scores[i]! - Math.log2(c.rank));
+  const fromText = chooseFromText(candidates, adjusted, { typed, scores });
+  if (fromText) return fromText;
   let best = -1;
   let next = -1;
   adjusted.forEach((value, i) => {
@@ -195,9 +231,10 @@ export function chooseInContext(candidates: readonly ContextCandidate[], { typed
   });
   const winner = candidates[best];
   if (!winner) return undefined;
+  // Written as "not at least", so a NaN score refuses rather than passes.
   const overTyped = scores[best]! - typed;
-  if (overTyped < CONTEXT_TYPED_MARGIN) return undefined;
+  if (!(overTyped >= CONTEXT_TYPED_MARGIN)) return undefined;
   if (next < 0) return { replacement: winner.word, detail: winner.detail, margin: overTyped };
   const margin = adjusted[best]! - adjusted[next]!;
-  return margin < CONTEXT_MARGIN ? undefined : { replacement: winner.word, detail: winner.detail, margin };
+  return margin >= CONTEXT_MARGIN ? { replacement: winner.word, detail: winner.detail, margin } : undefined;
 }
