@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { MAX_RANK, MIN_RANK_RATIO, readWordList, spell, type WordList } from "../src/spell.js";
+import {
+  MAX_RANK,
+  MAX_RARE_RANK,
+  MAX_SCORE,
+  MIN_RANK_RATIO,
+  RARE_MIN_LENGTH,
+  readWordList,
+  spell,
+  TWO_EDIT_MIN_LENGTH,
+  WEAK_READING_RATIO,
+  type WordList,
+} from "../src/spell.js";
 
 /** A word list from words in rank order (the first is the most frequent), all valid. */
 function list(...words: string[]): WordList {
@@ -160,6 +171,44 @@ describe("spell", () => {
     expect(spell("يحرث", at({ يحرس: MAX_RANK }))).toMatchObject({ replacement: "يحرس" });
     // a rare word still counts as a runner-up: it makes the common one less clear-cut
     expect(spell("ثيت", at({ بيت: MAX_RANK - 10, تيت: MAX_RANK + 10 }))).toBeUndefined();
+  });
+
+  it("lets a rarer word through when it is a long word's only neighbour, one dot away (#24)", () => {
+    expect(spell("يتباذلون", at({ يتبادلون: MAX_RARE_RANK }))).toMatchObject({ replacement: "يتبادلون", detail: "dots" });
+    expect(spell("يتباذلون", at({ يتبادلون: MAX_RARE_RANK + 1 }))).toBeUndefined();
+    // too short: a rare neighbour of a short word is likelier the user's own word
+    expect("حاقل".length).toBeLessThan(RARE_MIN_LENGTH);
+    expect(spell("حاقل", at({ حافل: MAX_RANK + 1 }))).toBeUndefined();
+    // not the only candidate: ت for ن is a dot mistake too
+    expect(spell("يتباذلون", at({ يتبادلون: MAX_RANK + 1, يتباذلوت: MAX_RANK + 2 }))).toBeUndefined();
+    // only a dot mistake: a neighbouring key (ن → م) is not enough
+    expect(spell("يتباذلون", at({ يتباذلوم: MAX_RANK + 1 }))).toBeUndefined();
+  });
+
+  it("corrects a word known only around a two-letter stem when a far more frequent word is one dot away (#24)", () => {
+    // وهت reads as و + هت, but وهي is far more frequent than هت
+    expect(spell("وهت", at({ وهي: 10, هت: 10 * WEAK_READING_RATIO }))).toMatchObject({ replacement: "وهي", detail: "dots" });
+    expect(spell("وهت", at({ وهي: 11, هت: 10 * WEAK_READING_RATIO }))).toBeUndefined();
+    // only for dot mistakes: وها is a neighbouring key away
+    expect(spell("وهت", at({ وها: 1, هت: 100 }))).toBeUndefined();
+    // a stem of three letters still settles it: كيار is ك + يار, however common كبار is
+    expect(spell("كيار", at({ كبار: 1, يار: 50_000 }))).toBeUndefined();
+  });
+
+  it("tries two dot mistakes in an unknown word with no one-letter fix (#24)", () => {
+    expect(spell("شامن", list("سامي"))).toMatchObject({ replacement: "سامي", detail: "dots", score: MAX_SCORE });
+    expect(spell("المثساقظة", list("المتساقطة"))).toMatchObject({ replacement: "المتساقطة" });
+    // a one-letter fix comes first
+    expect(spell("شامن", list("سامي", "شامي"))?.replacement).toBe("شامي");
+    // only a clear winner, and only a common word
+    expect(spell("شامن", at({ سامي: 10, سامى: 20 }))).toBeUndefined();
+    expect(spell("شامن", at({ سامي: 10, سامى: 40 }))).toMatchObject({ replacement: "سامي", score: 2 });
+    expect(spell("شامن", at({ سامي: MAX_RANK + 1 }))).toBeUndefined();
+    // a short word matches too much by chance
+    expect("سنب".length).toBeLessThan(TWO_EDIT_MIN_LENGTH);
+    expect(spell("سنب", list("شيب"))).toBeUndefined();
+    // never for a known word: وبشان reads as و + ب + شان
+    expect(spell("وبشان", list("شان", "وبسام"))).toBeUndefined();
   });
 
   it("suggests nothing when no candidate clearly wins", () => {

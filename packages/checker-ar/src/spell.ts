@@ -36,6 +36,21 @@ export const MIN_RANK_RATIO = 4;
  * evaluation sets; it trades about a tenth of the fixes for the false alarms SC-001 allows.
  */
 export const MAX_RANK = 20_000;
+/**
+ * A rarer word may still be suggested, up to this rank, when it is the only candidate at all, a whole
+ * word one dot mistake away, and the typed word has at least RARE_MIN_LENGTH letters: a long word with
+ * a single dot-close neighbour is likelier that word mistyped (يتباذلون, طمأنيية) than the user's own
+ * rare word (AgDR-0013).
+ */
+export const MAX_RARE_RANK = 55_000;
+export const RARE_MIN_LENGTH = 6;
+/**
+ * A word known only as clitics around a two-letter stem (وهت as و + هت) is still corrected to a whole
+ * word one dot away when that word is at least this many times more frequent than the stem (وهي, AgDR-0013).
+ */
+export const WEAK_READING_RATIO = 8;
+/** Two dot mistakes in one word are tried only for words of at least this many letters (AgDR-0013). */
+export const TWO_EDIT_MIN_LENGTH = 4;
 /** The score of a suggestion with no runner-up at its cost. */
 export const MAX_SCORE = 16;
 
@@ -120,19 +135,30 @@ function* splits(word: string, suffixes: readonly string[], minStem: number): Ge
 }
 
 /**
- * Whether a word is known to be correct: in the list, or a word in the list with clitics, an inflection
- * and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is), or with the accusative
- * alef. Generous on purpose: a word it accepts is never flagged.
+ * How a word is known to be correct:
+ * - "strong": in the list, or a word in the list of three letters or more with clitics, an inflection
+ *   and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is), or with the accusative alef;
+ * - "weak": only as clitics and endings around a two-letter stem in the list (وهت as و + هت), with the
+ *   best such stem's rank;
+ * - "unknown": neither.
+ * Generous on purpose: a word known strongly is never flagged, and a weak reading only gives way to a
+ * far more frequent word one dot away.
  */
-function isKnown(word: string, words: WordList): boolean {
-  const known = (stem: string) => {
-    if (stem.length >= 2 && words.rank(stem) !== undefined) return true;
+type Reading = { readonly kind: "strong" | "unknown" } | { readonly kind: "weak"; readonly rank: number };
+
+function reading(word: string, words: WordList): Reading {
+  let weak: number | undefined;
+  const strong = (stem: string) => {
+    const rank = words.rank(stem);
+    if (rank !== undefined && stem.length === 2) weak = Math.min(weak ?? rank, rank);
+    if (rank !== undefined && stem.length >= 3) return true;
     if (stem.length < 3 || !IMPERFECT.includes(stem[0]!)) return false;
     return IMPERFECT.some((other) => other !== stem[0] && words.rank(other + stem.slice(1)) !== undefined);
   };
-  if (known(word)) return true;
-  for (const stem of splits(word, SUFFIXES, 2)) if (known(stem)) return true;
-  return isAccusative(word, words);
+  if (strong(word)) return { kind: "strong" };
+  for (const stem of splits(word, SUFFIXES, 2)) if (strong(stem)) return { kind: "strong" };
+  if (isAccusative(word, words)) return { kind: "strong" };
+  return weak === undefined ? { kind: "unknown" } : { kind: "weak", rank: weak };
 }
 
 /**
@@ -254,19 +280,64 @@ function candidates(word: string, words: WordList): Candidate[] {
   return [...best.values()].sort((a, b) => tier(a) - tier(b) || a.rank - b.rank);
 }
 
-/** A spelling suggestion for one normalized Arabic word, or undefined when there is no clear one. */
-export function spell(word: string, words: WordList): SpellFix | undefined {
-  if (word.length < 2 || !ARABIC_WORD.test(word) || words.inVocabulary(word)) return undefined;
-  let found = candidates(word, words);
-  if (isKnown(word, words)) {
-    // A known word with clitics. Only a final ه that may be a misspelt ة is still worth a suggestion:
-    // شركه reads as شرك + ه, but شركة is the word far more often meant.
-    found = found.filter((c) => c.detail === "taa_marbuta" && c.word.endsWith("ة"));
+/**
+ * The whole words two dot mistakes away (each changed letter for another of its shape), best first. They
+ * share one tier, so they are ordered by frequency alone.
+ */
+function twoDotCandidates(word: string, words: WordList): Candidate[] {
+  const best = new Map<string, Candidate>();
+  for (let i = 0; i < word.length; i++) {
+    const first = SHAPE_OF.get(word[i]!);
+    if (first === undefined) continue;
+    for (let j = i + 1; j < word.length; j++) {
+      const second = SHAPE_OF.get(word[j]!);
+      if (second === undefined) continue;
+      for (const a of SHAPES[first]!) {
+        if (a === word[i]) continue;
+        for (const b of SHAPES[second]!) {
+          if (b === word[j]) continue;
+          const fixed = word.slice(0, i) + a + word.slice(i + 1, j) + b + word.slice(j + 1);
+          const standing = candidateRank(fixed, words);
+          if (standing?.whole) best.set(fixed, { word: fixed, detail: "dots", cost: 2 * COST.dots, ...standing });
+        }
+      }
+    }
   }
-  const [first, second] = found;
-  if (!first || first.rank > MAX_RANK) return undefined;
+  return [...best.values()].sort((a, b) => a.rank - b.rank);
+}
+
+/** The best candidate when it clearly wins over the runner-up in its tier, as a suggestion. */
+function clearWinner(first: Candidate, second: Candidate | undefined): SpellFix | undefined {
   if (!second || tier(second) > tier(first)) return { replacement: first.word, detail: first.detail, score: MAX_SCORE };
   const ratio = second.rank / first.rank;
   if (ratio < MIN_RANK_RATIO) return undefined;
   return { replacement: first.word, detail: first.detail, score: Math.min(MAX_SCORE, Math.log2(ratio)) };
+}
+
+/** A spelling suggestion for one normalized Arabic word, or undefined when there is no clear one. */
+export function spell(word: string, words: WordList): SpellFix | undefined {
+  if (word.length < 2 || !ARABIC_WORD.test(word) || words.inVocabulary(word)) return undefined;
+  let found = candidates(word, words);
+  const known = reading(word, words);
+  // A known word with clitics. Only a final ه that may be a misspelt ة is still worth a suggestion:
+  // شركه reads as شرك + ه, but شركة is the word far more often meant.
+  const taaMarbuta = () => found.filter((c) => c.detail === "taa_marbuta" && c.word.endsWith("ة"));
+  if (known.kind === "strong") found = taaMarbuta();
+  if (known.kind === "weak") {
+    // Known only around a two-letter stem: a far more frequent word one dot away is the likelier word.
+    const dots = found.filter((c) => c.detail === "dots");
+    found = dots.some((c) => c.whole && c.rank * WEAK_READING_RATIO <= known.rank) ? dots : taaMarbuta();
+  }
+  const [first, second] = found;
+  if (!first) {
+    // No one-letter fix: try two dot mistakes, for an unknown word long enough not to match by chance.
+    if (known.kind !== "unknown" || word.length < TWO_EDIT_MIN_LENGTH) return undefined;
+    const [best, runnerUp] = twoDotCandidates(word, words);
+    return best && best.rank <= MAX_RANK ? clearWinner(best, runnerUp) : undefined;
+  }
+  if (first.rank > MAX_RANK) {
+    const onlyNeighbour = found.length === 1 && first.whole && first.detail === "dots";
+    if (!onlyNeighbour || first.rank > MAX_RARE_RANK || word.length < RARE_MIN_LENGTH) return undefined;
+  }
+  return clearWinner(first, second);
 }

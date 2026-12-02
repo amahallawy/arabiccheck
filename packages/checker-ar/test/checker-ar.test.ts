@@ -223,6 +223,13 @@ describe("with the real model", () => {
     expect(await checker.check("قدم الطالبان تقديما ممتازا، واستخدما وقتهما تقليلا للجهد.")).toEqual([]);
   });
 
+  it("fixes the owner's two-dot mistakes, rarer words and two-letter-stem look-alikes (#24)", async () => {
+    const fixes = async (text: string) => (await checker.check(text)).map(({ typed, replacement }) => `${typed} → ${replacement}`);
+    expect(await fixes("فتح الحاسوب وبدأ يقرأ بتركيز شديد، محاولا فهم كل قكزة بوضوح.")).toEqual(["قكزة → فكرة"]);
+    expect(await fixes("جلس بعض كبار السن على المقاعد يقرؤون الصحف أو يتباذلون أطراف الحديث.")).toEqual(["يتباذلون → يتبادلون"]);
+    expect(await fixes("كانت الشمس دافئة وهت تستيقظ تدريجيا.")).toEqual(["وهت → وهي"]);
+  });
+
   it("spells words the model doesn't know: تشفيل → تشغيل, شركه → شركة, الحديقه → الحديقة", async () => {
     const suggestions = await checker.check("يجب تشفيل السيارة قبل زيارة الشركه والحديقه");
     expect(suggestions.map(({ typed, replacement, kind, detail }) => ({ typed, replacement, kind, detail }))).toEqual([
