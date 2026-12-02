@@ -17,8 +17,8 @@ The Arabic checker now fixes more of the words where dots went wrong:
 - a long word whose right spelling is a less common word, such as `يتباذلون` for `يتبادلون`.
 
 On a 1,000-word text where the checker had already fixed everything it could,
-it now finds 56 more of the 323 remaining mistakes, still without changing a
-correct word. (#24)
+it now finds 56 more of the 323 remaining mistakes, without changing any of
+its correct words, and the test texts stay free of false alarms. (#24)
 
 ### Correct Arabic words ending in the accusative alef are left alone
 

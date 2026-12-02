@@ -75,14 +75,14 @@ Options 1, 2 and 3 together, in `packages/checker-ar/src/spell.ts`:
 1. **Two dot mistakes** (`twoDotCandidates`). These are tried only when:
    - the word is unknown;
    - no one-letter candidate exists;
-   - the word has 4 letters or more (`TWO_EDIT_MIN_LENGTH`).
+   - the word has 4 to 15 letters (`TWO_EDIT_MIN_LENGTH`, `TWO_EDIT_MAX_LENGTH`). The search grows with the square of the length: unbounded, a pasted 300-letter run took 1.6 s, and now takes 13 ms.
 
    Each changed letter becomes another letter of its own shape, and the result must be a whole word in the list. The best one is suggested under the speller's existing rules: within `MAX_RANK`, and at least `MIN_RANK_RATIO` times more frequent than the runner-up. `قكزة → فكرة`, `الفدتمة → القديمة`.
 2. **A weak reading gives way.** The known-word test now says how a word is known (`reading`):
    - **Strong:** through a stem of 3+ letters, the imperfect-prefix swap, or the accusative alef. A strong word is left alone as before.
    - **Weak:** only through a two-letter stem. A weak word is corrected only when a whole word one dot away is at least `WEAK_READING_RATIO` (8) times more frequent than that stem. `وهت → وهي`.
 3. **A rarer only neighbour** may be suggested up to `MAX_RARE_RANK` (55,000) when:
-   - it is the only candidate at all;
+   - it is the only candidate at all, counted before any filtering by reading;
    - it is a whole word, one dot mistake away;
    - the typed word has 6 letters or more (`RARE_MIN_LENGTH`).
 
@@ -98,7 +98,7 @@ minimum and the use of `MIN_RANK_RATIO` for two mistakes were set beforehand.
   - `ar-owner-text`: recall 60.2% → 64.6%, precision 97.6% → 97.8%.
   - `ar-errors`: recall 77.3% → 77.7%.
   - Every set stays at 0 false alarms, per sentence and in paragraphs. Outside `ar-owner-1000`, the eval only loses misses: no new wrong fix and no new false alarm.
-- The speller costs the same per word: 0.10 ms, measured on the owner text in Node.
+- On ordinary words the speller costs the same: 0.10 ms per unknown word, measured on the owner text in Node. The worst case is a 15-letter unknown word made only of dotted letters, at about 6 ms.
 - About 1 in 400 more hidden vocabulary words is flagged (5.92% → 6.29%). In real correct text the measured cost is 1 more clitic form in 120,792.
 - Still missed:
   - misspellings that are real words (101, the model's job);

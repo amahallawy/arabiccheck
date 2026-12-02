@@ -7,6 +7,7 @@ import {
   RARE_MIN_LENGTH,
   readWordList,
   spell,
+  TWO_EDIT_MAX_LENGTH,
   TWO_EDIT_MIN_LENGTH,
   WEAK_READING_RATIO,
   type WordList,
@@ -209,6 +210,11 @@ describe("spell", () => {
     expect(spell("سنب", list("شيب"))).toBeUndefined();
     // never for a known word: وبشان reads as و + ب + شان
     expect(spell("وبشان", list("شان", "وبسام"))).toBeUndefined();
+    // nor for a word too long to search quickly, such as a pasted run of letters
+    const long = (n: number) => `بب${"ا".repeat(n - 2)}`;
+    const typo = (n: number) => `تت${"ا".repeat(n - 2)}`;
+    expect(spell(typo(TWO_EDIT_MAX_LENGTH), list(long(TWO_EDIT_MAX_LENGTH)))?.replacement).toBe(long(TWO_EDIT_MAX_LENGTH));
+    expect(spell(typo(TWO_EDIT_MAX_LENGTH + 1), list(long(TWO_EDIT_MAX_LENGTH + 1)))).toBeUndefined();
   });
 
   it("suggests nothing when no candidate clearly wins", () => {

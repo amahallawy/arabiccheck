@@ -49,8 +49,13 @@ export const RARE_MIN_LENGTH = 6;
  * word one dot away when that word is at least this many times more frequent than the stem (وهي, AgDR-0013).
  */
 export const WEAK_READING_RATIO = 8;
-/** Two dot mistakes in one word are tried only for words of at least this many letters (AgDR-0013). */
+/**
+ * Two dot mistakes in one word are tried only for words of this many letters (AgDR-0013): shorter ones
+ * match too much by chance, and the search grows with the square of the length, so a long pasted run
+ * of letters would hold up the check.
+ */
 export const TWO_EDIT_MIN_LENGTH = 4;
+export const TWO_EDIT_MAX_LENGTH = 15;
 /** The score of a suggestion with no runner-up at its cost. */
 export const MAX_SCORE = 16;
 
@@ -317,7 +322,8 @@ function clearWinner(first: Candidate, second: Candidate | undefined): SpellFix 
 /** A spelling suggestion for one normalized Arabic word, or undefined when there is no clear one. */
 export function spell(word: string, words: WordList): SpellFix | undefined {
   if (word.length < 2 || !ARABIC_WORD.test(word) || words.inVocabulary(word)) return undefined;
-  let found = candidates(word, words);
+  const all = candidates(word, words);
+  let found = all;
   const known = reading(word, words);
   // A known word with clitics. Only a final ه that may be a misspelt ة is still worth a suggestion:
   // شركه reads as شرك + ه, but شركة is the word far more often meant.
@@ -331,12 +337,12 @@ export function spell(word: string, words: WordList): SpellFix | undefined {
   const [first, second] = found;
   if (!first) {
     // No one-letter fix: try two dot mistakes, for an unknown word long enough not to match by chance.
-    if (known.kind !== "unknown" || word.length < TWO_EDIT_MIN_LENGTH) return undefined;
+    if (known.kind !== "unknown" || word.length < TWO_EDIT_MIN_LENGTH || word.length > TWO_EDIT_MAX_LENGTH) return undefined;
     const [best, runnerUp] = twoDotCandidates(word, words);
     return best && best.rank <= MAX_RANK ? clearWinner(best, runnerUp) : undefined;
   }
   if (first.rank > MAX_RANK) {
-    const onlyNeighbour = found.length === 1 && first.whole && first.detail === "dots";
+    const onlyNeighbour = all.length === 1 && first.whole && first.detail === "dots";
     if (!onlyNeighbour || first.rank > MAX_RARE_RANK || word.length < RARE_MIN_LENGTH) return undefined;
   }
   return clearWinner(first, second);
