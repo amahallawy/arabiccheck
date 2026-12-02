@@ -82,6 +82,28 @@ const SUFFIXES: readonly string[] = (() => {
   return [...out];
 })();
 const IMPERFECT = ["أ", "ن", "ي", "ت"];
+/** The only clitics before the indefinite accusative alef: a noun after ال or a preposition can't take it. */
+const ACCUSATIVE_PROCLITICS = ["", "و", "ف"];
+/**
+ * Stems whose accusative isn't stem + ا: written without the alef (مدرسةً, مستشفىً, عصاً, سماءً), or
+ * with the final ء seated on ئ after a letter that joins (شيء → شيئًا; but جزء → جزءًا). A final أ stays
+ * allowed although خطأً takes no alef: قرأا and أنشأا are correct dual verbs.
+ */
+const NO_ACCUSATIVE_ALEF = /(?:ة|ى|ا|[^أإآدذرزوؤ]ء)$/;
+
+/**
+ * Whether a word is a listed noun or adjective with the indefinite accusative alef (AgDR-0012, #23):
+ * حقولا is حقولًا. Stricter than the other suffixes: the stem itself must be in the list, with three
+ * letters or more, and no ال, preposition or pronoun around it.
+ */
+function isAccusative(word: string, words: WordList): boolean {
+  if (!word.endsWith("ا")) return false;
+  return ACCUSATIVE_PROCLITICS.some((prefix) => {
+    if (!word.startsWith(prefix)) return false;
+    const stem = word.slice(prefix.length, -1);
+    return stem.length >= 3 && !NO_ACCUSATIVE_ALEF.test(stem) && words.rank(stem) !== undefined;
+  });
+}
 
 /** Every (proclitics, stem, suffix) split of a word, where the future س is followed by an imperfect verb. */
 function* splits(word: string, suffixes: readonly string[], minStem: number): Generator<string> {
@@ -99,8 +121,8 @@ function* splits(word: string, suffixes: readonly string[], minStem: number): Ge
 
 /**
  * Whether a word is known to be correct: in the list, or a word in the list with clitics, an inflection
- * and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is). Generous on purpose: a word
- * it accepts is never flagged.
+ * and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is), or with the accusative
+ * alef. Generous on purpose: a word it accepts is never flagged.
  */
 function isKnown(word: string, words: WordList): boolean {
   const known = (stem: string) => {
@@ -110,7 +132,7 @@ function isKnown(word: string, words: WordList): boolean {
   };
   if (known(word)) return true;
   for (const stem of splits(word, SUFFIXES, 2)) if (known(stem)) return true;
-  return false;
+  return isAccusative(word, words);
 }
 
 /**
