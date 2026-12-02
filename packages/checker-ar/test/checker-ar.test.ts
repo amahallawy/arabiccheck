@@ -1,3 +1,4 @@
+import type { Suggestion } from "@arabiccheck/core";
 import { readFileSync } from "node:fs";
 import * as ort from "onnxruntime-web/wasm";
 import { loadTinyfixAr, type Change, type LoadOptions, type TinyfixAr, type WordJudgement } from "tinyfix-ar";
@@ -6,6 +7,8 @@ import { startModelServer, type ModelServer } from "../../../scripts/lib/model-s
 import {
   CHECKER_ID,
   SPELLER_ID,
+  contextAsks,
+  contextSuggestion,
   loadArabicChecker,
   spellSuggestions,
   toSuggestions,
@@ -18,6 +21,8 @@ const encoder = new TextEncoder();
 const FILES: Record<string, Uint8Array> = {
   "vocab.txt": encoder.encode("<pad>\nإلى\nتشغيل\nالسيارة\nيجب\nالى\n"),
   "valid.u8": Uint8Array.from([0, 1, 1, 1, 1, 0]),
+  "manifest.json": encoder.encode('{"left_window":16,"right_window":4,"candidates":9}'),
+  "kinds.json": encoder.encode('{"typed":0,"hamza":1,"taa_marbuta":2,"alif_maqsura":3,"sound_alike":6,"typo":8}'),
 };
 const words = readWordList(new TextDecoder().decode(FILES["vocab.txt"]), FILES["valid.u8"]!);
 /** A stand-in for reading the bundle's files; records which files were asked for. */
@@ -147,7 +152,54 @@ describe("spellSuggestions", () => {
   });
 
   it("names the speller and the word list it reads in its id", () => {
-    expect(SPELLER_ID).toBe(`arabiccheck-spell@1+${CHECKER_ID}`);
+    expect(SPELLER_ID).toBe(`arabiccheck-spell@2+${CHECKER_ID}`);
+  });
+});
+
+describe("contextAsks", () => {
+  // قبل and قتل tie for قنل, so the speller leaves it to the model (#27).
+  const tie = readWordList("<pad>\nقبل\nقتل\nذهب\nإلى\nالى\n", Uint8Array.from([0, 1, 1, 1, 1, 0]));
+
+  it("asks about a word the speller left alone, reading the words around it with the fixes already made", () => {
+    const fix = toSuggestions([change({ start: 8, end: 11 })], [judgement({ start: 8, end: 11 })]);
+    const [asked, ...rest] = contextAsks("ذهب قنل الى البيت", tie, fix);
+    expect(rest).toEqual([]);
+    expect(asked).toEqual({
+      ask: {
+        tokens: ["ذهب", "قنل", "إلى", "البيت"],
+        position: 1,
+        candidates: [
+          { word: "قبل", detail: "dots", rank: 2 },
+          { word: "قتل", detail: "dots", rank: 3 },
+        ],
+      },
+      start: 4,
+      end: 7,
+      typed: "قنل",
+    });
+  });
+
+  it("skips a word that already has a suggestion, or was typed with diacritics or tatweel", () => {
+    const own = toSuggestions([change({ start: 4, end: 7, typed: "قنل", replacement: "قبل" })], []);
+    expect(contextAsks("ذهب قنل", tie, own)).toEqual([]);
+    expect(contextAsks("ذهب قَنل", tie, [])).toEqual([]);
+    expect(contextAsks("ذهب قنـل", tie, [])).toEqual([]);
+  });
+
+  it("makes the model's pick a spelling suggestion whose score is its lead", () => {
+    const [asked] = contextAsks("ذهب قنل", tie, []);
+    expect(contextSuggestion(asked!, { replacement: "قبل", detail: "dots", margin: 3.5 })).toEqual({
+      start: 4,
+      end: 7,
+      typed: "قنل",
+      replacement: "قبل",
+      lang: "ar",
+      kind: "spelling",
+      detail: "dots",
+      score: 3.5,
+      scoreKind: "margin",
+      checker: SPELLER_ID,
+    });
   });
 });
 
@@ -158,7 +210,7 @@ describe("loadArabicChecker", () => {
     const checker = await loadArabicChecker({ baseUrl: "http://x/models/ar/", wasmPaths: "/ort/" }, load, read);
     expect(calls.options?.baseUrl).toBe("http://x/models/ar/");
     expect(Object.keys(calls.options?.ort ?? {}).sort()).toEqual(["InferenceSession", "Tensor"]);
-    expect(asked.sort()).toEqual(["valid.u8", "vocab.txt"]);
+    expect(asked.sort()).toEqual(["kinds.json", "manifest.json", "valid.u8", "vocab.txt"]);
     expect(checker).toMatchObject({ id: CHECKER_ID, lang: "ar" });
     expect(await checker.check("نص سليم")).toEqual([]);
     expect(calls.judge).toBe(0);
@@ -178,6 +230,25 @@ describe("loadArabicChecker", () => {
     const { load } = fakeLoader([], []);
     const { read } = fakeFiles({ "vocab.txt": FILES["vocab.txt"]! });
     await expect(loadArabicChecker({ baseUrl: "http://x/models/ar/" }, load, read)).rejects.toThrow(/valid\.u8/);
+  });
+
+  it("names the file when the model's manifest or kinds can't be read (#27)", async () => {
+    const { load } = fakeLoader([], []);
+    const { "kinds.json": _, ...withoutKinds } = FILES;
+    await expect(loadArabicChecker({ baseUrl: "http://x/models/ar/" }, load, fakeFiles(withoutKinds).read)).rejects.toThrow(
+      /kinds\.json/,
+    );
+  });
+
+  it("says so when a word needs the model but the stand-in model has no session", async () => {
+    const { load } = fakeLoader([], []);
+    const files = {
+      ...FILES,
+      "vocab.txt": encoder.encode("<pad>\nقبل\nقتل\n"),
+      "valid.u8": Uint8Array.from([0, 1, 1]),
+    };
+    const checker = await loadArabicChecker({ baseUrl: "http://x/models/ar/" }, load, fakeFiles(files).read);
+    await expect(checker.check("قنل")).rejects.toThrow(/no session/);
   });
 
   it("names the installed tinyfix-ar version in its id", () => {
@@ -230,6 +301,26 @@ describe("with the real model", () => {
     expect(await fixes("كانت الشمس دافئة وهت تستيقظ تدريجيا.")).toEqual(["وهت → وهي"]);
   });
 
+  it("lets the sentence choose among the speller's candidates for the owner's words (#27)", async () => {
+    const fixes = async (text: string) => (await checker.check(text)).map(({ typed, replacement }) => `${typed} → ${replacement}`);
+    expect(await fixes("عندما وصل سامي إلى المحطة، انتظر بضع دقائق حتى توقفت الخاقلة أمامه.")).toEqual(["الخاقلة → الحافلة"]);
+    expect(await fixes("وصل إلى وجهته في الموعد المحدد، والتقى بفريق العمل لمناقشة خطة المسزوع الجديد.")).toEqual([
+      "المسزوع → المشروع",
+    ]);
+    const [pick] = await checker.check("حتى توقفت الخاقلة أمامه.");
+    expect(pick).toMatchObject({ kind: "spelling", detail: "dots", scoreKind: "margin", checker: SPELLER_ID });
+  });
+
+  it("places the model's pick in a later sentence at its place in the whole text (#27)", async () => {
+    const first = "ذهبت إلى المدرسة في الصباح.";
+    const text = `${first} حتى توقفت الخاقلة أمامه.`;
+    const [pick, ...rest] = await checker.check(text);
+    expect(rest).toEqual([]);
+    expect(pick).toMatchObject({ typed: "الخاقلة", replacement: "الحافلة" });
+    expect(text.slice(pick!.start, pick!.end)).toBe("الخاقلة");
+    expect(pick!.start).toBeGreaterThan(first.length);
+  });
+
   it("spells words the model doesn't know: تشفيل → تشغيل, شركه → شركة, الحديقه → الحديقة", async () => {
     const suggestions = await checker.check("يجب تشفيل السيارة قبل زيارة الشركه والحديقه");
     expect(suggestions.map(({ typed, replacement, kind, detail }) => ({ typed, replacement, kind, detail }))).toEqual([
@@ -252,7 +343,8 @@ describe("with the real model", () => {
   });
 
   it("checks a one-sentence text exactly as checking the whole text with fix() and judge() did", { timeout: 30_000 }, async () => {
-    // Every eval case is one sentence, which is why `npm run eval` is unchanged (AgDR-0011).
+    // Every eval case is one sentence, which is why `npm run eval` is unchanged (AgDR-0011). The model's picks
+    // among the speller's candidates (AgDR-0014) only add suggestions; they run after, in a call of their own.
     // All of the owner's text, and every 4th case of the others, to keep this test short.
     const sets: [string, number][] = [
       ["ar-owner-text.jsonl", 1],
@@ -274,7 +366,8 @@ describe("with the real model", () => {
         const { changes } = await whole.fix(text);
         const fixes = changes.length === 0 ? [] : toSuggestions(changes, await whole.judge(text));
         const before = [...fixes, ...spellSuggestions(text, words, changes)].sort((a, b) => a.start - b.start);
-        expect(await checker.check(text), text).toEqual(before);
+        const picked = (s: Suggestion) => s.checker === SPELLER_ID && s.scoreKind === "margin";
+        expect((await checker.check(text)).filter((s) => !picked(s)), text).toEqual(before);
       }
     } finally {
       await whole.dispose();
@@ -322,8 +415,9 @@ describe("with the real model", () => {
     const runs = vi.spyOn(sessions, "run");
     try {
       await checker.check(owner);
-      // fix() alone would make one pass per sentence and per change; the merged rounds make 3.
-      expect(runs.mock.calls.length).toBeLessThanOrEqual(3);
+      // fix() alone would make one pass per sentence and per change; the merged rounds make 3, and the model's
+      // picks among the speller's candidates one more (AgDR-0014).
+      expect(runs.mock.calls.length).toBeLessThanOrEqual(4);
     } finally {
       runs.mockRestore();
     }

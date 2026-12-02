@@ -1,6 +1,6 @@
 import type { OnnxRuntime } from "tinyfix-ar";
 
-type Session = Awaited<ReturnType<OnnxRuntime["InferenceSession"]["create"]>>;
+export type Session = Awaited<ReturnType<OnnxRuntime["InferenceSession"]["create"]>>;
 type Feeds = Parameters<Session["run"]>[0];
 type Outputs = Awaited<ReturnType<Session["run"]>>;
 type Tensor = Outputs[string];
@@ -31,6 +31,8 @@ export interface Batching {
    * model again. Groups run one at a time, in the order they were asked for.
    */
   together<T>(tasks: readonly (() => Promise<T>)[]): Promise<T[]>;
+  /** The sessions created through `runtime`, oldest first, as wrapped: their calls in `together` are merged too. */
+  readonly sessions: readonly Session[];
 }
 
 const rowsOf = (feeds: Feeds): number => Object.values(feeds)[0]?.dims[0] ?? 0;
@@ -90,6 +92,7 @@ export function batching(ort: OnnxRuntime, beforeCreate: () => void = () => {}):
    */
   let asked: { readonly session: Session; readonly feeds: Feeds; readonly outputs: Promise<Outputs>; sent: boolean }[] = [];
   let turn: Promise<unknown> = Promise.resolve();
+  const sessions: Session[] = [];
 
   const tensor = (type: Tensor["type"], data: Data, dims: readonly number[]): Tensor =>
     // The constructor's overloads pair each type name with its array type; `data` is the array
@@ -183,7 +186,9 @@ export function batching(ort: OnnxRuntime, beforeCreate: () => void = () => {}):
       key === "create"
         ? async (...args: Parameters<OnnxRuntime["InferenceSession"]["create"]>) => {
             beforeCreate();
-            return wrap(await (target.create as (...a: unknown[]) => Promise<Session>)(...args));
+            const session = wrap(await (target.create as (...a: unknown[]) => Promise<Session>)(...args));
+            sessions.push(session);
+            return session;
           }
         : Reflect.get(target, key, target),
   });
@@ -214,5 +219,6 @@ export function batching(ort: OnnxRuntime, beforeCreate: () => void = () => {}):
       turn = result.catch(() => undefined);
       return result;
     },
+    sessions,
   };
 }

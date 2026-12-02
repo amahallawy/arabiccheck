@@ -9,6 +9,16 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic spelling fixes chosen by the sentence around the word
+
+When a misspelt Arabic word could be corrected to more than one word, or its
+only close matches were rare, the checker used to stay silent. Now it reads the
+sentence around the word and suggests the correction that fits it. That catches
+more words with two dots wrong, such as `الخاقلة` for `الحافلة` and `المسزوع` for
+`المشروع`. It still suggests nothing when the sentence doesn't clearly favour one
+word. On the owner's 1,000-word text it now fixes 80 of the 323 remaining
+mistakes instead of 56, with no wrong change and no correct word changed. (#27)
+
 ### More Arabic dot mistakes are caught
 
 The Arabic checker now fixes more of the words where dots went wrong:
