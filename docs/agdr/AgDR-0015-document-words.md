@@ -89,6 +89,23 @@ In `packages/checker-ar`:
    nor its margin over the typed word. When the document gives no clear
    word, or the model disagrees, AgDR-0014's rule decides as before.
 
+   Two guards, added after review:
+   - **The typed word still counts.** The document word's own score may be at
+     most `TEXT_TYPED_TOLERANCE` (6) under the typed word's.
+     - Without it, a lone document word was never weighed at all. A correct
+       name the list lacks, one dot from a word the text uses, could then be
+       changed without the model being consulted.
+     - The right picks measured sit up to 5.5 under, because the model can't
+       know a name. A tolerance of 3 kept 81 of `ar-owner-1000`'s 83 and 410 of
+       `ar-owner-text`'s 417, and 4 kept 82 and 415. 6 keeps every one, and
+       refuses only a word the model clearly rejects.
+     - It doesn't separate the two hidden-word flags below, at 3.5 and 5.5
+       under.
+   - **No sure score for a lone word.** A document word with no other
+     candidate has margin 0, because it leads nothing.
+
+   A NaN score refuses rather than passes, in this rule and in AgDR-0014's.
+
 ## Consequences
 
 - Speller results in paragraphs, measured in `eval/local` before the change:

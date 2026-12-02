@@ -3,6 +3,7 @@ import {
   CONTEXT_MARGIN,
   CONTEXT_TYPED_MARGIN,
   PAD,
+  TEXT_TYPED_TOLERANCE,
   START,
   UNK,
   chooseInContext,
@@ -148,19 +149,32 @@ describe("chooseInContext with the text's own words (#28)", () => {
   });
 
   it("prefers the word the text uses most often, and settles a tie by frequency", () => {
-    const often = chooseInContext([cand("سامي", 6_601, "dots", 1), cand("سالم", 9_000, "dots", 4)], { typed: 9, scores: [1, 1] });
+    const often = chooseInContext([cand("سامي", 6_601, "dots", 1), cand("سالم", 9_000, "dots", 4)], { typed: 3, scores: [1, 1] });
     expect(often).toBeUndefined(); // سالم is used more, but the model ranks سامي (more frequent) above it
     const tie = [cand("سامي", 6_601, "dots", 2), cand("شامي", 52_335, "dots", 2)];
-    expect(chooseInContext(tie, { typed: 9, scores: [1, 1] })?.replacement).toBe("سامي"); // 7.9× more frequent
+    expect(chooseInContext(tie, { typed: 3, scores: [1, 1] })?.replacement).toBe("سامي"); // 7.9× more frequent
     const close = [cand("سامي", 6_601, "dots", 2), cand("سالم", 9_000, "dots", 2)];
-    expect(chooseInContext(close, { typed: 9, scores: [1, 1] })).toBeUndefined(); // under 4×, and no clear margin
+    expect(chooseInContext(close, { typed: 3, scores: [1, 1] })).toBeUndefined(); // under 4×, and no clear margin
   });
 
-  it("takes the text's word when it is the only candidate, scoring it as a clear win", () => {
-    expect(chooseInContext([cand("سامي", 80_000, "dots", 2)], { typed: 9, scores: [-3] })).toEqual({
+  it("takes the text's word when it is the only candidate, but never scores it as a sure fix", () => {
+    expect(chooseInContext([cand("سامي", 80_000, "dots", 2)], { typed: 1, scores: [-3] })).toEqual({
       replacement: "سامي",
       detail: "dots",
-      margin: 16,
+      margin: 0,
     });
+  });
+
+  it("leaves a word alone when the model clearly rejects the text's word in the sentence", () => {
+    // A correct name the list lacks (سامر), one dot from a word the text uses, which the sentence doesn't want.
+    const near = [cand("سامي", 6_601, "dots", 3)];
+    expect(chooseInContext(near, { typed: 9, scores: [9 - TEXT_TYPED_TOLERANCE - 0.1] })).toBeUndefined();
+    expect(chooseInContext(near, { typed: 9, scores: [9 - TEXT_TYPED_TOLERANCE] })?.replacement).toBe("سامي");
+    expect(TEXT_TYPED_TOLERANCE).toBe(6);
+  });
+
+  it("refuses rather than passes when a score is not a number", () => {
+    expect(chooseInContext([cand("سامي", 6_601, "dots", 3)], { typed: 0, scores: [Number.NaN] })).toBeUndefined();
+    expect(chooseInContext([cand("سامي", 6_601, "dots", 3), cand("شامي", 52_335)], { typed: 0, scores: [1, Number.NaN] })).toBeUndefined();
   });
 });
