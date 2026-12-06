@@ -78,8 +78,9 @@ clean set whose `expected` differs from its `text`.
 | `ar-clean` | correct MSA: names such as علي, words like ظل / ضل and سورة / صورة, diacritics, tatweel, Arabic-Indic digits, English words inside (seed-v1). Correct words one dot or key away from another word, and rare forms the model doesn't know, such as `وبالشركة` (seed-v2) | 180 sentences, 1,013 words |
 | `ar-owner-text` | the owner's text: 18 sentences, each typed about four times with heavy typos (nearly all dots) | 72 sentences, 984 words |
 | `ar-owner-1000` | the owner's 1,000-word story after one round of the checker's fixes: the 323 words still wrong, marked by the owner (nearly all dots), among 681 correct ones | 62 sentences, 1,004 words |
+| `ar-confusables` | correct sentences that use the rarer word of a pair one dot or letter apart, such as `غلى الماء`, `وقف بوم كبير` and `الحديد` as iron: any change is a false alarm (#33) | 35 sentences, 237 words |
 
-The first four were written for ArabicCheck (MIT); nothing is copied from another
+The first four, and `ar-confusables`, were written for ArabicCheck (MIT); nothing is copied from another
 corpus. `ar-owner-text` and `ar-owner-1000` were provided by the owner for ArabicCheck. `sets.json`
 lists them with their source and licence. `إنشاء الله` for `إن شاء الله` can't be
 a case yet: it changes the number of words, which the M0 scorer doesn't handle.

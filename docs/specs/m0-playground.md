@@ -168,9 +168,12 @@ at all, and no request ever goes to a third-party origin.
 - **SC-002**: On the repo's error sets, precision is **at least 90%** for each
   language.
 - **SC-003**: After loading, a check of one paragraph (about 100 words) takes
-  **under 100 ms** on a mid-range laptop, and typing never stutters.
-- **SC-004**: First load downloads **under 25 MB** in total; later loads use
-  the browser cache.
+  **under 100 ms** on a mid-range laptop, and typing never stutters. The Arabic
+  deep check (#33, AgDR-0016) runs after that check and adds its suggestions
+  when it finishes; typing again stops it (owner decision, 2026-12-04).
+- **SC-004**: First load downloads **under 30 MB** in total; later loads use
+  the browser cache. (25 MB until #33 added the deep check's model; owner
+  decision, 2026-12-04.)
 - **SC-005**: With the network off after the first load, the page still works.
 - **SC-006**: Zero requests to third-party origins, checked by an automated
   test.

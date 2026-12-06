@@ -4,6 +4,7 @@
 //
 // Every case goes through the same worker handler the page uses (mask per language,
 // both checkers, merge), with the real models served from apps/playground/public/models/.
+// Arabic is scored after the deep check (AgDR-0016): what the page shows once it has finished.
 // English sets run twice: "careful" (what ships) and "balanced", for comparison. Arabic
 // sets run twice too: one case at a time, and as ~100-word "paragraphs", as the page checks.
 import { readFile, writeFile } from "node:fs/promises";
@@ -33,7 +34,7 @@ async function pipeline(baseUrl: string, mode: Mode): Promise<Check> {
   const handler = createHandler(
     {
       en: () => loadEnglishChecker({ baseUrl: `${baseUrl}en/`, mode }),
-      ar: () => loadArabicChecker({ baseUrl: `${baseUrl}ar/` }),
+      ar: () => loadArabicChecker({ baseUrl: `${baseUrl}ar/`, deepBaseUrl: `${baseUrl}ar-deep/` }),
     },
     (message) => posted.push(message),
   );
@@ -48,7 +49,11 @@ async function pipeline(baseUrl: string, mode: Mode): Promise<Check> {
     const result = posted.find((m) => m.type === "result" && m.version === version);
     if (result?.type !== "result") throw new Error(`no result for check ${version}`);
     if (result.errors.length > 0) throw new Error(`check failed: ${result.errors.map((e) => `${e.lang}: ${e.message}`).join("; ")}`);
-    return result.suggestions;
+    if (result.deepPending !== true) return result.suggestions;
+    const deep = posted.find((m) => m.type === "deep-result" && m.version === version);
+    if (deep?.type !== "deep-result") throw new Error(`no deep result for check ${version}`);
+    if (deep.errors.length > 0) throw new Error(`deep check failed: ${deep.errors.map((e) => `${e.lang}: ${e.message}`).join("; ")}`);
+    return deep.suggestions;
   };
 }
 

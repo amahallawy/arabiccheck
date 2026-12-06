@@ -1,5 +1,5 @@
 import { mask, merge, runs, type Checker, type Lang, type Suggestion } from "@arabiccheck/core";
-import type { CheckMessage, FromWorker, InitMessage, ResultMessage, ToWorker } from "./protocol.js";
+import type { CheckMessage, DeepResultMessage, FromWorker, InitMessage, ResultMessage, ToWorker } from "./protocol.js";
 
 /** How to load each language's checker, given the init message's folders. */
 export type CheckerLoaders = Readonly<Record<Lang, (init: InitMessage) => Promise<Checker>>>;
@@ -29,6 +29,9 @@ const fileOf = (message: string): { file?: string } => {
  *   nothing: the page only wants the latest.
  * - Each checker sees only its own language (`mask`), so its offsets are the
  *   original text's; results are merged with `merge`.
+ * - After `result`, a checker with a deep check runs it (AgDR-0016) and `deep-result`
+ *   follows with every suggestion. A newer check stops it: the deep check is told it is
+ *   stale and posts nothing, and the newer check runs next.
  */
 export function createHandler(
   loaders: CheckerLoaders,
@@ -64,6 +67,7 @@ export function createHandler(
     const errors: { lang: Lang; message: string }[] = [];
     const byLang: Partial<Record<Lang, number>> = {};
     const found: Suggestion[] = [];
+    const checked: { lang: Lang; checker: Checker; found: readonly Suggestion[] }[] = [];
 
     if (checkers === undefined) {
       for (const lang of LANGS) errors.push({ lang, message: "the worker has not been initialised" });
@@ -75,7 +79,9 @@ export function createHandler(
         if (checker === undefined) continue; // its load failure was already reported
         const t = now();
         try {
-          found.push(...(await checker.check(mask(request.text, lang))));
+          const own = await checker.check(mask(request.text, lang));
+          found.push(...own);
+          checked.push({ lang, checker, found: own });
         } catch (error) {
           errors.push({ lang, message: messageOf(error) });
         }
@@ -91,14 +97,58 @@ export function createHandler(
       // Still answer, so the page's check doesn't wait for a reply that never comes.
       for (const lang of LANGS) errors.push({ lang, message: `merging suggestions failed: ${messageOf(error)}` });
     }
+    const deeper = checked.filter(({ checker }) => checker.deepCheck !== undefined);
     const result: ResultMessage = {
       type: "result",
       version: request.version,
       suggestions,
       timings: { totalMs: now() - started, byLang },
       errors,
+      ...(deeper.length > 0 ? { deepPending: true } : {}),
     };
     post(result); // if posting itself fails, nothing can be sent; serve() logs it
+    await deep(request, found, deeper);
+  }
+
+  /** The deep checks of the languages that have one, then `deep-result` with every suggestion merged. */
+  async function deep(
+    request: CheckMessage,
+    found: readonly Suggestion[],
+    deeper: readonly { lang: Lang; checker: Checker; found: readonly Suggestion[] }[],
+  ): Promise<void> {
+    if (deeper.length === 0) return;
+    const stale = (): boolean => request.version < latest;
+    const started = now();
+    const errors: { lang: Lang; message: string }[] = [];
+    const byLang: Partial<Record<Lang, number>> = {};
+    const all = [...found];
+    for (const { lang, checker, found: own } of deeper) {
+      if (stale()) return;
+      const t = now();
+      try {
+        const more = await checker.deepCheck!(mask(request.text, lang), own, stale);
+        if (more === undefined) return; // stopped by a newer check
+        all.push(...more);
+      } catch (error) {
+        errors.push({ lang, message: messageOf(error) });
+      }
+      byLang[lang] = now() - t;
+    }
+    if (stale()) return;
+    let suggestions: readonly Suggestion[] = [];
+    try {
+      suggestions = merge(request.text, all, new Set(request.ignored ?? []));
+    } catch (error) {
+      for (const { lang } of deeper) errors.push({ lang, message: `merging suggestions failed: ${messageOf(error)}` });
+    }
+    const result: DeepResultMessage = {
+      type: "deep-result",
+      version: request.version,
+      suggestions,
+      timings: { totalMs: now() - started, byLang },
+      errors,
+    };
+    post(result);
   }
 
   return {

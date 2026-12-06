@@ -9,6 +9,17 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### A deep check finds more Arabic typos a moment later
+
+After the usual instant check, a second, slower check now reads each Arabic
+sentence with a small language model. Its extra suggestions appear a moment
+later; the footer says "Deep check: running…" until they do, and typing again
+stops it. It catches dot typos the first check couldn't settle, such as
+`المثساقظة` for `المتساقطة`, `معلومان` for `معلومات` and `غلى` for `على`. On the
+owner's 1,000-word text it now fixes 111 of the 323 mistakes, up from
+84, with no wrong change and no correct word changed. The model runs on your
+device like the others; the first visit downloads about 10 MB more. (#33)
+
 ### Typos of names and words your text already uses
 
 When a misspelt Arabic word is close to a word you have written correctly

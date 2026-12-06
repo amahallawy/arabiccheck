@@ -48,5 +48,13 @@
     "source": "Provided by the owner for ArabicCheck (2026-12-01): a 1,004-word story of 62 sentences, typed with typos and checked once, its suggestions applied; the owner then marked each of the 323 words still wrong with its correction (mostly dots). The other words are correct text, where any change is a false alarm",
     "licence": "MIT",
     "reviewed": { "by": "owner", "on": "2026-12-02" }
+  },
+  {
+    "name": "ar-confusables",
+    "file": "ar-confusables.jsonl",
+    "lang": "ar",
+    "kind": "clean",
+    "source": "Written for ArabicCheck by Claude (seed-v1, #33): 35 correct sentences that use the rarer word of a pair one dot or letter apart (غلى الماء, وقف بوم كبير, الحديد as iron), where any change is a false alarm",
+    "licence": "MIT"
   }
 ]

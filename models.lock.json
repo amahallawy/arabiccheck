@@ -85,6 +85,28 @@
           "sha256": "1a799fbc68ff6ee1547228df41179e4f34c173de21c0233bd7cd8a3afa4c04b8"
         }
       ]
+    },
+    {
+      "id": "ar-deep",
+      "package": "@arabiccheck/checker-ar deep check (AgDR-0016), from asafaya/bert-mini-arabic@aa66a0dafdb30f08882b4f0603a81c74af3d7ba1",
+      "source": "https://github.com/amahallawy/arabiccheck",
+      "revision": "203a9c1b87f2020fe86e27bf47c93e2ef807b769",
+      "tag": "model-bert-mini-arabic-int8-1",
+      "license": "MIT",
+      "files": [
+        {
+          "name": "vocab.txt",
+          "url": "https://github.com/amahallawy/arabiccheck/releases/download/model-bert-mini-arabic-int8-1/vocab.txt",
+          "size": 333770,
+          "sha256": "793acd486c6b6621166cd1a061b5d70fd301f623b0e05fc834fe77ba444e02a0"
+        },
+        {
+          "name": "mlm-int8.onnx",
+          "url": "https://github.com/amahallawy/arabiccheck/releases/download/model-bert-mini-arabic-int8-1/mlm-int8.onnx",
+          "size": 12318796,
+          "sha256": "4d934ae8527b3e6da0ab490175db07d469bcf8dadb50cdf387ea3419d908ec58"
+        }
+      ]
     }
   ]
 }

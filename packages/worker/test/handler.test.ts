@@ -1,7 +1,7 @@
 import type { Checker, Lang, Suggestion } from "@arabiccheck/core";
 import { describe, expect, it } from "vitest";
 import { createHandler, type CheckerLoaders } from "../src/handler.js";
-import type { FromWorker, InitMessage, ResultMessage } from "../src/protocol.js";
+import type { DeepResultMessage, FromWorker, InitMessage, ResultMessage } from "../src/protocol.js";
 
 const INIT: InitMessage = { type: "init", models: { en: "/models/en/", ar: "/models/ar/" } };
 
@@ -269,5 +269,106 @@ describe("createHandler", () => {
     const result = posted.find((m): m is ResultMessage => m.type === "result");
     expect(result?.timings.byLang).toEqual({ en: 10 });
     expect(result?.timings.totalMs).toBeGreaterThan(10);
+  });
+});
+
+describe("createHandler, deep checks (AgDR-0016)", () => {
+  /** The Arabic fake, with a deep check that suggests `replacement` for `word` and waits on `gate` first. */
+  function withDeep(word: string, replacement: string) {
+    const ar = fakeChecker("ar", "الى", "إلى", 5);
+    const calls: { text: string; found: readonly Suggestion[] }[] = [];
+    let gate: Promise<void> = Promise.resolve();
+    let fail: Error | undefined;
+    const deep: Checker = {
+      ...ar,
+      check: (text) => ar.check(text),
+      async deepCheck(text, found, stale = () => false) {
+        calls.push({ text, found });
+        await gate;
+        if (fail) throw fail;
+        if (stale()) return undefined;
+        const at = text.indexOf(word);
+        if (at < 0) return [];
+        return [{ start: at, end: at + word.length, typed: word, replacement, lang: "ar", kind: "spelling", score: 15, scoreKind: "margin", checker: "deep" }];
+      },
+    };
+    const posted: FromWorker[] = [];
+    const handler = createHandler({ en: async () => fakeChecker("en", "form", "from"), ar: async () => deep }, (m) => posted.push(m));
+    return {
+      handler,
+      posted,
+      calls,
+      hold() {
+        let release!: () => void;
+        gate = new Promise((resolve) => (release = resolve));
+        return release;
+      },
+      failWith(error: Error) {
+        fail = error;
+      },
+    };
+  }
+
+  it("marks the result deep-pending, then posts deep-result with every suggestion merged", async () => {
+    const { handler, posted, calls } = withDeep("التهار", "النهار");
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "ذهبت الى في التهار the form" });
+    const result = posted.find((m) => m.type === "result");
+    expect(result).toMatchObject({ type: "result", version: 1, deepPending: true });
+    expect(calls).toEqual([{ text: "ذهبت الى في التهار         ", found: [expect.objectContaining({ typed: "الى" })] }]);
+    const deep = posted.find((m): m is DeepResultMessage => m.type === "deep-result");
+    expect(deep?.version).toBe(1);
+    expect(deep?.suggestions.map((s) => s.replacement)).toEqual(["إلى", "النهار", "from"]);
+    expect(deep?.errors).toEqual([]);
+    expect(deep?.timings.byLang.ar).toBeTypeOf("number");
+    expect(posted.indexOf(result!)).toBeLessThan(posted.indexOf(deep!));
+  });
+
+  it("drops ignored words from the deep result too", async () => {
+    const { handler, posted } = withDeep("التهار", "النهار");
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "في التهار", ignored: ["التهار"] });
+    expect(posted.find((m) => m.type === "deep-result")).toMatchObject({ suggestions: [] });
+  });
+
+  it("stops a deep check that a newer check overtakes, and runs the newer one", async () => {
+    const { handler, posted, hold } = withDeep("التهار", "النهار");
+    await handler.handle(INIT);
+    const release = hold();
+    const first = handler.handle({ type: "check", version: 1, text: "في التهار" });
+    await tick();
+    expect(posted.filter((m) => m.type === "result").map((m) => m.type === "result" && m.version)).toEqual([1]);
+    const second = handler.handle({ type: "check", version: 2, text: "في التهار" });
+    release();
+    await Promise.all([first, second]);
+    expect(posted.filter((m) => m.type === "deep-result").map((m) => m.type === "deep-result" && m.version)).toEqual([2]);
+    expect(posted.filter((m) => m.type === "result").map((m) => m.type === "result" && m.version)).toEqual([1, 2]);
+  });
+
+  it("reports a failed deep check in deep-result and keeps the fast suggestions", async () => {
+    const { handler, posted, failWith } = withDeep("التهار", "النهار");
+    failWith(new Error("mlm-int8.onnx: HTTP 404"));
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "الى التهار" });
+    expect(posted.find((m) => m.type === "deep-result")).toMatchObject({
+      suggestions: [expect.objectContaining({ replacement: "إلى" })],
+      errors: [{ lang: "ar", message: "mlm-int8.onnx: HTTP 404" }],
+    });
+  });
+
+  it("posts no deep-result, and no deep-pending, when no checker has a deep check", async () => {
+    const { handler, posted } = setup();
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "الى" });
+    expect(posted.find((m) => m.type === "result")).not.toHaveProperty("deepPending");
+    expect(posted.some((m) => m.type === "deep-result")).toBe(false);
+  });
+
+  it("runs no deep check for a language absent from the text", async () => {
+    const { handler, posted, calls } = withDeep("التهار", "النهار");
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "the form" });
+    expect(calls).toEqual([]);
+    expect(posted.some((m) => m.type === "deep-result")).toBe(false);
   });
 });

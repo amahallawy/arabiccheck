@@ -45,4 +45,10 @@ export interface Checker {
   readonly id: string;
   readonly lang: Lang;
   check(text: string): Promise<readonly Suggestion[]>;
+  /**
+   * A slower second pass after `check` (AgDR-0016): more suggestions for the same `text`, given what `check`
+   * found there. Resolves with `undefined` when `stale()` turns true before it finishes; the caller then
+   * wants none.
+   */
+  deepCheck?(text: string, found: readonly Suggestion[], stale?: () => boolean): Promise<readonly Suggestion[] | undefined>;
 }

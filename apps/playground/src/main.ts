@@ -7,7 +7,7 @@ import { untilActive } from "./sw/register.ts";
 import { checkLine, debounce, kindLabel, moveOffset, paragraphs, shiftAfter, statusLine, visible } from "./view.ts";
 
 const DEBOUNCE_MS = 250;
-/** How long the first visit waits for the offline copy (about 33 MB) before checking online anyway. */
+/** How long the first visit waits for the offline copy (about 46 MB, 26 MB compressed) before checking online anyway. */
 const OFFLINE_SETUP_TIMEOUT_MS = 120_000;
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -51,6 +51,7 @@ const client: Promise<CheckerClient> = prepareOffline().then(() => {
   const worker = new Worker(new URL("./checker.worker.ts", import.meta.url), { type: "module", name: "arabiccheck-checkers" });
   return createCheckerClient(worker, {
     models: { en: here("models/en/"), ar: here("models/ar/") },
+    deepModels: { ar: here("models/ar-deep/") },
     wasmPaths: here("ort/"),
   });
 });
@@ -61,6 +62,8 @@ let suggestions: readonly Suggestion[] = [];
 const ignored = new Set<string>();
 const statuses: StatusMessage[] = [];
 let lastResult: CheckResult | undefined;
+/** The deep check's answer for the last result's text, once it has come (AgDR-0016). */
+let lastDeep: CheckResult | undefined;
 let checking = 0;
 
 void client.then((ready) =>
@@ -75,9 +78,15 @@ async function check(text: string): Promise<void> {
   checking += 1;
   busy.hidden = false;
   try {
-    const result = await (await client).check(text, ignored);
+    const result = await (await client).check(text, ignored, (deep) => {
+      // Comes only for the latest check; the writer may have typed since, as for the fast result.
+      lastDeep = deep;
+      suggestions = textBox.value === text ? deep.suggestions : [];
+      render();
+    });
     if (result === undefined) return; // a newer check was asked for; its answer will render
     lastResult = result;
+    lastDeep = undefined;
     // The answer is for `text`; if the writer has typed since, render() drops what no longer fits.
     suggestions = textBox.value === text ? result.suggestions : [];
     render();
@@ -133,7 +142,7 @@ function render(): void {
   empty.hidden = shown.length > 0;
   empty.textContent = text.trim() === "" ? "Suggestions appear here as you type." : "No suggestions.";
   acceptAllButton.disabled = shown.length === 0;
-  timing.textContent = checkLine(lastResult);
+  timing.textContent = checkLine(lastResult, lastDeep);
 }
 
 function listItem(s: Suggestion): HTMLLIElement {

@@ -38,6 +38,24 @@ Training:  per the model card: Arabic Wikipedia (CC BY-SA 3.0), FineWeb2-HQ and
 Served at: /models/ar/
 
 --------------------------------------------------------------------------------
+Arabic BERT Mini (asafaya/bert-mini-arabic): the deep check's masked language model
+--------------------------------------------------------------------------------
+Source:    https://huggingface.co/asafaya/bert-mini-arabic
+Revision:  aa66a0dafdb30f08882b4f0603a81c74af3d7ba1
+Licence:   MIT, Copyright (c) 2020 Ali Safaya (https://github.com/alisafaya/Arabic-BERT,
+           LICENSE at commit 73f7b58cf7446b67802478d7f44dc9c249b42456); the model card
+           at the pinned commit has no licence field
+Files:     vocab.txt, downloaded as is; mlm-int8.onnx, converted by ArabicCheck from
+           the pinned model.safetensors with training/deep-check/ (same weights, the
+           embeddings and encoder quantized to int8) and published as a release asset
+           of https://github.com/amahallawy/arabiccheck. Data card:
+           training/deep-check/README.md
+Training:  per the model card: Arabic OSCAR (filtered Common Crawl), an Arabic
+           Wikipedia dump, and other Arabic resources it doesn't name, about 8.2
+           billion words
+Served at: /models/ar-deep/
+
+--------------------------------------------------------------------------------
 ONNX Runtime Web: WebAssembly inference runtime
 --------------------------------------------------------------------------------
 Source:    https://github.com/microsoft/onnxruntime (npm package onnxruntime-web 1.31.1)
