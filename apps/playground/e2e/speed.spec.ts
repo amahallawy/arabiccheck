@@ -65,3 +65,29 @@ test("a check of a 100-word Arabic paragraph takes under 100 ms (SC-003)", async
     if (LIMIT_MS > 0) expect(median, `${name}: ${times.join(", ")} ms`).toBeLessThan(LIMIT_MS);
   }
 });
+
+/** Puts the text in the box and returns the deep check's time once the footer reports it (AgDR-0016). */
+async function timedDeepCheck(page: Page, text: string): Promise<number> {
+  const timing = page.locator("#timing");
+  await page.locator("#text").fill(text);
+  await timing.evaluate((element) => {
+    element.textContent = "";
+  });
+  await expect(timing).toContainText(/Deep check: \d+ ms/, { timeout: 60_000 });
+  const line = (await timing.textContent()) ?? "";
+  expect(line).not.toContain("failed");
+  return Number(/Deep check: (\d+) ms/.exec(line)?.[1]);
+}
+
+// The deep check has no time limit (owner decision for #33): it runs after the check above. This reports its time.
+test("reports how long the Arabic deep check takes on a 100-word paragraph", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#models")).toContainText("Arabic model: loaded", { timeout: 150_000 });
+  for (const [name, text] of Object.entries(PARAGRAPHS)) {
+    await timedDeepCheck(page, text); // warms the model up
+    const times: number[] = [];
+    for (let i = 0; i < 3; i++) times.push(await timedDeepCheck(page, i % 2 === 0 ? `${text} ` : text));
+    const median = [...times].sort((a, b) => a - b)[1]!;
+    test.info().annotations.push({ type: "deep check", description: `${name}: median ${median} ms (${times.join(", ")})` });
+  }
+});

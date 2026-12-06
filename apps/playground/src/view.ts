@@ -119,8 +119,20 @@ export function statusLine(statuses: readonly StatusMessage[]): string {
   }).join(" · ");
 }
 
-/** One line for the footer: how long the last check took, and any language whose check failed. */
-export function checkLine(result: CheckResult | undefined): string {
+/**
+ * One line for the footer: how long the last check took, and any language whose check failed; then the deep
+ * check (AgDR-0016), while it runs and once it has finished.
+ */
+export function checkLine(result: CheckResult | undefined, deep?: CheckResult): string {
+  const fast = fastLine(result);
+  if (deep !== undefined) {
+    const failures = deep.errors.map((e) => `${NAMES[e.lang]} deep check failed: ${e.message}`);
+    return [fast, `Deep check: ${ms(deep.timings.totalMs)}`, ...failures].join(" · ");
+  }
+  return result?.deepPending === true ? `${fast} · Deep check: running…` : fast;
+}
+
+function fastLine(result: CheckResult | undefined): string {
   if (result === undefined) return "Last check: none yet";
   const parts = LANGS.flatMap((lang) => {
     const time = result.timings.byLang[lang];

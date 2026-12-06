@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startModelServer, type ModelServer } from "../../../scripts/lib/model-server.js";
 import {
   CHECKER_ID,
+  DEEP_ID,
   SPELLER_ID,
   contextAsks,
   contextSuggestion,
@@ -13,6 +14,7 @@ import {
   loadArabicChecker,
   spellSuggestions,
   toSuggestions,
+  unlessStale,
   type ArabicChecker,
 } from "../src/index.js";
 import { readWordList } from "../src/spell.js";
@@ -450,5 +452,81 @@ describe("with the real model", () => {
   it("names the file when the model can't be loaded", async () => {
     // The word list is read first, so its first file is the one named.
     await expect(loadArabicChecker({ baseUrl: `${server.baseUrl}missing/` })).rejects.toThrow(/vocab\.txt: HTTP 404/);
+  });
+});
+
+describe("the deep check, with the real models (AgDR-0016)", () => {
+  let server: ModelServer;
+  let checker: ArabicChecker;
+  beforeAll(async () => {
+    server = await startModelServer();
+    checker = await loadArabicChecker({ baseUrl: `${server.baseUrl}ar/`, deepBaseUrl: `${server.baseUrl}ar-deep/` });
+  });
+  afterAll(async () => {
+    await checker?.dispose();
+    await server?.close();
+  });
+
+  it("fixes a dot typo the fast check leaves, and never a word the fast check took", async () => {
+    // From the owner's text (ar-owner-1000-01-02).
+    const text = "كات الهواء غلتلا والنسيم يحمل رائجة الأوراق المثساقظة غلى الرصيف الحجري.";
+    const found = await checker.check(text);
+    expect(found.some((s) => s.typed === "المثساقظة")).toBe(false);
+    const deep = (await checker.deepCheck!(text, found))!;
+    expect(deep).toContainEqual(
+      expect.objectContaining({ typed: "المثساقظة", replacement: "المتساقطة", start: text.indexOf("المثساقظة"), checker: DEEP_ID, kind: "spelling" }),
+    );
+    for (const s of deep) expect(found.some((f) => f.start < s.end && s.start < f.end)).toBe(false);
+    for (const s of deep) expect(text.slice(s.start, s.end)).toBe(s.typed);
+  }, 60_000);
+
+  it("leaves a correct sentence that uses the rarer word of a pair alone", async () => {
+    const text = "غلى الماء في الإبريق فصنعت كوبا من الشاي.";
+    expect(await checker.deepCheck!(text, await checker.check(text))).toEqual([]);
+  }, 60_000);
+
+  it("returns undefined when a newer check has made it stale", async () => {
+    const text = "يحمل رائجة الأوراق المثساقظة على الرصيف.";
+    expect(await checker.deepCheck!(text, [], () => true)).toBeUndefined();
+  }, 60_000);
+
+  it("names the model file when the deep model can't load, while the fast check still works", async () => {
+    const broken = await loadArabicChecker({ baseUrl: `${server.baseUrl}ar/`, deepBaseUrl: `${server.baseUrl}missing/` });
+    try {
+      expect(await broken.check("ذهبت الى المدرسه")).not.toEqual([]);
+      await expect(broken.deepCheck!("في التهار", [])).rejects.toThrow(/mlm-int8\.onnx: HTTP 404/);
+    } finally {
+      await broken.dispose();
+    }
+  }, 60_000);
+
+  it("has no deep check without a deep model folder", async () => {
+    const plain = await loadArabicChecker({ baseUrl: `${server.baseUrl}ar/` });
+    try {
+      expect(plain.deepCheck).toBeUndefined();
+    } finally {
+      await plain.dispose();
+    }
+  }, 60_000);
+});
+
+describe("unlessStale", () => {
+  it("resolves with the value when nothing is stale", async () => {
+    expect(await unlessStale(Promise.resolve(7), () => false)).toBe(7);
+  });
+
+  it("gives up while the promise is pending, as soon as stale() turns true", async () => {
+    let stale = false;
+    const never = new Promise<number>(() => {});
+    setTimeout(() => (stale = true), 5);
+    expect(await unlessStale(never, () => stale, 1)).toBeUndefined();
+  });
+
+  it("returns undefined if stale() is true once the promise has settled", async () => {
+    expect(await unlessStale(Promise.resolve(7), () => true)).toBeUndefined();
+  });
+
+  it("passes a rejection on when nothing is stale", async () => {
+    await expect(unlessStale(Promise.reject(new Error("load failed")), () => false)).rejects.toThrow("load failed");
   });
 });

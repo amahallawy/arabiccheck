@@ -37,6 +37,8 @@ test("after the first load, a reload with the network off still checks text", as
       "/ort/ort-wasm-simd-threaded.mjs",
       "/ort/ort-wasm-simd-threaded.wasm",
       "/models/ar/model.onnx",
+      "/models/ar-deep/mlm-int8.onnx",
+      "/models/ar-deep/vocab.txt",
       "/models/en/wrong-word.onnx",
     ]),
   );

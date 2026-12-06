@@ -10,7 +10,12 @@ export function defaultLoaders(baseHref: string | undefined): CheckerLoaders {
     init.wasmPaths === undefined ? {} : { wasmPaths: absolute(init.wasmPaths) };
   return {
     en: (init) => loadEnglishChecker({ baseUrl: absolute(init.models.en), ...runtime(init) }),
-    ar: (init) => loadArabicChecker({ baseUrl: absolute(init.models.ar), ...runtime(init) }),
+    ar: (init) =>
+      loadArabicChecker({
+        baseUrl: absolute(init.models.ar),
+        ...runtime(init),
+        ...(init.deepModels?.ar === undefined ? {} : { deepBaseUrl: absolute(init.deepModels.ar) }),
+      }),
   };
 }
 

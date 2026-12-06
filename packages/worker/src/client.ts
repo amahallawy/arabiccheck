@@ -17,8 +17,11 @@ export interface CheckerClient {
    * Asks the worker to check `text`. Resolves with the result, or with `undefined` if a
    * newer check was asked for first: the page only ever acts on the latest text. If the
    * worker has died, resolves at once with an error for each language.
+   *
+   * `onDeep` is called later with every suggestion once the deep check has finished
+   * (AgDR-0016), unless a newer check was asked for first.
    */
-  check(text: string, ignored?: Iterable<string>): Promise<CheckResult | undefined>;
+  check(text: string, ignored?: Iterable<string>, onDeep?: (result: CheckResult) => void): Promise<CheckResult | undefined>;
   /** Calls `listener` with each language's load status, including any already received. Returns an unsubscribe. */
   onStatus(listener: (status: StatusMessage) => void): () => void;
 }
@@ -42,6 +45,8 @@ export function createCheckerClient(target: MessageTarget, init: Omit<InitMessag
   let failure: string | undefined;
   let answered = false; // has the worker ever sent a protocol message?
   const pending = new Map<number, (result: CheckResult | undefined) => void>();
+  /** The latest check's deep-result listener; a newer check replaces it. */
+  let deep: { readonly version: number; readonly listener: (result: CheckResult) => void } | undefined;
   const statuses: StatusMessage[] = [];
   const listeners = new Set<(status: StatusMessage) => void>();
 
@@ -61,11 +66,23 @@ export function createCheckerClient(target: MessageTarget, init: Omit<InitMessag
     const message = event.data;
     if (!isFromWorker(message)) return;
     answered = true;
+    if (message.type === "deep-result") {
+      if (deep?.version !== message.version) return; // superseded, or never asked for
+      const { listener } = deep;
+      deep = undefined;
+      listener({ suggestions: message.suggestions, timings: message.timings, errors: message.errors });
+      return;
+    }
     if (message.type === "result") {
       const resolve = pending.get(message.version);
       if (resolve === undefined) return; // superseded, or never asked for
       pending.delete(message.version);
-      resolve({ suggestions: message.suggestions, timings: message.timings, errors: message.errors });
+      resolve({
+        suggestions: message.suggestions,
+        timings: message.timings,
+        errors: message.errors,
+        ...(message.deepPending === true ? { deepPending: true } : {}),
+      });
       return;
     }
     report(message);
@@ -98,9 +115,10 @@ export function createCheckerClient(target: MessageTarget, init: Omit<InitMessag
   target.postMessage(initMessage);
 
   return {
-    check(text, ignored = []) {
+    check(text, ignored = [], onDeep) {
       if (failure !== undefined) return Promise.resolve(failedResult(failure));
       version += 1;
+      deep = onDeep === undefined ? undefined : { version, listener: onDeep };
       for (const [older, resolve] of pending) {
         resolve(undefined);
         pending.delete(older);

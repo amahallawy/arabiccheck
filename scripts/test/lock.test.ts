@@ -83,3 +83,45 @@ describe("parseLock", () => {
     expect(() => parseLock([])).toThrow("lock");
   });
 });
+
+describe("parseLock, a GitHub release source (AgDR-0016)", () => {
+  const GITHUB = "https://github.com/amahallawy/arabiccheck";
+  const TAG = "model-bert-mini-arabic-int8-1";
+  function releaseLock(): any {
+    const lock = validLock();
+    lock.sets[0] = {
+      id: "ar-deep",
+      package: "deep check",
+      source: GITHUB,
+      revision: REV,
+      tag: TAG,
+      license: "MIT",
+      files: [{ name: "mlm-int8.onnx", url: `${GITHUB}/releases/download/${TAG}/mlm-int8.onnx`, size: 12, sha256: "b".repeat(64) }],
+    };
+    return lock;
+  }
+
+  it("accepts files from the named release", () => {
+    expect(parseLock(releaseLock())).toEqual(releaseLock());
+  });
+
+  it("requires the tag that names the release", () => {
+    const lock = releaseLock();
+    delete lock.sets[0].tag;
+    expect(() => parseLock(lock)).toThrow("sets[0].tag");
+    lock.sets[0].tag = "../x";
+    expect(() => parseLock(lock)).toThrow("sets[0].tag");
+  });
+
+  it("requires each url to be the release's download of that file", () => {
+    const lock = releaseLock();
+    lock.sets[0].files[0].url = `${GITHUB}/resolve/${REV}/mlm-int8.onnx`;
+    expect(() => parseLock(lock)).toThrow(`must be ${GITHUB}/releases/download/${TAG}/mlm-int8.onnx`);
+  });
+
+  it("rejects other hosts", () => {
+    const lock = releaseLock();
+    lock.sets[0].source = "https://gitlab.com/amahallawy/arabiccheck";
+    expect(() => parseLock(lock)).toThrow("sets[0].source");
+  });
+});

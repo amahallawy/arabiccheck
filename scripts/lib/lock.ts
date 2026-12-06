@@ -2,7 +2,10 @@
 export interface LockedFile {
   /** Plain file name; the file is stored as `<out>/<set id>/<name>`. */
   readonly name: string;
-  /** Must be `<source>/resolve/<revision>/<name>`. */
+  /**
+   * Must be `<source>/resolve/<revision>/<name>` for a Hugging Face source, or
+   * `<source>/releases/download/<tag>/<name>` for a GitHub release (AgDR-0016).
+   */
   readonly url: string;
   /** Size in bytes. */
   readonly size: number;
@@ -10,17 +13,24 @@ export interface LockedFile {
   readonly sha256: string;
 }
 
-/** The files one checker package needs, all from one pinned commit. */
+/** The files one checker package needs, all from one pinned commit or one release. */
 export interface ModelSet {
   /** Folder name under the output directory, such as "en" or "ar". */
   readonly id: string;
   /** The npm package and version these files were made for, such as "tinyfix@0.1.1". */
   readonly package: string;
-  /** `https://huggingface.co/<owner>/<repo>`. */
+  /**
+   * `https://huggingface.co/<owner>/<repo>`, or `https://github.com/<owner>/<repo>` for files this project
+   * converted and attached to a release of its own (AgDR-0016).
+   */
   readonly source: string;
   /** Full 40-character commit hash. Branches and tags can move; commits cannot. */
   readonly revision: string;
-  /** The tag that pointed at `revision` when it was locked, for readers only. */
+  /**
+   * The tag that pointed at `revision` when it was locked. For Hugging Face, for readers only. For a GitHub
+   * release it is required and names the release the files come from; a release's files can be replaced, so
+   * as everywhere the recorded size and SHA-256 are what pins them.
+   */
   readonly tag?: string;
   /** SPDX licence identifier of the files, also listed in NOTICE. */
   readonly license: string;
@@ -48,6 +58,8 @@ const FILE_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 // Device names Windows reserves, with or without an extension.
 const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 const HF_SOURCE = /^https:\/\/huggingface\.co\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const GITHUB_SOURCE = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const RELEASE_TAG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -98,7 +110,10 @@ function parseSet(value: unknown, path: string, ids: Set<string>): ModelSet {
   ids.add(id);
   const pkg = text(value, "package", path);
   const source = text(value, "source", path);
-  if (!HF_SOURCE.test(source)) fail(`${path}.source`, "must be https://huggingface.co/<owner>/<repo>");
+  const github = GITHUB_SOURCE.test(source);
+  if (!HF_SOURCE.test(source) && !github) {
+    fail(`${path}.source`, "must be https://huggingface.co/<owner>/<repo> or https://github.com/<owner>/<repo>");
+  }
   const revision = text(value, "revision", path);
   if (!COMMIT.test(revision)) {
     fail(`${path}.revision`, "must be a full 40-character commit hash, not a branch or tag");
@@ -107,11 +122,14 @@ function parseSet(value: unknown, path: string, ids: Set<string>): ModelSet {
   if (tag !== undefined && (typeof tag !== "string" || tag === "")) {
     fail(`${path}.tag`, "must be a non-empty string when present");
   }
+  if (github && (typeof tag !== "string" || !RELEASE_TAG.test(tag))) {
+    fail(`${path}.tag`, "must name the release for a GitHub source: letters, digits, '.', '_' and '-'");
+  }
   const license = text(value, "license", path);
   const files = value["files"];
   if (!Array.isArray(files) || files.length === 0) fail(`${path}.files`, "must be a non-empty array");
   const names = new Set<string>();
-  const urlPrefix = `${source}/resolve/${revision}/`;
+  const urlPrefix = github ? `${source}/releases/download/${tag as string}/` : `${source}/resolve/${revision}/`;
   return {
     id,
     package: pkg,

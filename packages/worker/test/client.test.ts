@@ -138,3 +138,46 @@ describe("createCheckerClient", () => {
     expect(await pending).toMatchObject({ suggestions: [] });
   });
 });
+
+describe("createCheckerClient, deep results (AgDR-0016)", () => {
+  const deepResult = (version: number, replacement: string) => ({
+    type: "deep-result",
+    version,
+    suggestions: [{ start: 0, end: 3, typed: "x", replacement, lang: "ar", kind: "spelling", score: 15, scoreKind: "margin", checker: "deep" }],
+    timings: { totalMs: 900, byLang: { ar: 899 } },
+    errors: [],
+  });
+
+  it("passes deep-pending on, then calls onDeep with the deep result", async () => {
+    const worker = fakeWorker();
+    const client = createCheckerClient(worker.target, MODELS);
+    const deep: unknown[] = [];
+    const pending = client.check("text", [], (r) => deep.push(r));
+    worker.reply({ ...result(1), deepPending: true });
+    expect(await pending).toMatchObject({ deepPending: true });
+    worker.reply(deepResult(1, "y"));
+    expect(deep).toEqual([{ suggestions: deepResult(1, "y").suggestions, timings: { totalMs: 900, byLang: { ar: 899 } }, errors: [] }]);
+    worker.reply(deepResult(1, "z")); // a repeat is ignored
+    expect(deep).toHaveLength(1);
+  });
+
+  it("drops the deep result of a check a newer one replaced", async () => {
+    const worker = fakeWorker();
+    const client = createCheckerClient(worker.target, MODELS);
+    const older: unknown[] = [];
+    const newer: unknown[] = [];
+    void client.check("one", [], (r) => older.push(r));
+    void client.check("two", [], (r) => newer.push(r));
+    worker.reply(deepResult(1, "y"));
+    worker.reply(deepResult(2, "z"));
+    expect(older).toEqual([]);
+    expect(newer).toHaveLength(1);
+  });
+
+  it("ignores deep results nobody asked for", () => {
+    const worker = fakeWorker();
+    const client = createCheckerClient(worker.target, MODELS);
+    void client.check("one");
+    expect(() => worker.reply(deepResult(1, "y"))).not.toThrow();
+  });
+});

@@ -10,14 +10,17 @@ import { fileURLToPath } from "node:url";
 export const MODELS_DIR = fileURLToPath(new URL("../../apps/playground/public/models/", import.meta.url));
 
 export interface ModelServer {
-  /** Ends in "/"; the English files are at `${baseUrl}en/`, the Arabic ones at `${baseUrl}ar/`. */
+  /**
+   * Ends in "/"; the English files are at `${baseUrl}en/`, the Arabic ones at `${baseUrl}ar/`, the Arabic deep
+   * check's at `${baseUrl}ar-deep/`.
+   */
   readonly baseUrl: string;
   close(): Promise<void>;
 }
 
 /** Starts the server. Fails, never skips, when the models haven't been downloaded. */
 export async function startModelServer(): Promise<ModelServer> {
-  for (const file of ["en/words.txt", "ar/model.onnx"]) {
+  for (const file of ["en/words.txt", "ar/model.onnx", "ar-deep/mlm-int8.onnx"]) {
     if (!existsSync(join(MODELS_DIR, file))) {
       throw new Error(`Model file ${file} is missing from ${MODELS_DIR}. Run \`npm run fetch-models\` first.`);
     }

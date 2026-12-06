@@ -157,9 +157,9 @@ function* splits(word: string, suffixes: readonly string[], minStem: number): Ge
  * Generous on purpose: a word known strongly is never flagged, and a weak reading only gives way to a
  * far more frequent word one dot away.
  */
-type Reading = { readonly kind: "strong" | "unknown" } | { readonly kind: "weak"; readonly rank: number };
+export type Reading = { readonly kind: "strong" | "unknown" } | { readonly kind: "weak"; readonly rank: number };
 
-function reading(word: string, words: WordList): Reading {
+export function reading(word: string, words: WordList): Reading {
   let weak: number | undefined;
   const strong = (stem: string) => {
     const rank = words.rank(stem);

@@ -5,7 +5,7 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: "./e2e",
-  // The first load downloads and caches about 33 MB of models and runtime.
+  // The first load downloads and caches about 46 MB of models and runtime (26 MB compressed).
   timeout: 180_000,
   expect: { timeout: 30_000 },
   workers: 1,

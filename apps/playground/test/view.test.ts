@@ -159,6 +159,21 @@ describe("statusLine", () => {
   });
 });
 
+describe("checkLine, with a deep check (AgDR-0016)", () => {
+  const fast = { suggestions: [], timings: { totalMs: 40.2, byLang: { ar: 39.8 } }, errors: [] };
+
+  it("says the deep check is running while it is pending", () => {
+    expect(checkLine({ ...fast, deepPending: true })).toBe("Last check: 40 ms (Arabic 40 ms) · Deep check: running…");
+  });
+
+  it("gives the deep check's time once it has come, and any language whose deep check failed", () => {
+    const deep = { suggestions: [], timings: { totalMs: 912.4, byLang: { ar: 912 } }, errors: [] };
+    expect(checkLine({ ...fast, deepPending: true }, deep)).toBe("Last check: 40 ms (Arabic 40 ms) · Deep check: 912 ms");
+    const failed = { ...deep, errors: [{ lang: "ar" as const, message: "boom" }] };
+    expect(checkLine(fast, failed)).toBe("Last check: 40 ms (Arabic 40 ms) · Deep check: 912 ms · Arabic deep check failed: boom");
+  });
+});
+
 describe("checkLine", () => {
   it("says nothing has been checked yet", () => {
     expect(checkLine(undefined)).toBe("Last check: none yet");

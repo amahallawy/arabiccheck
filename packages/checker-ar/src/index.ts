@@ -4,10 +4,11 @@ import {
   tokenize,
   type Change,
   type LoadOptions,
+  type OnnxRuntime,
   type TinyfixAr,
   type WordJudgement,
 } from "tinyfix-ar";
-import { batching, type Batching } from "./batch.js";
+import { batching, type Batching, type Session } from "./batch.js";
 import {
   chooseInContext,
   contextInputs,
@@ -19,8 +20,11 @@ import {
   type KindIds,
   type ModelShape,
 } from "./context.js";
+import { deepRows, deepSuggestion, deepWords, propose, pseudoLogLikelihoods, type DeepThresholds, type DeepWord } from "./deep.js";
+import { scoreRows } from "./mlm.js";
 import { sentences } from "./sentences.js";
 import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
+import { readWordPiece, type WordPiece } from "./wordpiece.js";
 
 /** The checker and version behind every Arabic suggestion. Must match the installed tinyfix-ar. */
 export const CHECKER_ID = "tinyfix-ar@1.0.0";
@@ -29,6 +33,15 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  * in the sentence when it can't (AgDR-0014), and the word list and model it reads.
  */
 export const SPELLER_ID = `arabiccheck-spell@2+${CHECKER_ID}`;
+/** The deep check (AgDR-0016): its rules, and the masked LM they read, at its pinned revision. */
+export const DEEP_ID = "arabiccheck-deep@1+bert-mini-arabic@aa66a0d";
+/** The deep check's model files, in its own folder. */
+export const DEEP_FILES = { model: "mlm-int8.onnx", vocab: "vocab.txt" } as const;
+/**
+ * The lowest score each deep rule suggests at (AgDR-0016): 0 false alarms on every Arabic set and on 45,000 words
+ * of Wikipedia text, with 0.5 or more to spare over the highest false alarm each rule made.
+ */
+export const DEEP_THRESHOLDS: DeepThresholds = { known: 9.7, dots: 13.8, clitic: 18 };
 
 /** Reads one file of the model's folder, such as "vocab.txt". */
 export type ReadFile = (file: string) => Promise<Uint8Array>;
@@ -38,6 +51,10 @@ export interface ArabicCheckerOptions {
   readonly baseUrl: string | URL;
   /** Folder holding onnxruntime-web's .wasm files. */
   readonly wasmPaths?: string;
+  /** Folder holding the deep check's masked LM (DEEP_FILES). Without it the checker has no deep check. */
+  readonly deepBaseUrl?: string | URL;
+  /** Overrides DEEP_THRESHOLDS, for calibration. */
+  readonly deepThresholds?: DeepThresholds;
 }
 
 export interface ArabicChecker extends Checker {
@@ -216,17 +233,68 @@ async function loadModelInputs(read: ReadFile): Promise<{ shape: ModelShape; kin
   return { shape: readShape(decode(manifest)), kinds: readKinds(decode(kinds)) };
 }
 
+/** onnxruntime-web, set up for this checker's sessions. */
+interface WebRuntime {
+  /** The runtime, for tensors. */
+  readonly ort: OnnxRuntime;
+  /** The runtime handed to tinyfix-ar, merging the model calls of a check's sentences (AgDR-0011). */
+  readonly batch: Batching;
+  /** Creates a session outside the merging, for the deep check's masked LM (AgDR-0016). */
+  createSession(model: Uint8Array): Promise<Session>;
+}
+
 /**
- * onnxruntime-web's WebAssembly build, merging the model calls of a check's sentences. When the
- * model loads, it is set up as tinyfix-ar's own default is: one thread, unless the worker has
- * fixed another count for every checker (AgDR-0011).
+ * onnxruntime-web's WebAssembly build. Before each session is created, it is set up as tinyfix-ar's
+ * own default is: one thread, unless the worker has fixed another count for every checker (AgDR-0011).
  */
-async function webRuntime(wasmPaths: string | undefined): Promise<Batching> {
+async function webRuntime(wasmPaths: string | undefined): Promise<WebRuntime> {
   const ort = await import("onnxruntime-web/wasm");
-  return batching(ort, () => {
+  const setUp = (): void => {
     ort.env.wasm.numThreads = 1;
     if (wasmPaths !== undefined) ort.env.wasm.wasmPaths = wasmPaths;
+  };
+  return {
+    ort,
+    batch: batching(ort, setUp),
+    createSession: (model) => {
+      setUp();
+      return ort.InferenceSession.create(model);
+    },
+  };
+}
+
+/** How often a deep check waiting for its model looks whether a newer check wants the worker. */
+export const STALE_POLL_MS = 50;
+
+/**
+ * `promise`'s value, or `undefined` as soon as `stale()` turns true while it is pending: a deep check waiting
+ * for its model to load must not hold up a newer check (AgDR-0016).
+ */
+export async function unlessStale<T>(promise: Promise<T>, stale: () => boolean, pollMs = STALE_POLL_MS): Promise<T | undefined> {
+  let settled = false;
+  const watched = promise.finally(() => {
+    settled = true;
   });
+  watched.catch(() => undefined);
+  while (!settled) {
+    if (stale()) return undefined;
+    await Promise.race([watched.then(() => undefined, () => undefined), new Promise((resolve) => setTimeout(resolve, pollMs))]);
+  }
+  if (stale()) return undefined;
+  return watched;
+}
+
+/** The deep check's masked LM and its tokenizer (AgDR-0016). */
+interface DeepModel {
+  readonly session: Session;
+  readonly wordPiece: WordPiece;
+}
+
+async function loadDeepModel(runtime: WebRuntime, read: ReadFile): Promise<DeepModel> {
+  const file = named(read);
+  const [model, vocab] = await Promise.all([file(DEEP_FILES.model), file(DEEP_FILES.vocab)]);
+  const wordPiece = readWordPiece(new TextDecoder().decode(vocab));
+  return { session: await runtime.createSession(model), wordPiece };
 }
 
 /**
@@ -234,17 +302,24 @@ async function webRuntime(wasmPaths: string | undefined): Promise<Batching> {
  *
  * A check reads each sentence on its own, the way `npm run eval` does. All sentences are
  * checked at once, and their model calls are merged into one batch per round; checks run
- * one at a time (AgDR-0011). `load` and `read` are replaceable for tests.
+ * one at a time (AgDR-0011). With `deepBaseUrl` it also loads the deep check's model (AgDR-0016).
+ * `load`, `read` and `readDeep` are replaceable for tests.
  */
 export async function loadArabicChecker(
   options: ArabicCheckerOptions,
   load: (options: LoadOptions) => Promise<TinyfixAr> = loadTinyfixAr,
   read: ReadFile = fetchFrom(options.baseUrl),
+  readDeep: ReadFile | undefined = options.deepBaseUrl === undefined ? undefined : fetchFrom(options.deepBaseUrl),
 ): Promise<ArabicChecker> {
   const words = await loadWordList(read);
   const { shape, kinds } = await loadModelInputs(read);
-  const batch = await webRuntime(options.wasmPaths);
+  const runtime = await webRuntime(options.wasmPaths);
+  const { ort, batch } = runtime;
   const model = await load({ baseUrl: options.baseUrl, ort: batch.runtime });
+  // Loads alongside the fast check; a failure shows only when a deep check asks for it.
+  const deepModel = readDeep === undefined ? undefined : loadDeepModel(runtime, readDeep);
+  deepModel?.catch(() => undefined);
+  const thresholds = options.deepThresholds ?? DEEP_THRESHOLDS;
 
   const checkSentence = async (sentence: string): Promise<Suggestion[]> => {
     const { changes } = await model.fix(sentence);
@@ -295,6 +370,55 @@ export async function loadArabicChecker(
         })
         .sort((a, b) => a.start - b.start);
     },
-    dispose: () => model.dispose(),
+    ...(deepModel === undefined
+      ? {}
+      : {
+          /**
+           * The deep check (AgDR-0016): each sentence as the fast check reads it, its words the fast check left
+           * alone (`found`), scored by the masked LM. tinyfix-ar judges every sentence first, for the known words.
+           */
+          deepCheck: async (text: string, found: readonly Suggestion[], stale: () => boolean = () => false) => {
+            const loaded = await unlessStale(deepModel, stale);
+            if (loaded === undefined) return undefined;
+            const { session, wordPiece } = loaded;
+            const parts = sentences(text);
+            const texts = parts.map(({ start, end }) => text.slice(start, end));
+            // One group, as in the fast check: the model scales its activations per batch, and the deep
+            // thresholds were calibrated on whole-check batches. It costs about one fast check.
+            const judged = await batch.together(texts.map((sentence) => () => model.judge(sentence)));
+            if (stale()) return undefined;
+            const asked: { readonly word: DeepWord; readonly offset: number }[] = [];
+            const rows = texts.flatMap((sentence, p) => {
+              const { start: offset, end } = parts[p]!;
+              const taken = found
+                .filter((s) => s.start < end && offset < s.end)
+                .map((s) => ({ start: s.start - offset, end: s.end - offset }));
+              const here = deepWords(sentence, words, judged[p] ?? [], taken);
+              const base = asked.length;
+              for (const word of here) asked.push({ word, offset });
+              return deepRows(sentence, here, wordPiece).map((row) => ({ ...row, word: row.word + base }));
+            });
+            if (rows.length === 0) return [];
+            const logprobs = await scoreRows(ort, session, rows, stale);
+            if (logprobs === undefined) return undefined;
+            const scores = pseudoLogLikelihoods(asked.map((a) => a.word), rows, logprobs);
+            const out: Suggestion[] = [];
+            asked.forEach(({ word, offset }, i) => {
+              const proposal = propose(word, scores[i]!);
+              if (!proposal || !(proposal.score >= thresholds[word.rule])) return;
+              const s = deepSuggestion(word, proposal, DEEP_ID);
+              out.push({ ...s, start: s.start + offset, end: s.end + offset });
+            });
+            return out.sort((a, b) => a.start - b.start);
+          },
+        }),
+    dispose: async () => {
+      try {
+        await model.dispose();
+      } finally {
+        const deep = await deepModel?.catch(() => undefined);
+        await deep?.session.release();
+      }
+    },
   };
 }

@@ -6,6 +6,7 @@ export {
   isFromWorker,
   isToWorker,
   type CheckMessage,
+  type DeepResultMessage,
   type FromWorker,
   type InitMessage,
   type LoadErrorMessage,

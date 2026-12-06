@@ -7,6 +7,8 @@ export interface InitMessage {
   readonly models: Readonly<Record<Lang, string>>;
   /** Folder holding onnxruntime-web's .wasm files, such as "/ort/". */
   readonly wasmPaths?: string;
+  /** Folder per language holding its deep check's model (AgDR-0016), such as "/models/ar-deep/". */
+  readonly deepModels?: Readonly<Partial<Record<Lang, string>>>;
 }
 
 /** Page → worker: check this text. `version` increases with every request. */
@@ -45,9 +47,24 @@ export interface ResultMessage {
   readonly timings: { readonly totalMs: number; readonly byLang: Readonly<Partial<Record<Lang, number>>> };
   /** Languages whose check failed for this text; the other language's suggestions are still included. */
   readonly errors: readonly { readonly lang: Lang; readonly message: string }[];
+  /** A deep check of this text runs next, and `deep-result` follows unless a newer check overtakes it. */
+  readonly deepPending?: boolean;
 }
 
-export type FromWorker = ReadyMessage | LoadErrorMessage | ResultMessage;
+/**
+ * Worker → page, after `result` for the same version (AgDR-0016): every suggestion once the deep check has
+ * finished, the fast check's included, merged. Not sent when a newer check overtook it.
+ */
+export interface DeepResultMessage {
+  readonly type: "deep-result";
+  readonly version: number;
+  readonly suggestions: readonly Suggestion[];
+  readonly timings: { readonly totalMs: number; readonly byLang: Readonly<Partial<Record<Lang, number>>> };
+  /** Languages whose deep check failed; their fast suggestions are still included. */
+  readonly errors: readonly { readonly lang: Lang; readonly message: string }[];
+}
+
+export type FromWorker = ReadyMessage | LoadErrorMessage | ResultMessage | DeepResultMessage;
 export type StatusMessage = ReadyMessage | LoadErrorMessage;
 
 /** What both ends need of a Worker, a worker's global scope or a MessagePort. */
@@ -73,6 +90,10 @@ const isOptionalString = (value: unknown): boolean => value === undefined || typ
 const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
+const isDeepModels = (value: unknown): boolean =>
+  value === undefined ||
+  (isObject(value) && Object.entries(value).every(([lang, url]) => isLang(lang) && typeof url === "string"));
+
 /** True for a well-formed `init` or `check` message; anything else is ignored by the worker. */
 export function isToWorker(value: unknown): value is ToWorker {
   if (!isObject(value)) return false;
@@ -82,7 +103,8 @@ export function isToWorker(value: unknown): value is ToWorker {
       isObject(models) &&
       typeof models["ar"] === "string" &&
       typeof models["en"] === "string" &&
-      isOptionalString(value["wasmPaths"])
+      isOptionalString(value["wasmPaths"]) &&
+      isDeepModels(value["deepModels"])
     );
   }
   if (value["type"] === "check") {
@@ -104,6 +126,7 @@ export function isFromWorker(value: unknown): value is FromWorker {
     case "load-error":
       return isLang(value["lang"]) && typeof value["message"] === "string" && isOptionalString(value["file"]);
     case "result":
+    case "deep-result":
       return (
         Number.isFinite(value["version"]) &&
         Array.isArray(value["suggestions"]) &&
