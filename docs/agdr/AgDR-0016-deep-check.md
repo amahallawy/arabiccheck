@@ -156,7 +156,8 @@ per sentence and in paragraphs.
   per 1,000 words.
 - A larger clean Arabic text to recheck these thresholds is future work, and
   so is handling names and foreign words in the `dots` rule. #29 measured
-  that looser thresholds reach 177 of 323 once those are handled.
+  that looser thresholds reach 168 of 323 with bert-mini once those are
+  handled (177 was bert-medium's figure). AgDR-0017 does this.
 
 ### Speed and size
 

@@ -9,6 +9,15 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### The deep check leaves names alone and finds more of your typos
+
+The second, slower Arabic check now knows about 55,000 words that Arabic
+Wikipedia uses often, such as names, foreign words and less common words, and
+leaves them alone. It no longer changes `وإيثرنت` ("and Ethernet") to
+`وإنترنت`. That let it look harder at real typos: on the owner's 1,000-word
+text it now fixes 118 of the 323 mistakes, up from 111, with one wrong change
+and no correct word changed. The first visit downloads up to 0.6 MB more. (#35)
+
 ### A deep check finds more Arabic typos a moment later
 
 After the usual instant check, a second, slower check now reads each Arabic

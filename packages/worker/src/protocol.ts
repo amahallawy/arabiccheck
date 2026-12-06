@@ -9,6 +9,8 @@ export interface InitMessage {
   readonly wasmPaths?: string;
   /** Folder per language holding its deep check's model (AgDR-0016), such as "/models/ar-deep/". */
   readonly deepModels?: Readonly<Partial<Record<Lang, string>>>;
+  /** Folder per language holding its deep check's known-words list (AgDR-0017), such as "/models/ar-known/". */
+  readonly knownWords?: Readonly<Partial<Record<Lang, string>>>;
 }
 
 /** Page → worker: check this text. `version` increases with every request. */
@@ -90,7 +92,8 @@ const isOptionalString = (value: unknown): boolean => value === undefined || typ
 const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
-const isDeepModels = (value: unknown): boolean =>
+/** An optional folder URL per language, as in `deepModels` and `knownWords`. */
+const isLangFolders = (value: unknown): boolean =>
   value === undefined ||
   (isObject(value) && Object.entries(value).every(([lang, url]) => isLang(lang) && typeof url === "string"));
 
@@ -104,7 +107,8 @@ export function isToWorker(value: unknown): value is ToWorker {
       typeof models["ar"] === "string" &&
       typeof models["en"] === "string" &&
       isOptionalString(value["wasmPaths"]) &&
-      isDeepModels(value["deepModels"])
+      isLangFolders(value["deepModels"]) &&
+      isLangFolders(value["knownWords"])
     );
   }
   if (value["type"] === "check") {

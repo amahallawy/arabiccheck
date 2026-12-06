@@ -107,6 +107,22 @@
           "sha256": "4d934ae8527b3e6da0ab490175db07d469bcf8dadb50cdf387ea3419d908ec58"
         }
       ]
+    },
+    {
+      "id": "ar-known",
+      "package": "@arabiccheck/checker-ar deep check's known-words list (AgDR-0017), from Arabic Wikipedia arwiki-20261201-pages-articles",
+      "source": "https://github.com/amahallawy/arabiccheck",
+      "revision": "531b2589292c6dc70555887bfac483efcae06b8b",
+      "tag": "known-words-arwiki-20261201-1",
+      "license": "CC-BY-SA-4.0",
+      "files": [
+        {
+          "name": "known-words.txt",
+          "url": "https://github.com/amahallawy/arabiccheck/releases/download/known-words-arwiki-20261201-1/known-words.txt",
+          "size": 598606,
+          "sha256": "eb363864aba5316bb1bc24f0ea933dd373705a42d81b31e1fb4ce2119f200b04"
+        }
+      ]
     }
   ]
 }

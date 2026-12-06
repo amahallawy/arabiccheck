@@ -52,6 +52,7 @@ const client: Promise<CheckerClient> = prepareOffline().then(() => {
   return createCheckerClient(worker, {
     models: { en: here("models/en/"), ar: here("models/ar/") },
     deepModels: { ar: here("models/ar-deep/") },
+    knownWords: { ar: here("models/ar-known/") },
     wasmPaths: here("ort/"),
   });
 });

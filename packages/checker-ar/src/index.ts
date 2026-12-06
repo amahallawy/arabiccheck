@@ -20,11 +20,15 @@ import {
   type KindIds,
   type ModelShape,
 } from "./context.js";
-import { deepRows, deepSuggestion, deepWords, propose, pseudoLogLikelihoods, type DeepThresholds, type DeepWord } from "./deep.js";
+import { deepRows, deepSuggestion, deepWords, leftAlone, propose, pseudoLogLikelihoods, type DeepThresholds, type DeepWord } from "./deep.js";
 import { scoreRows } from "./mlm.js";
 import { sentences } from "./sentences.js";
 import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
 import { readWordPiece, type WordPiece } from "./wordpiece.js";
+
+// For the known-words list builder (training/known-words, AgDR-0017): the same rule the deep check asks by.
+export { onKnownList, unknownCandidates } from "./deep.js";
+export { readWordList, type WordList } from "./spell.js";
 
 /** The checker and version behind every Arabic suggestion. Must match the installed tinyfix-ar. */
 export const CHECKER_ID = "tinyfix-ar@1.0.0";
@@ -33,15 +37,22 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  * in the sentence when it can't (AgDR-0014), and the word list and model it reads.
  */
 export const SPELLER_ID = `arabiccheck-spell@2+${CHECKER_ID}`;
-/** The deep check (AgDR-0016): its rules, and the masked LM they read, at its pinned revision. */
-export const DEEP_ID = "arabiccheck-deep@1+bert-mini-arabic@aa66a0d";
+/**
+ * The deep check (AgDR-0016): its rules, the masked LM they read at its pinned revision, and the known-words list
+ * from the Arabic Wikipedia dump it was built from (AgDR-0017).
+ */
+export const DEEP_ID = "arabiccheck-deep@2+bert-mini-arabic@aa66a0d+arwiki-20261201";
 /** The deep check's model files, in its own folder. */
 export const DEEP_FILES = { model: "mlm-int8.onnx", vocab: "vocab.txt" } as const;
+/** The known-words list (AgDR-0017), in its own folder: sorted UTF-8, one word per line. */
+export const KNOWN_WORDS_FILE = "known-words.txt";
 /**
- * The lowest score each deep rule suggests at (AgDR-0016): 0 false alarms on every Arabic set and on 45,000 words
- * of Wikipedia text, with 0.5 or more to spare over the highest false alarm each rule made.
+ * The lowest score each deep rule suggests at (AgDR-0017), with the known-words list: 0 false alarms on every
+ * Arabic set, on 195,000 words of Wikipedia text and on 40,000 held-out words. Every `dots` value from 10 to 12
+ * gives 0 false alarms there. At `dots` 11.8 `npm run eval` adds only the one wrong fix the owner accepted
+ * (والمفاهث → والمقاهي); at 11.5 it also made ثحب → يجب.
  */
-export const DEEP_THRESHOLDS: DeepThresholds = { known: 9.7, dots: 13.8, clitic: 18 };
+export const DEEP_THRESHOLDS: DeepThresholds = { known: 9.7, dots: 11.8, clitic: 12 };
 
 /** Reads one file of the model's folder, such as "vocab.txt". */
 export type ReadFile = (file: string) => Promise<Uint8Array>;
@@ -53,6 +64,8 @@ export interface ArabicCheckerOptions {
   readonly wasmPaths?: string;
   /** Folder holding the deep check's masked LM (DEEP_FILES). Without it the checker has no deep check. */
   readonly deepBaseUrl?: string | URL;
+  /** Folder holding the known-words list (KNOWN_WORDS_FILE). The deep check needs it (AgDR-0017). */
+  readonly knownWordsBaseUrl?: string | URL;
   /** Overrides DEEP_THRESHOLDS, for calibration. */
   readonly deepThresholds?: DeepThresholds;
 }
@@ -284,17 +297,26 @@ export async function unlessStale<T>(promise: Promise<T>, stale: () => boolean, 
   return watched;
 }
 
-/** The deep check's masked LM and its tokenizer (AgDR-0016). */
+/** The deep check's masked LM and its tokenizer (AgDR-0016), and the words it leaves alone (AgDR-0017). */
 interface DeepModel {
   readonly session: Session;
   readonly wordPiece: WordPiece;
+  readonly knownWords: ReadonlySet<string>;
 }
 
-async function loadDeepModel(runtime: WebRuntime, read: ReadFile): Promise<DeepModel> {
+/** Reads the known-words list: one word per line. */
+export function readKnownWords(text: string): Set<string> {
+  return new Set(text.split(/\r?\n/).filter((line) => line !== ""));
+}
+
+async function loadDeepModel(runtime: WebRuntime, read: ReadFile, readKnown: ReadFile | undefined): Promise<DeepModel> {
+  // Without the list the deep check's thresholds would make false alarms on names (AgDR-0017), so it fails instead.
+  if (readKnown === undefined) throw new Error("The deep check needs the known-words list: set knownWordsBaseUrl (AgDR-0017).");
   const file = named(read);
-  const [model, vocab] = await Promise.all([file(DEEP_FILES.model), file(DEEP_FILES.vocab)]);
-  const wordPiece = readWordPiece(new TextDecoder().decode(vocab));
-  return { session: await runtime.createSession(model), wordPiece };
+  const [model, vocab, known] = await Promise.all([file(DEEP_FILES.model), file(DEEP_FILES.vocab), named(readKnown)(KNOWN_WORDS_FILE)]);
+  const decoder = new TextDecoder();
+  const wordPiece = readWordPiece(decoder.decode(vocab));
+  return { session: await runtime.createSession(model), wordPiece, knownWords: readKnownWords(decoder.decode(known)) };
 }
 
 /**
@@ -302,14 +324,16 @@ async function loadDeepModel(runtime: WebRuntime, read: ReadFile): Promise<DeepM
  *
  * A check reads each sentence on its own, the way `npm run eval` does. All sentences are
  * checked at once, and their model calls are merged into one batch per round; checks run
- * one at a time (AgDR-0011). With `deepBaseUrl` it also loads the deep check's model (AgDR-0016).
- * `load`, `read` and `readDeep` are replaceable for tests.
+ * one at a time (AgDR-0011). With `deepBaseUrl` it also loads the deep check's model (AgDR-0016), and with
+ * `knownWordsBaseUrl` its known-words list (AgDR-0017). `load`, `read`, `readDeep` and `readKnown` are replaceable
+ * for tests.
  */
 export async function loadArabicChecker(
   options: ArabicCheckerOptions,
   load: (options: LoadOptions) => Promise<TinyfixAr> = loadTinyfixAr,
   read: ReadFile = fetchFrom(options.baseUrl),
   readDeep: ReadFile | undefined = options.deepBaseUrl === undefined ? undefined : fetchFrom(options.deepBaseUrl),
+  readKnown: ReadFile | undefined = options.knownWordsBaseUrl === undefined ? undefined : fetchFrom(options.knownWordsBaseUrl),
 ): Promise<ArabicChecker> {
   const words = await loadWordList(read);
   const { shape, kinds } = await loadModelInputs(read);
@@ -317,7 +341,7 @@ export async function loadArabicChecker(
   const { ort, batch } = runtime;
   const model = await load({ baseUrl: options.baseUrl, ort: batch.runtime });
   // Loads alongside the fast check; a failure shows only when a deep check asks for it.
-  const deepModel = readDeep === undefined ? undefined : loadDeepModel(runtime, readDeep);
+  const deepModel = readDeep === undefined ? undefined : loadDeepModel(runtime, readDeep, readKnown);
   deepModel?.catch(() => undefined);
   const thresholds = options.deepThresholds ?? DEEP_THRESHOLDS;
 
@@ -380,7 +404,8 @@ export async function loadArabicChecker(
           deepCheck: async (text: string, found: readonly Suggestion[], stale: () => boolean = () => false) => {
             const loaded = await unlessStale(deepModel, stale);
             if (loaded === undefined) return undefined;
-            const { session, wordPiece } = loaded;
+            const { session, wordPiece, knownWords } = loaded;
+            const knownList = (word: string): boolean => knownWords.has(word);
             const parts = sentences(text);
             const texts = parts.map(({ start, end }) => text.slice(start, end));
             // One group, as in the fast check: the model scales its activations per batch, and the deep
@@ -404,6 +429,7 @@ export async function loadArabicChecker(
             const scores = pseudoLogLikelihoods(asked.map((a) => a.word), rows, logprobs);
             const out: Suggestion[] = [];
             asked.forEach(({ word, offset }, i) => {
+              if (leftAlone(word, knownList)) return;
               const proposal = propose(word, scores[i]!);
               if (!proposal || !(proposal.score >= thresholds[word.rule])) return;
               const s = deepSuggestion(word, proposal, DEEP_ID);
