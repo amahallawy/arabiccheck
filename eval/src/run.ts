@@ -34,7 +34,8 @@ async function pipeline(baseUrl: string, mode: Mode): Promise<Check> {
   const handler = createHandler(
     {
       en: () => loadEnglishChecker({ baseUrl: `${baseUrl}en/`, mode }),
-      ar: () => loadArabicChecker({ baseUrl: `${baseUrl}ar/`, deepBaseUrl: `${baseUrl}ar-deep/` }),
+      ar: () =>
+        loadArabicChecker({ baseUrl: `${baseUrl}ar/`, deepBaseUrl: `${baseUrl}ar-deep/`, knownWordsBaseUrl: `${baseUrl}ar-known/` }),
     },
     (message) => posted.push(message),
   );

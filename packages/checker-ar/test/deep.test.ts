@@ -8,16 +8,21 @@ import {
   DOTS_MAX_LENGTH,
   dotVariants,
   KNOWN_LM_WEIGHT,
+  leftAlone,
   LEFT_PIECES,
+  onKnownList,
   prefixSwap,
   propose,
   pseudoLogLikelihoods,
   RIGHT_PIECES,
+  unknownCandidates,
   type DeepWord,
 } from "../src/deep.js";
 import { readWordList, type WordList } from "../src/spell.js";
 import { readWordPiece } from "../src/wordpiece.js";
 
+/** An empty known-words list. */
+const none = (): boolean => false;
 const list = (...words: string[]): WordList => readWordList(words.join("\n"), new Uint8Array(words.length).fill(1));
 
 const judgement = (text: string, typed: string, best: string, margin: number, extra: Partial<WordJudgement> = {}): WordJudgement => {
@@ -73,6 +78,38 @@ describe("prefixSwap", () => {
   });
 });
 
+describe("onKnownList", () => {
+  const has = (w: string): boolean => ["إيثرنت", "النيص", "ولد"].includes(w);
+
+  it("is true for a listed word, and for one whose rest is listed after a leading و or ف", () => {
+    expect(onKnownList("النيص", has)).toBe(true);
+    expect(onKnownList("وإيثرنت", has)).toBe(true);
+    expect(onKnownList("فإيثرنت", has)).toBe(true);
+  });
+
+  it("is false for other words, other prefixes, and words of 3 letters or fewer", () => {
+    expect(onKnownList("المثساقظة", has)).toBe(false);
+    expect(onKnownList("بإيثرنت", has)).toBe(false);
+    // A word of 4 letters has its rest checked; one of 3 doesn't (و + لد).
+    expect(onKnownList("وولد", has)).toBe(true);
+    expect(onKnownList("ولد", (w) => w === "لد")).toBe(false);
+  });
+});
+
+describe("unknownCandidates", () => {
+  const known = (w: string): boolean => ["النهار", "البهار", "سيلتقب"].includes(w);
+
+  it("lists the dot variants in the vocabulary, one change before two", () => {
+    expect(unknownCandidates("التهار", known)).toEqual(["البهار", "النهار"]);
+  });
+
+  it("is empty for prefix swaps only, non-Arabic or long words", () => {
+    expect(unknownCandidates("سنلتقب", known)).toEqual([]);
+    expect(unknownCandidates("text", known)).toEqual([]);
+    expect(unknownCandidates("ت".repeat(DOTS_MAX_LENGTH + 1), () => true)).toEqual([]);
+  });
+});
+
 describe("deepWords", () => {
   const words = list("النهار", "ذهب", "الولد", "في", "البهار", "سنلتقي", "سيلتقي", "غلى", "على", "بالبهار");
 
@@ -124,6 +161,26 @@ describe("deepWords", () => {
     expect(deepWords("في التهار", words, [], [{ start: 3, end: 9 }])).toEqual([]);
     expect(deepWords("في التَّهار", words, [], [])).toEqual([]);
     expect(deepWords("in text", words, [], [])).toEqual([]);
+  });
+});
+
+describe("leftAlone", () => {
+  const words = list("النهار", "البهار", "والنهار", "غلى", "على");
+  const listed = (w: string): boolean => w === "التهار" || w === "غلى";
+
+  it("leaves alone dots and clitic words on the known-words list, with or without a leading و (AgDR-0017)", () => {
+    const [plain] = deepWords("في التهار", words, [], []);
+    const [withAnd] = deepWords("والتهار", words, [], []);
+    expect(leftAlone(plain!, listed)).toBe(true);
+    expect(leftAlone(withAnd!, listed)).toBe(true);
+    expect(leftAlone(plain!, none)).toBe(false);
+  });
+
+  it("never leaves alone a known word: tinyfix-ar's pick still goes to the known rule", () => {
+    const text = "ذهب غلى النهار";
+    const [known] = deepWords(text, words, [judgement(text, "غلى", "على", -1.5)], []);
+    expect(known?.rule).toBe("known");
+    expect(leftAlone(known!, listed)).toBe(false);
   });
 });
 

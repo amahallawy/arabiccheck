@@ -12,6 +12,7 @@ import {
   contextSuggestion,
   documentWords,
   loadArabicChecker,
+  readKnownWords,
   spellSuggestions,
   toSuggestions,
   unlessStale,
@@ -455,12 +456,17 @@ describe("with the real model", () => {
   });
 });
 
-describe("the deep check, with the real models (AgDR-0016)", () => {
+describe("the deep check, with the real models (AgDR-0016, AgDR-0017)", () => {
   let server: ModelServer;
   let checker: ArabicChecker;
+  const folders = () => ({
+    baseUrl: `${server.baseUrl}ar/`,
+    deepBaseUrl: `${server.baseUrl}ar-deep/`,
+    knownWordsBaseUrl: `${server.baseUrl}ar-known/`,
+  });
   beforeAll(async () => {
     server = await startModelServer();
-    checker = await loadArabicChecker({ baseUrl: `${server.baseUrl}ar/`, deepBaseUrl: `${server.baseUrl}ar-deep/` });
+    checker = await loadArabicChecker(folders());
   });
   afterAll(async () => {
     await checker?.dispose();
@@ -485,18 +491,45 @@ describe("the deep check, with the real models (AgDR-0016)", () => {
     expect(await checker.deepCheck!(text, await checker.check(text))).toEqual([]);
   }, 60_000);
 
+  it("leaves alone a word on the known-words list that it would change with an empty list (AgDR-0017)", async () => {
+    const text = "ويتصل الجهاز بشبكة وإيثرنت سريعة.";
+    expect(await checker.deepCheck!(text, await checker.check(text))).toEqual([]);
+    const empty = async (): Promise<Uint8Array> => new Uint8Array();
+    const unlisted = await loadArabicChecker(folders(), undefined, undefined, undefined, empty);
+    try {
+      expect(await unlisted.deepCheck!(text, await unlisted.check(text))).toContainEqual(
+        expect.objectContaining({ typed: "وإيثرنت", replacement: "وإنترنت" }),
+      );
+    } finally {
+      await unlisted.dispose();
+    }
+  }, 60_000);
+
   it("returns undefined when a newer check has made it stale", async () => {
     const text = "يحمل رائجة الأوراق المثساقظة على الرصيف.";
     expect(await checker.deepCheck!(text, [], () => true)).toBeUndefined();
   }, 60_000);
 
   it("names the model file when the deep model can't load, while the fast check still works", async () => {
-    const broken = await loadArabicChecker({ baseUrl: `${server.baseUrl}ar/`, deepBaseUrl: `${server.baseUrl}missing/` });
+    const broken = await loadArabicChecker({ ...folders(), deepBaseUrl: `${server.baseUrl}missing/` });
     try {
       expect(await broken.check("ذهبت الى المدرسه")).not.toEqual([]);
       await expect(broken.deepCheck!("في التهار", [])).rejects.toThrow(/mlm-int8\.onnx: HTTP 404/);
     } finally {
       await broken.dispose();
+    }
+  }, 60_000);
+
+  it("fails the deep check without its known-words list, naming the file when it can't load", async () => {
+    const { knownWordsBaseUrl: _, ...noList } = folders();
+    const withoutList = await loadArabicChecker(noList);
+    const missing = await loadArabicChecker({ ...folders(), knownWordsBaseUrl: `${server.baseUrl}missing/` });
+    try {
+      await expect(withoutList.deepCheck!("في التهار", [])).rejects.toThrow(/known-words list: set knownWordsBaseUrl/);
+      await expect(missing.deepCheck!("في التهار", [])).rejects.toThrow(/known-words\.txt: HTTP 404/);
+    } finally {
+      await withoutList.dispose();
+      await missing.dispose();
     }
   }, 60_000);
 
@@ -508,6 +541,12 @@ describe("the deep check, with the real models (AgDR-0016)", () => {
       await plain.dispose();
     }
   }, 60_000);
+});
+
+describe("readKnownWords", () => {
+  it("reads one word per line, with LF or CRLF, skipping empty lines", () => {
+    expect([...readKnownWords("إيثرنت\r\nالنيص\n\nمينوغ\n")]).toEqual(["إيثرنت", "النيص", "مينوغ"]);
+  });
 });
 
 describe("unlessStale", () => {

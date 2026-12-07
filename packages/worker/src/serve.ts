@@ -15,6 +15,7 @@ export function defaultLoaders(baseHref: string | undefined): CheckerLoaders {
         baseUrl: absolute(init.models.ar),
         ...runtime(init),
         ...(init.deepModels?.ar === undefined ? {} : { deepBaseUrl: absolute(init.deepModels.ar) }),
+        ...(init.knownWords?.ar === undefined ? {} : { knownWordsBaseUrl: absolute(init.knownWords.ar) }),
       }),
   };
 }

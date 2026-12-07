@@ -2,8 +2,8 @@
 import { MessageChannel, type MessagePort } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { startModelServer, type ModelServer } from "../../../scripts/lib/model-server.js";
-import { createCheckerClient, type CheckerClient } from "../src/client.js";
-import type { MessageTarget, StatusMessage } from "../src/protocol.js";
+import { createCheckerClient, type CheckerClient, type CheckResult } from "../src/client.js";
+import type { InitMessage, MessageTarget, StatusMessage } from "../src/protocol.js";
 import { serve } from "../src/serve.js";
 
 let server: ModelServer;
@@ -20,11 +20,14 @@ afterEach(() => {
 });
 
 /** Connects a client to a served "worker" over a real MessageChannel; resolves once both languages reported. */
-async function connect(models: { en: string; ar: string }): Promise<{ client: CheckerClient; statuses: StatusMessage[] }> {
+async function connect(
+  models: { en: string; ar: string },
+  extra: Partial<Pick<InitMessage, "deepModels" | "knownWords">> = {},
+): Promise<{ client: CheckerClient; statuses: StatusMessage[] }> {
   const { port1, port2 } = new MessageChannel();
   ports.push(port1, port2);
   serve(port2 as unknown as MessageTarget, server.baseUrl);
-  const client = createCheckerClient(port1 as unknown as MessageTarget, { models });
+  const client = createCheckerClient(port1 as unknown as MessageTarget, { models, ...extra });
   port1.start();
   port2.start();
   const statuses: StatusMessage[] = [];
@@ -55,6 +58,15 @@ describe("the worker with the real models", () => {
     expect(result?.timings.byLang).toHaveProperty("ar");
     expect(result?.timings.byLang).toHaveProperty("en");
   });
+
+  it("runs the deep check with its known-words list: fixes the owner's typo, leaves a listed word alone (AgDR-0017)", async () => {
+    const { client } = await connect({ en: "en/", ar: "ar/" }, { deepModels: { ar: "ar-deep/" }, knownWords: { ar: "ar-known/" } });
+    const text = "يحمل رائجة الأوراق المثساقظة. ويتصل الجهاز بشبكة وإيثرنت سريعة.";
+    const deep = await new Promise<CheckResult>((resolve) => void client.check(text, [], resolve));
+    expect(deep.errors).toEqual([]);
+    expect(deep.suggestions.map((s) => [s.typed, s.replacement])).toContainEqual(["المثساقظة", "المتساقطة"]);
+    expect(deep.suggestions.some((s) => s.typed === "وإيثرنت")).toBe(false);
+  }, 60_000);
 
   it("drops the reply to a check that a newer one superseded", async () => {
     const { client } = await connect({ en: "en/", ar: "ar/" });

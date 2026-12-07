@@ -34,6 +34,15 @@ const CLITICS = new Set(["", "و", "ف", "ل", "س", "وس", "فس", "ول", "ف
 const ARABIC_WORD = /^[ء-ي]+$/;
 
 /**
+ * Whether the known-words list (AgDR-0017) has `typed`: Arabic Wikipedia uses it on at least 10 articles. A word
+ * of more than 3 letters with a leading و or ف is also on it when its rest is (وإيثرنت as و + إيثرنت).
+ */
+export function onKnownList(typed: string, has: (word: string) => boolean): boolean {
+  if (has(typed)) return true;
+  return typed.length > 3 && (typed.startsWith("و") || typed.startsWith("ف")) && has(typed.slice(1));
+}
+
+/**
  * The vocabulary words one dot change away (`one`) and two (`two`), each sorted. `known` says whether a
  * string is a vocabulary word.
  */
@@ -95,6 +104,27 @@ export interface DeepWord {
 }
 
 /**
+ * The candidates for a word outside the vocabulary (`known` says what is in it): the vocabulary words a dot change
+ * or two away that don't swap a verb's person prefix, for a word of at most DOTS_MAX_LENGTH Arabic letters. None
+ * means the deep check never asks about the word; the known-words list holds only words with some (AgDR-0017).
+ */
+export function unknownCandidates(typed: string, known: (word: string) => boolean): string[] {
+  if (!ARABIC_WORD.test(typed) || [...typed].length > DOTS_MAX_LENGTH) return [];
+  const { one, two } = dotVariants(typed, known);
+  return [...one, ...two].filter((c) => !prefixSwap(typed, c));
+}
+
+/**
+ * Whether the deep check leaves `word` alone because it is on the known-words list (AgDR-0017): the `dots` and
+ * `clitic` rules only. Checked after scoring, so the model scores the same rows as in calibration: the int8 model's
+ * scores shift slightly with the rows batched together, and skipping words first made a wrong fix on the owner's
+ * text (يلامش → يلامس) that calibration had below threshold.
+ */
+export function leftAlone(word: DeepWord, knownList: (word: string) => boolean): boolean {
+  return word.rule !== "known" && onKnownList(word.typed, knownList);
+}
+
+/**
  * The words of one sentence to ask about: every word the fast check left alone (`taken` are its suggestions'
  * spans), typed without diacritics or tatweel, either judged by tinyfix-ar with a margin of at least
  * KNOWN_MIN_MARGIN and a best word a dot change away, or outside its vocabulary, of at most DOTS_MAX_LENGTH
@@ -121,9 +151,7 @@ export function deepWords(
       out.push({ ...at, rule: "known", candidates: [typed, judgement.best], judgement });
       continue;
     }
-    if (!ARABIC_WORD.test(typed) || [...typed].length > DOTS_MAX_LENGTH) continue;
-    const { one, two } = dotVariants(typed, known);
-    const candidates = [...one, ...two].filter((c) => !prefixSwap(typed, c));
+    const candidates = unknownCandidates(typed, known);
     if (candidates.length === 0) continue;
     const rule = reading(typed, words).kind === "strong" ? "clitic" : "dots";
     out.push({ ...at, rule, candidates: [typed, ...candidates] });

@@ -84,3 +84,23 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+Not under the MIT License
+================================================================================
+
+--------------------------------------------------------------------------------
+Arabic Wikipedia known-words list: words the deep check leaves alone
+--------------------------------------------------------------------------------
+Source:    Arabic Wikipedia, the article text of the dump
+           arwiki-20261201-pages-articles.xml.bz2 (https://dumps.wikimedia.org/arwiki/)
+Licence:   Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0),
+           https://creativecommons.org/licenses/by-sa/4.0/. Derived from text by the
+           contributors to Arabic Wikipedia (https://ar.wikipedia.org/); each
+           article's history lists its authors
+Files:     known-words.txt: the 54,702 words, out of those the deep check can ask
+           about, that appear on at least 10 Arabic Wikipedia articles. Built by
+           ArabicCheck with training/known-words/ and published, under the same
+           licence, as a release asset of https://github.com/amahallawy/arabiccheck.
+           Data card: training/known-words/README.md
+Served at: /models/ar-known/

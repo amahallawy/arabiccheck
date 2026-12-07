@@ -53,7 +53,7 @@ npm ci                  # install
 npm run typecheck       # TypeScript, strict
 npm test                # unit tests (npm run test:coverage for coverage)
 npm run build           # build every package
-npm run fetch-models    # download the models (about 18 MB) and check their hashes
+npm run fetch-models    # download the models (about 31 MB) and check their hashes
 npm run eval            # score the checkers on the test sets (see eval/README.md)
 npm run dev -w @arabiccheck/playground   # the playground page at http://localhost:5173
 npm run test:e2e        # after a build: works offline, never talks to another site
