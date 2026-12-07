@@ -9,6 +9,14 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Two corrected words in the owner's test text
+
+The corrected version of the owner's 1,000-word test text had `أي` where `أن`
+is meant in two sentences, such as `قبل أي يتوجه`. A checker that changed them
+to `أن` was counted as making a false alarm. They now read `أن`, so the text
+has 325 marked mistakes instead of 323. The checker still fixes 118 of them,
+with no correct word changed. (#37)
+
 ### The deep check leaves names alone and finds more of your typos
 
 The second, slower Arabic check now knows about 55,000 words that Arabic
