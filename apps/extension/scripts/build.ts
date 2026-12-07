@@ -8,7 +8,7 @@ import { build, type InlineConfig } from "vite";
 import { parseLock } from "../../../scripts/lib/lock.ts";
 import { copyOrt, ortDistDir } from "../../../scripts/lib/ort.ts";
 import { BROWSERS, manifestFor, type Browser } from "./lib/manifest.ts";
-import { MAX_PACKAGE_BYTES, copyVerifiedModels, folderSize } from "./lib/package-files.ts";
+import { MAX_PACKAGE_BYTES, copyVerifiedModels, folderSize, missingFiles } from "./lib/package-files.ts";
 
 const app = fileURLToPath(new URL("../", import.meta.url));
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -85,7 +85,11 @@ async function buildFor(browser: Browser, version: string, baseManifest: unknown
   await cp(join(app, "_locales"), join(out, "_locales"), { recursive: true });
   await copyFile(join(repo, "NOTICE"), join(out, "NOTICE"));
   await copyFile(join(repo, "LICENSE"), join(out, "LICENSE"));
-  await writeFile(join(out, "manifest.json"), `${JSON.stringify(manifestFor(baseManifest, browser, version), null, 2)}\n`);
+  const manifest = manifestFor(baseManifest, browser, version);
+  await writeFile(join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const missing = await missingFiles(out, manifest, entries(browser).map((entry) => entry.output ?? entry.input));
+  if (missing.length > 0) throw new Error(`dist/${browser} is missing ${missing.join(", ")}`);
 
   const bytes = await folderSize(out);
   console.log(`extension: dist/${browser}, ${models.length} model files, ${(bytes / 1_000_000).toFixed(1)} MB unpacked`);

@@ -10,7 +10,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { enabled: true, disabledHosts: [] };
 
-const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+// Letters, digits and hyphens, plus `_`, which DNS allows and some sites' host names use.
+const LABEL = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/;
 const IPV6 = /^\[[0-9a-f:.]+\]$/;
 
 /** A page's host name lowercased without a trailing dot, or undefined if it can't be one. */

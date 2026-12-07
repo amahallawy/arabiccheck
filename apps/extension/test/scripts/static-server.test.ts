@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileFor, serveStatic, type StaticServer } from "../../scripts/lib/static-server.ts";
 
@@ -32,6 +32,11 @@ describe("fileFor", () => {
   it("keeps ../ and %2e%2e/ inside the folder: the URL parser already removes them", () => {
     expect(fileFor(site, "/../secret.txt")).toBe(join(site, "secret.txt"));
     expect(fileFor(site, "/%2e%2e/secret.txt")).toBe(join(site, "secret.txt"));
+  });
+
+  it("never leaves the folder through an encoded backslash (a separator on Windows only)", () => {
+    const file = fileFor(site, "/..%5c..%5csecret.txt");
+    expect(file === undefined || file.startsWith(site + sep)).toBe(true);
   });
 
   it("refuses paths that leave the folder once decoded, and malformed ones", () => {

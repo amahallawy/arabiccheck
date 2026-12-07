@@ -43,6 +43,10 @@ describe("normalizeHost", () => {
     expect(normalizeHost("[2001:db8::1]")).toBe("[2001:db8::1]");
   });
 
+  it("keeps underscores, which some sites' host names have", () => {
+    expect(normalizeHost("Mail_Server.example.com")).toBe("mail_server.example.com");
+  });
+
   it("refuses what can't be a page's host name", () => {
     for (const bad of ["", ".", "a..b", "-a.example", "a-.example", "a/b", "a b", "a:80", `${"a".repeat(64)}.example`, `${"a.".repeat(127)}a`]) {
       expect(normalizeHost(bad), bad).toBeUndefined();

@@ -43,7 +43,9 @@ extension.
   `models.lock.json` as `models/lock.json`, `ort/`, `_locales/` and `NOTICE`,
   writes `manifest.json` from `manifest.base.json` and the tested patch in
   `scripts/lib/manifest.ts`, prints each folder's size, and fails if one is
-  50,000,000 bytes or more.
+  50,000,000 bytes or more. It also fails if a file the manifest, an entry
+  or a built page names is missing from the folder: the only check of the
+  Firefox package that runs in CI.
 - The fixed ids and the oldest browser versions above live in
   `scripts/lib/manifest.ts`.
 - The test page is plain HTML and CSS in `apps/extension/test-page/`, served
