@@ -37,8 +37,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:coverage
       - run: npm run build
-      # Offline and no-third-party tests against the built page (AgDR-0008). The browser is
-      # cached by Playwright's installed version; --with-deps adds the OS libraries Chromium needs.
+      # Offline and no-third-party tests against the built page (AgDR-0008), then the built
+      # extension loaded in Chromium (AgDR-0022). The browser is cached by Playwright's
+      # installed version; --with-deps adds the OS libraries Chromium needs.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

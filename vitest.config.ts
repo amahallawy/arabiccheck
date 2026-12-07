@@ -9,7 +9,13 @@ export default defineConfig({
     include: ["packages/*/test/**/*.test.ts", "apps/*/test/**/*.test.ts", "scripts/test/**/*.test.ts", "eval/test/**/*.test.ts"],
     coverage: {
       provider: "v8",
-      include: ["packages/*/src/**/*.ts", "apps/*/src/**/*.ts", "scripts/lib/**/*.ts", "eval/src/**/*.ts"],
+      include: [
+        "packages/*/src/**/*.ts",
+        "apps/*/src/**/*.ts",
+        "apps/*/scripts/lib/**/*.ts",
+        "scripts/lib/**/*.ts",
+        "eval/src/**/*.ts",
+      ],
       // The worker entries are a line or two binding serve() to the worker global; serve() is tested.
       // eval/src/run.ts is the command-line runner, exercised by `npm run eval` itself.
       // The playground's main.ts is its DOM layer, checked in the browser (AgDR-0007).
@@ -19,6 +25,11 @@ export default defineConfig({
         "apps/playground/src/main.ts",
         // The service worker's entry wires logic.ts (tested) to its events; the e2e tests run it.
         "apps/playground/src/sw/sw.ts",
+        // The extension's entries wire the tested modules in src/shared to the browser; the
+        // extension's e2e tests load them (AgDR-0022). browser.d.ts holds only types.
+        "apps/extension/src/{background,host,content,popup,options}/*.ts",
+        "apps/extension/src/shared/api.ts",
+        "apps/extension/src/shared/browser.d.ts",
         "eval/src/run.ts",
       ],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },

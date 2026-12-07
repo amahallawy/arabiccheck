@@ -9,6 +9,19 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### The browser extension installs, but doesn't check yet
+
+`npm run build` now also builds the M1 extension, for Chrome and Edge
+(`apps/extension/dist/chrome`) and for Firefox (`apps/extension/dist/firefox`),
+each about 46 MB with the models inside, so `npm run fetch-models` now has to
+run before `npm run build`. It loads unpacked in Chrome and Edge, and in
+Firefox as a temporary add-on, and shows its toolbar popup and settings page
+in Arabic or English, following your browser's language. It doesn't underline anything yet: the
+checker host, the fields and the suggestion card come in the next parts. The
+extension's test page, with every kind of box it will check and every kind it
+must leave alone, runs with `npm run test-page -w @arabiccheck/extension`.
+(#51)
+
 ### `ذهبتي` counts as correct
 
 `هل ذهبتي إلى السوق اليوم؟` was a test sentence expecting `ذهبت`. Nothing in

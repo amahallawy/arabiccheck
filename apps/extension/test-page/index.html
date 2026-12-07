@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ArabicCheck extension test page</title>
+    <!-- No favicon request: the page's own requests stay the two files it serves. -->
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>ArabicCheck extension test page</h1>
+      <p>
+        For the end-to-end tests and manual QA (spec FR-015). Served locally:
+        <code>npm run test-page -w @arabiccheck/extension</code>. Nothing here sends anything anywhere.
+      </p>
+    </header>
+
+    <main>
+      <section aria-labelledby="checked">
+        <h2 id="checked">Checked fields</h2>
+
+        <div class="field">
+          <label for="textarea">Textarea, Arabic (Story 1)</label>
+          <textarea id="textarea" lang="ar" dir="rtl" rows="3">ذهبت الى المدرسه في الرياظ</textarea>
+        </div>
+
+        <div class="field">
+          <label for="input">Text input, English (Story 3)</label>
+          <input id="input" type="text" lang="en" dir="ltr" value="I got a letter form the bank and recieve it" />
+        </div>
+
+        <div class="field">
+          <label for="search">Search input, mixed (Story 3 scenario 2)</label>
+          <input id="search" type="search" dir="auto" value="جربت برنامج Photoshop في المدرسه" />
+        </div>
+
+        <div class="field">
+          <span class="label" id="plain-label">Plain contenteditable, Arabic (Story 2)</span>
+          <div id="plain" class="editable" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="plain-label" lang="ar" dir="rtl">ذهبت الى المدرسه في الرياظ</div>
+        </div>
+
+        <div class="field">
+          <span class="label" id="formatted-label">Formatted contenteditable: bold, a link, a list (Story 2 scenarios 1 and 2)</span>
+          <div id="formatted" class="editable" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="formatted-label" lang="ar" dir="rtl">
+            <p>ذهبت <b>الى</b> <a href="#formatted">المدرسه</a> في الرياظ</p>
+            <ul>
+              <li dir="ltr" lang="en">I got a letter <i>form</i> the bank</li>
+              <li dir="ltr" lang="en">and recieve it</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="correct">Correct text: nothing is underlined (Story 1 scenario 3)</label>
+          <textarea id="correct" dir="auto" rows="3">ذهبت إلى المدرسة في الرياض
+أنتي صديقتي المفضلة، وهل ذهبتي إلى السوق اليوم؟
+I got a letter from the bank and received it.</textarea>
+        </div>
+
+        <div class="field">
+          <label for="ignore">Ignore and always ignore: ignoring الى leaves إلى checked (Story 4)</label>
+          <textarea id="ignore" lang="ar" dir="rtl" rows="2">ذهبت الى البيت ثم الى المدرسه</textarea>
+        </div>
+
+        <div class="field">
+          <label for="framed">In a frame (edge case: boxes inside iframes)</label>
+          <iframe
+            id="framed"
+            title="A contenteditable box inside a frame"
+            srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;ar&quot; dir=&quot;rtl&quot;&gt;&lt;body&gt;&lt;div id=&quot;in-frame&quot; contenteditable=&quot;true&quot;&gt;ذهبت الى المدرسه في الرياظ&lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"
+          ></iframe>
+        </div>
+      </section>
+
+      <section aria-labelledby="excluded">
+        <h2 id="excluded">Excluded fields: never sent to a checker (FR-006, Story 7 scenario 2)</h2>
+        <p>Each holds an error, so an underline here is a bug.</p>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" type="password" value="المدرسه" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="card">Payment card (autocomplete="cc-name")</label>
+          <input id="card" type="text" autocomplete="cc-name" value="الرياظ" />
+        </div>
+
+        <div class="field">
+          <label for="otp">One-time code (autocomplete="one-time-code")</label>
+          <input id="otp" type="text" autocomplete="one-time-code" value="recieve" />
+        </div>
+
+        <div class="field">
+          <label for="new-password">New password, as text (autocomplete="new-password")</label>
+          <input id="new-password" type="text" autocomplete="new-password" value="recieve" />
+        </div>
+
+        <div class="field">
+          <label for="readonly">Read-only</label>
+          <textarea id="readonly" lang="ar" dir="rtl" rows="2" readonly>ذهبت الى المدرسه</textarea>
+        </div>
+
+        <div class="field">
+          <label for="disabled">Disabled</label>
+          <textarea id="disabled" lang="ar" dir="rtl" rows="2" disabled>ذهبت الى المدرسه</textarea>
+        </div>
+
+        <div class="field">
+          <label for="no-spellcheck">spellcheck="false"</label>
+          <textarea id="no-spellcheck" lang="ar" dir="rtl" rows="2" spellcheck="false">ذهبت الى المدرسه</textarea>
+        </div>
+
+        <div class="field" spellcheck="false">
+          <label for="no-spellcheck-inherited">spellcheck="false" on an ancestor</label>
+          <input id="no-spellcheck-inherited" type="text" lang="en" value="I got a letter form the bank" />
+        </div>
+
+        <div class="field">
+          <span class="label" id="code-label">A code editor (.cm-editor): left alone</span>
+          <div class="cm-editor">
+            <div id="code" class="editable" contenteditable="true" role="textbox" aria-labelledby="code-label" dir="ltr">const recieve = form;</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
