@@ -21,7 +21,8 @@
     "lang": "ar",
     "kind": "errors",
     "source": "Written for ArabicCheck by Claude (seed-v1): hamza, taa marbuta, alef maqsura, sound-alike letters and typos; some with English words inside. seed-v2: dot mistakes, keyboard slips and common written forms, each case naming its kind",
-    "licence": "MIT"
+    "licence": "MIT",
+    "reviewed": { "by": "owner", "on": "2026-12-07" }
   },
   {
     "name": "ar-clean",
@@ -29,7 +30,8 @@
     "lang": "ar",
     "kind": "clean",
     "source": "Written for ArabicCheck by Claude (seed-v1): correct MSA, including names, diacritics, tatweel, Arabic-Indic digits and English words inside. seed-v2: correct words one dot or key away from another word, and rare forms the model doesn't know",
-    "licence": "MIT"
+    "licence": "MIT",
+    "reviewed": { "by": "owner", "on": "2026-12-07" }
   },
   {
     "name": "ar-owner-text",
@@ -55,6 +57,7 @@
     "lang": "ar",
     "kind": "clean",
     "source": "Written for ArabicCheck by Claude (seed-v1, #33): 35 correct sentences that use the rarer word of a pair one dot or letter apart (غلى الماء, وقف بوم كبير, الحديد as iron), where any change is a false alarm",
-    "licence": "MIT"
+    "licence": "MIT",
+    "reviewed": { "by": "owner", "on": "2026-12-07" }
   }
 ]

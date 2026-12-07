@@ -9,6 +9,12 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Every Arabic test result now counts
+
+The owner, a native speaker, has read all 425 sentences of the three Arabic
+test sets Claude drafted (`ar-errors`, `ar-clean`, `ar-confusables`) and found
+them all right. `npm run eval` no longer marks their results "not counted". (#10)
+
 ### Two corrected words in the owner's test text
 
 The corrected version of the owner's 1,000-word test text had `أي` where `أن`
