@@ -67,10 +67,9 @@ the package.
   It unloads after about 30 seconds without extension events. While a
   supported field in a visible tab has focus, the content script posts
   `{ type: "keep-alive" }` on its port every 20 seconds, so the models stay
-  loaded while someone writes. Part A confirms that port messages reset
-  Firefox's idle timer; if they don't, the content script sends a
-  `runtime.sendMessage` ping every 20 seconds instead, under the same
-  condition.
+  loaded while someone writes. Part A confirmed that port messages reset
+  Firefox's idle timer (AgDR-0018). The event page's scripts share one
+  global scope, so it is built as one bundle.
 - **Connecting** (Chrome / Edge): a content script first sends
   `{ type: "ensure-host" }` with `runtime.sendMessage`. The service worker
   answers once the offscreen document exists, creating it if
@@ -98,8 +97,8 @@ the package.
   `"cross_origin_embedder_policy": { "value": "require-corp" }` and
   `"cross_origin_opener_policy": { "value": "same-origin" }`, so the
   offscreen document can be cross-origin isolated and onnxruntime uses up to
-  4 threads (AgDR-0011). Part A confirms the offscreen document and its worker
-  report `crossOriginIsolated`. Firefox doesn't support those keys, so it
+  4 threads (AgDR-0011). Part A confirmed the offscreen document and its
+  worker are `crossOriginIsolated`. Firefox doesn't support those keys, so it
   runs on one thread: the same scores, about 110 ms per 100-word fast check.
 
 ### Worker changes (`packages/worker`)
@@ -166,8 +165,9 @@ the package.
   `match_about_blank`, and `match_origin_as_fallback` where the browser
   supports it), so editors in iframes are fields of their own frame. The
   per-site switch uses the tab's top-level host name, which the host passes
-  to each frame on connect (from the port's sender). Part A checks that
-  Firefox injects into the WordPress block editor's canvas frame.
+  to each frame on connect (from the port's sender). In Part A the content
+  script ran and applied fixes in the WordPress block editor's canvas frame
+  and in a `srcdoc` frame, on both browsers.
 - **Text map**: a text box's text is its `value`. For a `contenteditable`
   region, a walk over its nodes builds the plain text: text nodes as they
   are (no whitespace collapsing, `&nbsp;` kept), block elements and `<br>`
@@ -241,15 +241,19 @@ the package.
 - **Accepting**:
   1. Check that the field's text still has the typed word at the span (spec
      FR-004) and remember the whole text as `before`.
-  2. Focus the field and select exactly the span (`setSelectionRange` in a
-     text box, the mapped `Range` in a `contenteditable`).
+  2. Focus the field and select the span (`setSelectionRange` in a text
+     box, the mapped `Range` in a `contenteditable`). If the character right
+     after the span is a space or a no-break space, even at the start of the
+     next text node, the selection takes it too and the replacement ends
+     with that same character: Firefox otherwise can delete it (AgDR-0020).
   3. `document.execCommand("insertText", false, replacement)`. The caret
      ends after the replacement, as when typing.
   4. Read the field at once (`after`), then again once the editor has had
      time to re-render (two animation frames, then a task), watching for
      trusted `input` events and, in a `contenteditable`, DOM changes in
      between.
-  5. The field equals `before` with only the span replaced: done. Otherwise,
+  5. The field equals `before` with only the span replaced, counting a
+     space and a no-break space as the same character: done. Otherwise,
      if the writer typed in the meantime, nothing more is done: the next
      check sees the field as it is. If the field is back to `before` (the
      editor ignored or reverted the edit): "couldn't apply this here". In
@@ -349,10 +353,9 @@ SC-004 is now **under 50 MB unpacked**, which the owner accepted on PR #49. The 
 
 | Risk | Mitigation |
 |---|---|
-| A rich editor ignores or reverts `execCommand("insertText")` (Chrome fires no `beforeinput` for it) | Part A tries Gmail and the WordPress block editor on Chrome and Firefox in the first days; the read-back turns a failure into an unsupported field |
-| Firefox doesn't inject into the WordPress block editor's canvas frame | Found in Part A; the must-pass result is reported to the owner then, not at release |
-| Port messages don't keep Firefox's event page alive | Found in Part A; fallback: a `runtime.sendMessage` ping every 20 seconds while a field has focus |
-| The offscreen document isn't cross-origin isolated | Found in Part A; one thread, about 110 ms per 100-word check: inside SC-003 |
+| A rich editor ignores or reverts `execCommand("insertText")` (Chrome fires no `beforeinput` for it) | Part A: works in Gmail and the WordPress block editor on Chrome and Firefox; the read-back still turns a failure elsewhere into an unsupported field |
+| The browser changes text next to the fix (Firefox deleted a space in Gmail) | Part A: the selection takes a following space and puts it back; the read-back compares every character outside the span (AgDR-0020) |
+| Tabs already open when the extension is installed or updated have no content script on Chrome (Gmail needed a reload in Part A) | Part G's popup tells the writer to reload such a tab; whether to inject into open tabs on install (needs the `scripting` permission) is decided in Part D. Seen on Chrome; Firefox not yet checked |
 | Firefox draws highlights without the underline | The faint background, which Firefox does draw |
 | The overlay drifts from a text box's text | The mirror copies every layout property; the test page has styled RTL fields; drift is a bug with a test |
 | The page's scripts see the extension's elements | One closed shadow root on one host element; nothing added inside fields |
@@ -365,7 +368,10 @@ and Firefox: connects through `ensure-host`; keeps Firefox's event page alive
 with port messages; reports `crossOriginIsolated` in the offscreen document's
 worker; applies a fix with `insertText` in Gmail and the WordPress block
 editor; and injects into the block editor's canvas frame on Firefox. Results
-go into these AgDRs; the code is discarded.
+go into these AgDRs; the code is discarded. **Done 2026-12-07**: every check
+ran on both browsers; the results and the two findings (a space Firefox
+deletes, tabs open before install on Chrome) are in AgDR-0018, AgDR-0020 and
+the risks above.
 
 **Part B — Skeleton, build and test page.** `apps/extension`, both
 manifests, the Vite build of every entry, models, lock file, `ort/` and
@@ -379,7 +385,8 @@ ports, reconnecting, keep-alive, status replay; the worker's sessions,
 memory measured.
 
 **Part D — Fields and text maps.** Field selection, discovery, frames and
-the top-level host, text maps, shifting on edit, long text, ignore.
+the top-level host, text maps, shifting on edit, long text, ignore; whether
+to inject into tabs already open at install.
 
 **Part E — Card and applying fixes.** The card in Arabic and English, accept
 with the read-back, ignore, always ignore through the background; e2e for
@@ -402,4 +409,4 @@ QA pass, Firefox signing by the owner.
 Order: A → B → C → D → E → F, with G after C, H after C once the owner's
 list exists, I last. About 18 working days remain to 2026-12-31 and these
 parts need about 20, so Part H is likely cut under the spec's cut line;
-the owner hears from Part A's results whether anything else is at risk.
+Part A found nothing else that threatens the schedule.

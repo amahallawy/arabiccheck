@@ -71,15 +71,14 @@ older one, has to tell tabs and fields apart.
   new port.
 - **Firefox keep-alive**: while a supported field in a visible tab has focus,
   its content script posts `{ type: "keep-alive" }` every 20 seconds.
-  Part A (the spike) confirms this resets the idle timer; the fallback is a
-  `runtime.sendMessage` ping every 20 seconds under the same condition (an
-  alarm's minimum period is too long to rely on).
+  Part A (the spike) confirmed this resets the idle timer, so the
+  `runtime.sendMessage` fallback isn't needed.
 - **Threads**: the Chrome / Edge manifest asks for cross-origin isolation
   (`cross_origin_embedder_policy: { value: "require-corp" }`,
   `cross_origin_opener_policy: { value: "same-origin" }`), so onnxruntime
-  can use threads (AgDR-0011); Part A confirms the worker sees
-  `crossOriginIsolated`. Firefox doesn't support those keys and runs on one
-  thread, with the same scores.
+  can use threads (AgDR-0011); Part A confirmed the offscreen document and
+  its worker are `crossOriginIsolated`. Firefox doesn't support those keys
+  and runs on one thread, with the same scores.
 - **Integrity**: tinyfix and tinyfix-ar call the global `fetch` and take no
   fetch option, so the worker replaces `globalThis.fetch` before any checker
   loads. For model files it checks the SHA-256 against the packaged lock file
@@ -90,6 +89,28 @@ older one, has to tell tabs and fields apart.
 - **Who answers what** on Chrome / Edge: `runtime.sendMessage` reaches both
   the service worker and the offscreen document, so the service worker
   answers only `ensure-host` and the host only `status`.
+
+## Part A results (2026-12-07, #50)
+
+The throwaway spike checked the decision on Chrome and Firefox 161, on a
+test page, the WordPress block editor (WordPress Playground) and Gmail's
+compose box.
+
+- **`ensure-host` then `connect`** works on both. On Chrome two tabs shared
+  one offscreen document.
+- **Threads**: on Chrome the offscreen document and its worker are
+  `crossOriginIsolated`, with `SharedArrayBuffer` and shared WebAssembly
+  memory, so onnxruntime can use threads. On Firefox both are missing, as
+  expected: one thread.
+- **Firefox keep-alive**: with a port message every 20 seconds the event page
+  stayed loaded for the whole 75-second test, with no restart. With the
+  messages off, the port closed 30 seconds after the last one. In Gmail it
+  closed 30 seconds after the field lost focus, as designed. Reconnecting is
+  therefore an everyday path on Firefox, not an edge case.
+- **Firefox background scripts share one global scope**: the event page's
+  scripts are classic scripts, so two files declaring the same top-level
+  name stop the second one from loading. Part B builds the event page as one
+  bundle.
 
 ## Consequences
 
