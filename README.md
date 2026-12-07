@@ -52,13 +52,21 @@ You need Node 24 or newer and npm.
 npm ci                  # install
 npm run typecheck       # TypeScript, strict
 npm test                # unit tests (npm run test:coverage for coverage)
-npm run build           # build every package
 npm run fetch-models    # download the models (about 31 MB) and check their hashes
+npm run build           # build every package, the playground and the extension
 npm run eval            # score the checkers on the test sets (see eval/README.md)
 npm run dev -w @arabiccheck/playground   # the playground page at http://localhost:5173
-npm run test:e2e        # after a build: works offline, never talks to another site
+npm run test-page -w @arabiccheck/extension   # the extension's test page at http://127.0.0.1:4180
+npm run test:e2e        # after a build: the playground works offline and never talks
+                        # to another site; the extension loads in Chromium
                         # (once: npx playwright install chromium)
 ```
+
+The build writes the extension to `apps/extension/dist/chrome` (Chrome and
+Edge) and `apps/extension/dist/firefox`. To try it, load the folder unpacked:
+`chrome://extensions` or `edge://extensions` with developer mode on, or
+`about:debugging#/runtime/this-firefox` in Firefox ("Load Temporary Add-on",
+then pick its `manifest.json`).
 
 Model files are not in the repository. `fetch-models` downloads them from the
 pinned commits in `models.lock.json` into `apps/playground/public/models/` and

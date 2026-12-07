@@ -1,0 +1,58 @@
+/* The extension's test page. Fields get real typography, padding and borders, so the
+   overlay's mirror has something to copy (design, Underlines). */
+:root {
+  color-scheme: light;
+  font-family: system-ui, "Segoe UI", "Noto Sans Arabic", "Noto Sans", Tahoma, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  max-inline-size: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+h2 {
+  margin-block-start: 2rem;
+  font-size: 1.15rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 1rem;
+}
+
+label,
+.label {
+  font-weight: 600;
+}
+
+textarea,
+input,
+.editable,
+iframe {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #8a8f98;
+  border-radius: 0.375rem;
+  font: inherit;
+  font-size: 1.125rem;
+}
+
+.editable {
+  min-block-size: 3rem;
+}
+
+iframe {
+  block-size: 5rem;
+}
+
+.cm-editor .editable {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}

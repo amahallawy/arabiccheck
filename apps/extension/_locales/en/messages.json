@@ -1,0 +1,22 @@
+{
+  "extName": { "message": "ArabicCheck", "description": "The extension's name." },
+  "extDescription": {
+    "message": "Checks Arabic and English spelling where you write, on your device, offline.",
+    "description": "The extension's description in the browser's extension list."
+  },
+  "commandOpenCard": {
+    "message": "Show the suggestion at the caret",
+    "description": "The keyboard shortcut that opens the suggestion card."
+  },
+  "lang": { "message": "en", "description": "The language tag of these messages, for the pages' lang attribute." },
+  "dir": { "message": "ltr", "description": "The direction of these messages: ltr or rtl." },
+  "popupPrivacy": {
+    "message": "Checks Arabic and English on this device. Nothing you type leaves it.",
+    "description": "The toolbar popup's line under the name."
+  },
+  "optionsTitle": { "message": "ArabicCheck settings", "description": "The settings page's title and heading." },
+  "optionsLater": {
+    "message": "Your word list and the choice between strict MSA and relaxed will appear here.",
+    "description": "The settings page before its settings exist."
+  }
+}

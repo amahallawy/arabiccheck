@@ -1,0 +1,22 @@
+{
+  "extName": { "message": "ArabicCheck", "description": "The extension's name." },
+  "extDescription": {
+    "message": "يدقّق الإملاء العربي والإنجليزي حيث تكتب، على جهازك، دون اتصال بالإنترنت.",
+    "description": "The extension's description in the browser's extension list."
+  },
+  "commandOpenCard": {
+    "message": "اعرض الاقتراح عند المؤشر",
+    "description": "The keyboard shortcut that opens the suggestion card."
+  },
+  "lang": { "message": "ar", "description": "The language tag of these messages, for the pages' lang attribute." },
+  "dir": { "message": "rtl", "description": "The direction of these messages: ltr or rtl." },
+  "popupPrivacy": {
+    "message": "يدقّق العربية والإنجليزية على هذا الجهاز، ولا يغادره شيء مما تكتب.",
+    "description": "The toolbar popup's line under the name."
+  },
+  "optionsTitle": { "message": "إعدادات ArabicCheck", "description": "The settings page's title and heading." },
+  "optionsLater": {
+    "message": "ستظهر هنا قائمة كلماتك والاختيار بين الفصحى الصارمة والوضع المرن.",
+    "description": "The settings page before its settings exist."
+  }
+}
