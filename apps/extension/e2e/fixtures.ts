@@ -1,6 +1,9 @@
 // Fixtures for the extension's e2e tests: Playwright's `chromium` channel, which still loads
 // unpacked extensions, in a persistent context with dist/chrome (design, Tests; AgDR-0022).
 import { chromium, test as base, type BrowserContext, type Page, type Worker } from "@playwright/test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serveStatic } from "../scripts/lib/static-server.ts";
 import { recordingProxy, type RecordingProxy } from "./proxy.ts";
@@ -30,6 +33,19 @@ const PLAYWRIGHT_DISABLED_FEATURES = [
   "msForceBrowserSignIn",
   "msEdgeUpdateLaunchServicesPreferredVersion",
 ];
+
+/**
+ * A browser profile for the SC-005 run with Chromium's own spell-checking off. On Linux (CI) Chromium has no system
+ * spell-checker and downloads its Hunspell dictionary from redirector.gvt1.com when a text box gets focus, with or
+ * without the extension; on Windows and macOS it uses the system's and asks nothing.
+ */
+async function quietProfile(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "arabiccheck-e2e-profile-"));
+  await mkdir(join(dir, "Default"));
+  const preferences = { browser: { enable_spellchecking: false }, spellcheck: { dictionaries: [], use_spelling_service: false } };
+  await writeFile(join(dir, "Default", "Preferences"), JSON.stringify(preferences));
+  return dir;
+}
 
 export const EXTENSION = fileURLToPath(new URL("../dist/chrome", import.meta.url));
 const TEST_PAGE = fileURLToPath(new URL("../test-page/", import.meta.url));
@@ -75,7 +91,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await proxy.close();
   },
   context: async ({ uiLanguage, extensionPath, recorder }, use) => {
-    const context = await chromium.launchPersistentContext("", {
+    // Playwright's own temporary profile, or one with Chromium's spell-checking off when requests are recorded.
+    const profile = recorder === undefined ? "" : await quietProfile();
+    const context = await chromium.launchPersistentContext(profile, {
       channel: "chromium",
       locale: uiLanguage,
       // Chromium takes its UI language from --lang on Windows and macOS, from LANGUAGE on Linux (CI).
@@ -96,6 +114,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     });
     await use(context);
     await context.close();
+    if (profile !== "") await rm(profile, { recursive: true, force: true });
   },
   background: async ({ context }, use) => {
     const [worker] = context.serviceWorkers();

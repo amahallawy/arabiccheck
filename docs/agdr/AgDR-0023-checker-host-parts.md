@@ -84,7 +84,11 @@ the content script lands before Part D, and how CI proves SC-005.
   extension. The recorded run turns that off with
   `--disable-features=AutofillServerCommunication`; Chromium keeps only the
   last `--disable-features`, so the fixture repeats Playwright 1.65.0's own
-  list with it, to be compared when Playwright is upgraded.
+  list with it, to be compared when Playwright is upgraded. On Linux (CI)
+  Chromium also downloads its Hunspell spell-check dictionary from
+  `redirector.gvt1.com` when a text box gets focus (Windows and macOS use
+  the system's spell-checker), so the recorded run's profile turns
+  Chromium's own spell-checking off.
 
 ## Results (2026-12-07)
 
