@@ -22,7 +22,7 @@ extension.
 | Packaged models | Copied as they are; **each file's SHA-256 checked against `models.lock.json` while copying, the build failing on a mismatch** | Checked |
 | Size | Measured by hand; **the build adds up each folder and fails at 50,000,000 bytes or more (SC-004)** | Build fails |
 | Chrome / Edge id | Whatever id an unpacked install gets; **a fixed `key`: a public key made for this, whose private key was never kept, giving id `jaiodmfgbehlcljnjcgijedmljenpdaa`** | Fixed key |
-| Firefox add-on id | A GUID; **`arabiccheck@amahallawy.github.io`** (an id can't change once addons.mozilla.org signs it, so the owner confirms it on the PR) | Email-style id |
+| Firefox add-on id | A GUID; **`arabiccheck@amahallawy.github.io`** (an id can't change once addons.mozilla.org signs it; the owner confirmed it on 2026-12-07) | Email-style id |
 | Oldest Chrome / Edge | None; **`minimum_chrome_version: "120"`** (`runtime.getContexts` is in 116, `match_origin_as_fallback` in 119) | 120 |
 | Fallback UI language | Arabic; **English (`default_locale: "en"`)**, for writers whose browser is in neither language | English |
 | Test page server | Vite's preview; **a small Node static server in `scripts/lib/static-server.ts`, used by the e2e tests and by `npm run test-page`** | Node server |
