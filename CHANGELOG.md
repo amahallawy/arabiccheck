@@ -9,6 +9,12 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### `ذهبتي` counts as correct
+
+`هل ذهبتي إلى السوق اليوم؟` was a test sentence expecting `ذهبت`. Nothing in
+it says who is asked, and `ذهبتي` is right when asking a woman, so it is no
+longer counted as a mistake. The checker already left `ذهبتي` alone. (#46)
+
 ### `أنتي` counts as correct
 
 The owner's second read of the Arabic test sentences changed two of them.
