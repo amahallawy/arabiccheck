@@ -56,7 +56,7 @@
     "file": "ar-confusables.jsonl",
     "lang": "ar",
     "kind": "clean",
-    "source": "Written for ArabicCheck by Claude (seed-v1, #33): 35 correct sentences that use the rarer word of a pair one dot or letter apart (غلى الماء, وقف بوم كبير, الحديد as iron), where any change is a false alarm",
+    "source": "Written for ArabicCheck by Claude (seed-v1, #33): 35 correct sentences that use the rarer word of a pair one dot or letter apart (غلى الماء, وقفت بومة كبيرة, الحديد as iron), where any change is a false alarm",
     "licence": "MIT",
     "reviewed": { "by": "owner", "on": "2026-12-07" }
   }

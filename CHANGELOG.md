@@ -9,6 +9,15 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### `أنتي` counts as correct
+
+The owner's second read of the Arabic test sentences changed two of them.
+`أنتي`, as in `أنتي صديقتي المفضلة`, is now a correct sentence rather than a
+mistake to fix, so the test expecting `أنت` is gone; the
+checker already left `أنتي` alone. An owl sentence now reads
+`وقفت بومة كبيرة على غصن الشجرة`. The checker still changes no word in any
+correct sentence. (#44)
+
 ## [0.1.0] — 2026-12-07
 
 M0: an offline playground page that checks Arabic and English spelling and

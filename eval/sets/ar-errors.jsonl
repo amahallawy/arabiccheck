@@ -206,5 +206,4 @@
 {"id":"ar-errors-206","lang":"ar","text":"هذا هو الرجل اللذي ساعدني.","expected":"هذا هو الرجل الذي ساعدني.","source":"seed-v2","kind":"written-form"}
 {"id":"ar-errors-207","lang":"ar","text":"هذه هي المعلمة اللتي تدرسنا.","expected":"هذه هي المعلمة التي تدرسنا.","source":"seed-v2","kind":"written-form"}
 {"id":"ar-errors-208","lang":"ar","text":"بسم الله الرحمان الرحيم.","expected":"بسم الله الرحمن الرحيم.","source":"seed-v2","kind":"written-form"}
-{"id":"ar-errors-209","lang":"ar","text":"أنتي صديقتي المفضلة.","expected":"أنت صديقتي المفضلة.","source":"seed-v2","kind":"written-form"}
 {"id":"ar-errors-210","lang":"ar","text":"هل ذهبتي إلى السوق اليوم؟","expected":"هل ذهبت إلى السوق اليوم؟","source":"seed-v2","kind":"written-form"}
