@@ -2,7 +2,7 @@
 
 **Parent issue**: #42
 **Created**: 2026-12-07
-**Status**: Draft
+**Status**: Approved (PR #48, 2026-12-07)
 **Due**: 2026-12-31
 **Input**: Owner decisions in Company ADR-0004 (offline-only, Arabic and
 English, MIT) and on #42 (an extension for Chrome, Edge and Firefox, due
@@ -347,11 +347,13 @@ runs strict MSA only, and SC-001 and SC-002 are measured in strict MSA alone.
 
 ## Assumptions
 
+The owner confirmed these on 2026-12-07 (PR #48).
+
 - **Distribution**: on 2026-12-31 the extension is used by the owner and
   testers, installed from release builds: unpacked on Chrome and Edge, and on
   Firefox as an add-on signed for self-distribution. Signing needs the
   owner's Firefox Add-ons account, so the Firefox QA pass depends on it.
-  Store listings are a later step. *To confirm with the owner.*
+  Store listings are a later step.
 - **No download step**: the models ship inside the package, so the extension
   is offline from the first run. The offline rule would also allow a one-time
   download from pinned, hash-checked URLs; the design records the choice in an
