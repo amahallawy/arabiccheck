@@ -92,6 +92,11 @@ owner, a native speaker, has reviewed them** (spec, Assumptions). Until then the
 table marks them "not counted". After review, the set's entry in `sets.json`
 gets `"reviewed": { "by": "<name>", "on": "YYYY-MM-DD" }`.
 
+Every Arabic set is now reviewed. The owner read all 425 sentences of
+`ar-errors`, `ar-clean` and `ar-confusables` on 2026-12-07 and found every
+correction and every correct sentence right (#10). The owner's own texts,
+`ar-owner-text` and `ar-owner-1000`, were marked by the owner from the start.
+
 ## External sets
 
 Research-licensed sets such as QALB or ZAEBUC are scored from a local path in
