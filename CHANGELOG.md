@@ -9,6 +9,12 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+## [0.1.0] — 2026-12-07
+
+M0: an offline playground page that checks Arabic and English spelling and
+real-word typos on your device, and an evaluation harness that measures how
+often the checkers are right. (#3)
+
 ### Every Arabic test result now counts
 
 The owner, a native speaker, has read all 425 sentences of the three Arabic
