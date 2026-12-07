@@ -77,7 +77,7 @@ clean set whose `expected` differs from its `text`.
 | `ar-errors` | hamza, taa marbuta, alef maqsura, sound-alike letters, letter swaps; some with English words inside (seed-v1). Dot mistakes, keyboard slips and common written forms such as `لاكن`, most in words the model doesn't know (seed-v2) | 210 sentences, 1,184 words |
 | `ar-clean` | correct MSA: names such as علي, words like ظل / ضل and سورة / صورة, diacritics, tatweel, Arabic-Indic digits, English words inside (seed-v1). Correct words one dot or key away from another word, and rare forms the model doesn't know, such as `وبالشركة` (seed-v2) | 180 sentences, 1,013 words |
 | `ar-owner-text` | the owner's text: 18 sentences, each typed about four times with heavy typos (nearly all dots) | 72 sentences, 984 words |
-| `ar-owner-1000` | the owner's 1,000-word story after one round of the checker's fixes: the 323 words still wrong, marked by the owner (nearly all dots), among 681 correct ones | 62 sentences, 1,004 words |
+| `ar-owner-1000` | the owner's 1,000-word story after one round of the checker's fixes: the 325 words still wrong, marked by the owner (nearly all dots), among 679 correct ones. Before #37 two references read `أي` where `أن` is meant, so earlier results count 323 | 62 sentences, 1,004 words |
 | `ar-confusables` | correct sentences that use the rarer word of a pair one dot or letter apart, such as `غلى الماء`, `وقف بوم كبير` and `الحديد` as iron: any change is a false alarm (#33) | 35 sentences, 237 words |
 
 The first four, and `ar-confusables`, were written for ArabicCheck (MIT); nothing is copied from another

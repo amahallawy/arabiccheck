@@ -45,7 +45,7 @@
     "file": "ar-owner-1000.jsonl",
     "lang": "ar",
     "kind": "errors",
-    "source": "Provided by the owner for ArabicCheck (2026-12-01): a 1,004-word story of 62 sentences, typed with typos and checked once, its suggestions applied; the owner then marked each of the 323 words still wrong with its correction (mostly dots). The other words are correct text, where any change is a false alarm",
+    "source": "Provided by the owner for ArabicCheck (2026-12-01): a 1,004-word story of 62 sentences, typed with typos and checked once, its suggestions applied; the owner then marked each of the words still wrong with its correction (mostly dots), 325 in all since two `أي` references were corrected to `أن` (#37). The other words are correct text, where any change is a false alarm",
     "licence": "MIT",
     "reviewed": { "by": "owner", "on": "2026-12-02" }
   },
