@@ -74,7 +74,7 @@ clean set whose `expected` differs from its `text`.
 |---|---|---|
 | `en-errors` | misspellings and real-word errors, one or two per sentence | 151 sentences, 1,224 words |
 | `en-clean` | correct English, many sentences using commonly confused words correctly | 150 sentences, 1,216 words |
-| `ar-errors` | hamza, taa marbuta, alef maqsura, sound-alike letters, letter swaps; some with English words inside (seed-v1). Dot mistakes, keyboard slips and common written forms such as `لاكن`, most in words the model doesn't know (seed-v2) | 209 sentences, 1,181 words |
+| `ar-errors` | hamza, taa marbuta, alef maqsura, sound-alike letters, letter swaps; some with English words inside (seed-v1). Dot mistakes, keyboard slips and common written forms such as `لاكن`, most in words the model doesn't know (seed-v2) | 208 sentences, 1,176 words |
 | `ar-clean` | correct MSA: names such as علي, words like ظل / ضل and سورة / صورة, diacritics, tatweel, Arabic-Indic digits, English words inside (seed-v1). Correct words one dot or key away from another word, and rare forms the model doesn't know, such as `وبالشركة` (seed-v2) | 180 sentences, 1,013 words |
 | `ar-owner-text` | the owner's text: 18 sentences, each typed about four times with heavy typos (nearly all dots) | 72 sentences, 984 words |
 | `ar-owner-1000` | the owner's 1,000-word story after one round of the checker's fixes: the 325 words still wrong, marked by the owner (nearly all dots), among 679 correct ones. Before #37 two references read `أي` where `أن` is meant, so earlier results count 323 | 62 sentences, 1,004 words |
@@ -97,8 +97,11 @@ Every Arabic set is now reviewed. The owner read every sentence of
 correction and every correct sentence right (#10). A second read the same
 day changed two sentences (#44): `ar-clean-172` now says `أنتي`, which the
 owner counts as correct, so `ar-errors-209`, which corrected `أنتي` to `أنت`,
-was removed; and `ar-confusables-017` now reads `وقفت بومة كبيرة`. The three
-sets now hold 424 sentences. The owner's own texts,
+was removed; and `ar-confusables-017` now reads `وقفت بومة كبيرة`. Like `ar-errors-209`,
+`ar-errors-210` (`ذهبتي` corrected to `ذهبت`) was a correct sentence and was
+removed: `ذهبتي` is right when asking a woman, and the sentence doesn't say who
+is asked (#46). The three sets now hold
+423 sentences. The owner's own texts,
 `ar-owner-text` and `ar-owner-1000`, were marked by the owner from the start.
 
 ## External sets
