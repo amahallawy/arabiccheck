@@ -63,6 +63,6 @@ V3, and `browser` everywhere.
 - The typings are ours to maintain, a few dozen lines, and they document
   exactly which browser APIs the extension depends on, and where.
 - The unpacked extension is about 46 MB (31.2 MB of models, 14.9 MB of
-  onnxruntime); the design changes SC-004 to 50 MB for the owner to accept.
+  onnxruntime); SC-004 is 50 MB, accepted by the owner on PR #49.
 - Firefox signing is a manual step for the owner at each release until
   store publishing is decided.

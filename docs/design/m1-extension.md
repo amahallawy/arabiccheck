@@ -1,7 +1,7 @@
 # Tech Design: M1 — browser extension
 
 **Spec**: [`docs/specs/m1-extension.md`](../specs/m1-extension.md) · **Parent issue**: #42
-**Status**: Proposed
+**Status**: Approved (PR #49, 2026-12-07)
 **Decisions**: AgDR-0018 (where the checkers run), AgDR-0019 (how
 suggestions are drawn), AgDR-0020 (how an accepted fix reaches the field),
 AgDR-0021 (build, browser APIs and packaging)
@@ -136,7 +136,7 @@ the package.
   refused. A failure in `ar` or `en` is that language's `load-error`: that
   language isn't checked and nothing from it is underlined, while the other
   language works. This reads spec FR-016 ("nothing is underlined") per
-  language; the owner confirms that reading on the design PR. A failure in `ar-deep` or
+  language, as the owner confirmed on PR #49 (2026-12-07). A failure in `ar-deep` or
   `ar-known` turns off only the deep check, reported in the popup.
 - `client.ts` stays the playground's client. The extension has its own port
   client in the content script (no `init`, `runtime.Port` events, per-field
@@ -336,14 +336,13 @@ the package.
   network off; the 3-second start after a browser restart and after Firefox
   unloads the event page; private windows.
 
-## Spec change proposed
+## Spec change (owner decision, PR #49, 2026-12-07)
 
 **SC-004** says the installed extension is under 40 MB. The models are
 31.2 MB and onnxruntime's `.mjs` and `.wasm` are 14.9 MB, so the unpacked
 extension is about 46 MB. Getting under 40 MB would need a custom onnxruntime
 build with only the operators our models use, which is a project of its own.
-This PR changes SC-004 to **under 50 MB unpacked**; if the owner rejects it,
-that line is reverted and a smaller runtime becomes a task. The memory target
+SC-004 is now **under 50 MB unpacked**, which the owner accepted on PR #49. The memory target
 (300 MB) stands, measured in Part C.
 
 ## Risks

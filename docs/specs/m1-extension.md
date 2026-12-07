@@ -305,7 +305,7 @@ browsers and get the same behaviour.
   background part uses **under 300 MB** of memory with the models loaded, as
   the browser's task manager shows. (The memory figure is a first target for
   the design to confirm. 40 MB until the design measured 31.2 MB of models and
-  14.8 MB of onnxruntime `.wasm`; owner decision on the design PR.)
+  14.8 MB of onnxruntime `.wasm`; owner decision, PR #49, 2026-12-07.)
 - **SC-005**: An automated test in Chromium shows **zero network requests**
   from the extension's own pages, its background part and its content scripts
   while starting and checking on the test page. Installing with the network
