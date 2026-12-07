@@ -3,13 +3,46 @@
 import { chromium, test as base, type BrowserContext, type Page, type Worker } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { serveStatic } from "../scripts/lib/static-server.ts";
+import { recordingProxy, type RecordingProxy } from "./proxy.ts";
 
-const EXTENSION = fileURLToPath(new URL("../dist/chrome", import.meta.url));
+/**
+ * Playwright 1.65.0's own `--disable-features` list (chromiumSwitches in playwright-core), which keeps Chromium's
+ * background requests (network time, search preconnects, optimization hints) off. Chromium keeps only the last
+ * `--disable-features` it is given, so the SC-005 run repeats this list and adds AutofillServerCommunication:
+ * Chromium otherwise asks content-autofill.googleapis.com about a page's form fields when one gets focus, with or
+ * without the extension. Compare this list with playwright-core's when upgrading Playwright.
+ */
+const PLAYWRIGHT_DISABLED_FEATURES = [
+  "AvoidUnnecessaryBeforeUnloadCheckSync",
+  "DestroyProfileOnBrowserClose",
+  "HttpsUpgrades",
+  "HttpsFirstBalancedModeAutoEnable",
+  "LensOverlay",
+  "MediaRouter",
+  "PaintHolding",
+  "ThirdPartyStoragePartitioning",
+  "AvoidCorsURLLoaderRestartOnRedirect",
+  "TcpPortRandomizationWin",
+  "OptimizationHints",
+  "NetworkTimeServiceQuerying",
+  "AimEnabled",
+  "PreconnectToSearch",
+  "msForceBrowserSignIn",
+  "msEdgeUpdateLaunchServicesPreferredVersion",
+];
+
+export const EXTENSION = fileURLToPath(new URL("../dist/chrome", import.meta.url));
 const TEST_PAGE = fileURLToPath(new URL("../test-page/", import.meta.url));
 
 interface TestFixtures {
   /** The browser's UI language, which picks the extension's messages: `test.use({ uiLanguage: "ar" })`. */
   readonly uiLanguage: string;
+  /** The unpacked extension to load: dist/chrome, or a changed copy of it. */
+  readonly extensionPath: string;
+  /** Send every request through a recording proxy, loopback included (SC-005): `test.use({ recordRequests: true })`. */
+  readonly recordRequests: boolean;
+  /** The proxy's record, when `recordRequests` is on. */
+  readonly recorder: RecordingProxy | undefined;
   readonly context: BrowserContext;
   /** The extension's service worker. */
   readonly background: Worker;
@@ -33,13 +66,33 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     { scope: "worker" },
   ],
   uiLanguage: ["en", { option: true }],
-  context: async ({ uiLanguage }, use) => {
+  extensionPath: [EXTENSION, { option: true }],
+  recordRequests: [false, { option: true }],
+  recorder: async ({ recordRequests, testPage }, use) => {
+    if (!recordRequests) return use(undefined);
+    const proxy = await recordingProxy(new URL(testPage).host);
+    await use(proxy);
+    await proxy.close();
+  },
+  context: async ({ uiLanguage, extensionPath, recorder }, use) => {
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       locale: uiLanguage,
       // Chromium takes its UI language from --lang on Windows and macOS, from LANGUAGE on Linux (CI).
       env: { ...process.env, LANGUAGE: uiLanguage },
-      args: [`--lang=${uiLanguage}`, `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+      args: [
+        `--lang=${uiLanguage}`,
+        `--disable-extensions-except=${extensionPath}`,
+        `--load-extension=${extensionPath}`,
+        // Every request through the recorder, loopback too: Chromium bypasses loopback unless told not to.
+        ...(recorder === undefined
+          ? []
+          : [
+              `--proxy-server=${recorder.url}`,
+              "--proxy-bypass-list=<-loopback>",
+              `--disable-features=${[...PLAYWRIGHT_DISABLED_FEATURES, "AutofillServerCommunication"].join(",")}`,
+            ]),
+      ],
     });
     await use(context);
     await context.close();

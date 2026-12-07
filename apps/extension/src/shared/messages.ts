@@ -1,5 +1,6 @@
-// Messages between the extension's parts over runtime / tabs messaging. Part C adds the
-// checker host's (ensure-host, status) and the port messages.
+// Messages between the extension's parts over runtime / tabs messaging and the "check" ports
+// (AgDR-0018, AgDR-0023).
+import type { DeepResultMessage, ResultMessage, StatusMessage } from "@arabiccheck/worker";
 
 /** Popup → a tab's content script: are you there? No answer means a page extensions can't run on (design, Popup). */
 export interface PingMessage {
@@ -11,6 +12,92 @@ export interface PongMessage {
   readonly type: "pong";
 }
 
+/**
+ * Content script → background, before connecting: make sure the checker host exists (AgDR-0018). Chrome / Edge's
+ * service worker creates the offscreen document if there is none; Firefox's event page is the host.
+ */
+export interface EnsureHostMessage {
+  readonly type: "ensure-host";
+}
+
+/** Background → content script: the answer to `ensure-host`. */
+export type EnsureHostReply = { readonly type: "host-ready" } | { readonly type: "host-error"; readonly message: string };
+
+/** Popup → checker host: each language's status. Before the host exists nothing answers. */
+export interface StatusRequest {
+  readonly type: "status";
+}
+
+/** Checker host → popup: the answer to `status`. */
+export interface StatusReply {
+  readonly type: "status";
+  /** False until the first check started the checkers. */
+  readonly started: boolean;
+  /** Each language's last status, and its deep check's when its files failed. */
+  readonly statuses: readonly StatusMessage[];
+}
+
+/** The name of the port a content script opens to the checker host. */
+export const CHECK_PORT = "check";
+
+/** Content script → host on the port: check this field's text. `version` increases per field. */
+export interface PortCheck {
+  readonly type: "check";
+  /** The field's id within its content script. */
+  readonly field: string;
+  readonly version: number;
+  readonly text: string;
+  readonly ignored?: readonly string[];
+  /** The long-text sweep (Part D): served after every field's foreground work. */
+  readonly background?: boolean;
+}
+
+/** Content script → host on the port, every 20 s while a supported field in a visible tab has focus (AgDR-0018). */
+export interface KeepAlive {
+  readonly type: "keep-alive";
+}
+
+export type ToHost = PortCheck | KeepAlive;
+
+/** Host → content script on the port: a check's answer, for `field` instead of the worker's session. */
+export type PortResult =
+  | (Omit<ResultMessage, "session"> & { readonly field: string; readonly background?: boolean })
+  | (Omit<DeepResultMessage, "session"> & { readonly field: string; readonly background?: boolean });
+
+/** Host → content script on the port: a status, sent as it changes and replayed when the port connects. */
+export type FromHost = PortResult | StatusMessage;
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const typeOf = (value: unknown): unknown => (isObject(value) ? value["type"] : undefined);
+
 export function isPing(value: unknown): value is PingMessage {
-  return typeof value === "object" && value !== null && (value as { type?: unknown }).type === "ping";
+  return typeOf(value) === "ping";
+}
+
+export function isEnsureHost(value: unknown): value is EnsureHostMessage {
+  return typeOf(value) === "ensure-host";
+}
+
+export function isStatusRequest(value: unknown): value is StatusRequest {
+  return typeOf(value) === "status";
+}
+
+/** True for a well-formed message from a content script on the port; anything else is ignored. */
+export function isToHost(value: unknown): value is ToHost {
+  if (!isObject(value)) return false;
+  if (value["type"] === "keep-alive") return true;
+  return (
+    value["type"] === "check" &&
+    typeof value["field"] === "string" &&
+    Number.isFinite(value["version"]) &&
+    typeof value["text"] === "string" &&
+    (value["ignored"] === undefined || (Array.isArray(value["ignored"]) && value["ignored"].every((w) => typeof w === "string"))) &&
+    (value["background"] === undefined || typeof value["background"] === "boolean")
+  );
+}
+
+/** True for `ensure-host`'s reply. */
+export function isEnsureHostReply(value: unknown): value is EnsureHostReply {
+  if (!isObject(value)) return false;
+  return value["type"] === "host-ready" || (value["type"] === "host-error" && typeof value["message"] === "string");
 }

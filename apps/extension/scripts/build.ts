@@ -34,7 +34,7 @@ function entries(browser: Browser): Entry[] {
     { input: "options/options.html", format: "es" },
     ...(browser === "chrome" ? [{ input: "host/host.html", format: "es" } as const] : []),
     {
-      input: browser === "chrome" ? "background/background.ts" : "background/firefox.ts",
+      input: browser === "chrome" ? "background/chrome.ts" : "background/firefox.ts",
       output: "background.js",
       format: "es",
     },

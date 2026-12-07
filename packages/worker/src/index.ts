@@ -6,6 +6,7 @@ export {
   isFromWorker,
   isToWorker,
   type CheckMessage,
+  type CloseMessage,
   type DeepResultMessage,
   type FromWorker,
   type InitMessage,
@@ -16,3 +17,4 @@ export {
   type StatusMessage,
   type ToWorker,
 } from "./protocol.js";
+export { installVerifiedFetch, pinnedFiles, verifiedFetch, type Fetch, type VerifiedFetchOptions } from "./verified-fetch.js";

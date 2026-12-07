@@ -9,6 +9,18 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### The extension starts its checkers when you type, once for the whole browser
+
+Clicking into a text box on a page now starts the extension's checkers in the
+background, and what you type there is checked, still without underlines,
+which come in later parts. The models load once for the whole browser, not
+once per tab: about 260 MB in Chrome with both languages loaded. Every model
+file is checked against its recorded SHA-256 before use. If one has been
+changed, that language turns off on its own and says which file failed; a
+changed file of the Arabic deep check turns off only the deep check. Starting
+and checking makes no network request. The playground's footer names a deep
+check whose files failed instead of marking Arabic as failed. (#52)
+
 ### The browser extension installs, but doesn't check yet
 
 `npm run build` now also builds the M1 extension, for Chrome and Edge

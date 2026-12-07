@@ -18,6 +18,19 @@ describe("isToWorker", () => {
     expect(isToWorker({ type: "init", models, knownWords: { ar: 1 } })).toBe(false);
     expect(isToWorker({ type: "init", models, knownWords: { fr: "/x/" } })).toBe(false);
   });
+
+  it("accepts a check with a session and a background flag, and close with a session (AgDR-0023)", () => {
+    expect(isToWorker({ type: "check", version: 1, text: "x", session: "3/1" })).toBe(true);
+    expect(isToWorker({ type: "check", version: 1, text: "x", session: "3/1#sweep", background: true })).toBe(true);
+    expect(isToWorker({ type: "close", session: "3/1" })).toBe(true);
+  });
+
+  it("rejects a malformed session, background flag or close", () => {
+    expect(isToWorker({ type: "check", version: 1, text: "x", session: 3 })).toBe(false);
+    expect(isToWorker({ type: "check", version: 1, text: "x", background: "yes" })).toBe(false);
+    expect(isToWorker({ type: "close" })).toBe(false);
+    expect(isToWorker({ type: "close", session: null })).toBe(false);
+  });
 });
 
 describe("isFromWorker", () => {
@@ -30,5 +43,15 @@ describe("isFromWorker", () => {
 
   it("rejects a deep result without its fields", () => {
     expect(isFromWorker({ type: "deep-result", version: 1 })).toBe(false);
+  });
+
+  it("accepts a result with its session, and a load-error of the deep part (AgDR-0023)", () => {
+    expect(isFromWorker({ type: "result", ...body, session: "3/1" })).toBe(true);
+    expect(isFromWorker({ type: "load-error", lang: "ar", part: "deep", message: "m" })).toBe(true);
+  });
+
+  it("rejects a session that isn't a string and a part other than deep", () => {
+    expect(isFromWorker({ type: "deep-result", ...body, session: 3 })).toBe(false);
+    expect(isFromWorker({ type: "load-error", lang: "ar", part: "fast", message: "m" })).toBe(false);
   });
 });

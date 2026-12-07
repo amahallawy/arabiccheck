@@ -157,6 +157,18 @@ describe("statusLine", () => {
       "Arabic model: loading… · English model: failed to load (out of memory)",
     );
   });
+
+  it("keeps a language loaded when only its deep check's files fail, and names them (AgDR-0023)", () => {
+    expect(
+      statusLine([
+        { type: "ready", lang: "ar", loadMs: 608 },
+        { type: "ready", lang: "en", loadMs: 884 },
+        { type: "load-error", lang: "ar", part: "deep", file: "known-words.txt", message: "SHA-256 mismatch" },
+      ]),
+    ).toBe(
+      "Arabic model: loaded in 608 ms · English model: loaded in 884 ms · Arabic deep check: failed to load known-words.txt (SHA-256 mismatch)",
+    );
+  });
 });
 
 describe("checkLine, with a deep check (AgDR-0016)", () => {
