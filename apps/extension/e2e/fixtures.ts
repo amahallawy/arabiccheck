@@ -35,14 +35,19 @@ const PLAYWRIGHT_DISABLED_FEATURES = [
 ];
 
 /**
- * A browser profile for the SC-005 run with Chromium's own spell-checking off. On Linux (CI) Chromium has no system
- * spell-checker and downloads its Hunspell dictionary from redirector.gvt1.com when a text box gets focus, with or
- * without the extension; on Windows and macOS it uses the system's and asks nothing.
+ * A browser profile for the SC-005 run with no spell-check dictionary. On Linux (CI) Chromium has no system
+ * spell-checker and downloads a Hunspell dictionary (redirector.gvt1.com/edgedl/chrome/dict/) for every entry in
+ * `spellcheck.dictionaries`, with or without the extension, and spell-checking off or not; on Windows and macOS it uses
+ * the system's and asks nothing. An empty list isn't enough: Chromium fills it from the older `spellcheck.dictionary`,
+ * which defaults to the UI language, so that is emptied too (AgDR-0023).
  */
 async function quietProfile(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "arabiccheck-e2e-profile-"));
   await mkdir(join(dir, "Default"));
-  const preferences = { browser: { enable_spellchecking: false }, spellcheck: { dictionaries: [], use_spelling_service: false } };
+  const preferences = {
+    browser: { enable_spellchecking: false },
+    spellcheck: { dictionaries: [], dictionary: "", use_spelling_service: false },
+  };
   await writeFile(join(dir, "Default", "Preferences"), JSON.stringify(preferences));
   return dir;
 }
