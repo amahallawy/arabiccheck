@@ -65,7 +65,8 @@ the WordPress block editor (WordPress Playground) and Gmail's compose box.
   keys into the block editor's frame, so there the test used the editor's
   own undo, which is what Ctrl+Z calls.) Chrome fires only `input`;
   Firefox fires `beforeinput` and `input`.
-- **Firefox deleted a space in Gmail.** When the text is stored as two text
+- **Firefox deleted a space in Gmail** (seen by the owner). The likely
+  cause, reproduced on a test page: when the text is stored as two text
   nodes and the second starts with a space (`"انا"`, `" ذهبت"`), replacing
   the first word also removes that space: `أناذهبت`. Chrome keeps it.
   The spike's read-back missed it because it only counted the corrected
