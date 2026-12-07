@@ -103,6 +103,21 @@ describe("verifiedFetch", () => {
     await expect(missing(`${MODELS}en/words.txt`)).rejects.toThrow("couldn't load lock.json from models: HTTP 404");
   });
 
+  it("reads the lock again after a failed read", async () => {
+    let fail = true;
+    const { fetch } = files(PACKAGE);
+    const flaky: Fetch = async (input, init) => {
+      if (fail && String(input) === LOCK_URL) {
+        fail = false;
+        return new Response("", { status: 503 });
+      }
+      return fetch(input, init);
+    };
+    const verified = verifiedFetch(flaky, OPTIONS);
+    await expect(verified(`${MODELS}en/words.txt`)).rejects.toThrow("couldn't load lock.json from models: HTTP 503");
+    expect(new Uint8Array(await (await verified(`${MODELS}en/words.txt`)).arrayBuffer())).toEqual(WORDS);
+  });
+
   it("passes the package's other files through unchecked", async () => {
     const { fetch, asked } = files(PACKAGE);
     const verified = verifiedFetch(fetch, OPTIONS);

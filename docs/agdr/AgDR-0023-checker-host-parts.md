@@ -27,6 +27,7 @@ the content script lands before Part D, and how CI proves SC-005.
 | Extension URLs | Compare `URL.origin` (it is `"null"` for `chrome-extension:` in some engines); **compare against the package's root URL as a prefix** | Prefix |
 | Content script in Part C | Only the host client, with no field; **the host client plus a minimal field hook (focus, input, 250 ms debounce, FR-006 exclusions), which Part D replaces with field discovery and text maps** | Minimal hook |
 | SC-005 in CI | Playwright's request events (miss the offscreen document and its worker); **a small recording proxy in the e2e fixtures (Node `http`, no dependency), Chromium started with `--proxy-server` and `--proxy-bypass-list=<-loopback>`** | Recording proxy |
+| Network from extension pages | The worker's fetch check alone; **the fetch check, plus `connect-src 'self'` in the extension pages' CSP, so the browser itself refuses XHR, WebSocket, EventSource and beacons to anywhere else** | Both |
 | A changed model file in e2e | Unit tests only; **unit tests, plus an e2e copy of `dist/chrome` with one byte changed in an English file and in the Arabic known-words list** | Both |
 
 ## Decision
@@ -68,6 +69,10 @@ the content script lands before Part D, and how CI proves SC-005.
   focus, re-sending the field's text, and posts `keep-alive` every 20 s
   while a supported field in a visible tab has focus. The field hook is
   deliberately small; Parts E and F use the answers it receives.
+- **CSP**: `extension_pages` becomes `script-src 'self' 'wasm-unsafe-eval';
+  object-src 'self'; connect-src 'self'`. It covers the offscreen host, its
+  worker and Firefox's event page, so the offline rule doesn't rest on the
+  fetch replacement alone.
 - **Entries**: Chrome / Edge's `background.js` is now built from
   `src/background/chrome.ts`, which imports the shared `background.ts` and
   adds the offscreen `ensure-host`; Firefox's `firefox.ts` imports the same

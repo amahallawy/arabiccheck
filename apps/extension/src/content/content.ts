@@ -20,17 +20,19 @@ api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 const ids = new WeakMap<HTMLElement, string>();
 const versions = new Map<string, number>();
 const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+/** The connection each field's text was last sent on. A field sent on an earlier one re-sends on its next focus. */
+const sentOn = new WeakMap<HTMLElement, number>();
+let connection = 0;
 let fields = 0;
 let focused: HTMLElement | undefined;
-/** The port closed: each field's next focus or input re-sends its whole text. */
-let reconnect = false;
+let warned = false;
 
 const client = createHostClient(api.runtime, {
   onMessage: () => {
     // Parts E and F draw the answers.
   },
   onDisconnect: () => {
-    reconnect = true;
+    connection += 1; // checks in flight are lost: every field re-sends on its next focus or input
   },
 });
 
@@ -57,9 +59,11 @@ function send(field: HTMLElement): void {
   const id = idOf(field);
   const version = (versions.get(id) ?? 0) + 1;
   versions.set(id, version);
+  sentOn.set(field, connection);
   client.check({ field: id, version, text: textOf(field) }).catch((error: unknown) => {
-    // The host couldn't start; Part G's popup says why. Nothing is underlined meanwhile.
-    console.warn("ArabicCheck:", error instanceof Error ? error.message : error);
+    // The host couldn't start; Part G's popup says why. Nothing is underlined meanwhile. Said once per page.
+    if (!warned) console.warn("ArabicCheck:", error instanceof Error ? error.message : error);
+    warned = true;
   });
 }
 
@@ -75,10 +79,7 @@ document.addEventListener(
   "focusin",
   (event) => {
     focused = fieldOf(event);
-    if (focused !== undefined && (reconnect || !versions.has(idOf(focused)))) {
-      reconnect = false;
-      send(focused);
-    }
+    if (focused !== undefined && sentOn.get(focused) !== connection) send(focused);
     keepAlive();
   },
   true,
@@ -98,7 +99,6 @@ document.addEventListener(
     const field = fieldOf(event);
     // An open IME composition isn't text yet; compositionend schedules the check.
     if (field === undefined || (event instanceof InputEvent && event.isComposing)) return;
-    reconnect = false;
     later(field);
   },
   true,

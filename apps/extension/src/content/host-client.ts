@@ -1,6 +1,6 @@
 // The content script's connection to the checker host (AgDR-0018, AgDR-0023): `ensure-host`,
 // then a port; reconnecting after the port closes; Firefox's keep-alive.
-import { CHECK_PORT, isEnsureHostReply, type FromHost, type PortCheck, type ToHost } from "../shared/messages.ts";
+import { CHECK_PORT, isEnsureHostReply, isFromHost, type FromHost, type PortCheck, type ToHost } from "../shared/messages.ts";
 
 /** What the client needs of a `runtime.Port`. */
 export interface ClientPort {
@@ -38,8 +38,6 @@ export interface HostClient {
 }
 
 export const KEEP_ALIVE_MS = 20_000;
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 export function createHostClient(runtime: ClientRuntime, options: HostClientOptions): HostClient {
   const every = options.setInterval ?? ((callback, ms) => setInterval(callback, ms));
@@ -84,7 +82,7 @@ export function createHostClient(runtime: ClientRuntime, options: HostClientOpti
     if (reply.type === "host-error") throw new Error(`the checker host couldn't start: ${reply.message}`);
     const fresh = runtime.connect({ name: CHECK_PORT });
     fresh.onMessage.addListener((message) => {
-      if (port === fresh && isObject(message)) options.onMessage(message as unknown as FromHost);
+      if (port === fresh && isFromHost(message)) options.onMessage(message);
     });
     fresh.onDisconnect.addListener(() => lost(fresh));
     port = fresh;

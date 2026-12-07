@@ -182,6 +182,36 @@ describe("createHandler, fast before deep (AgDR-0018)", () => {
     expect(replies("deep-result")).toEqual(["a:1", "s:1"]);
   });
 
+  it("keeps a deep check that finished although a fast check arrived meanwhile", async () => {
+    const posted: FromWorker[] = [];
+    const runs: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const ar: Checker = {
+      id: "fake-ar",
+      lang: "ar",
+      check: async (masked) => (runs.push(`fast ${nameOf(masked)}`), []),
+      // Doesn't poll stale(): it finishes whatever arrives meanwhile.
+      deepCheck: async (masked) => {
+        runs.push(`deep ${nameOf(masked)}`);
+        await gate;
+        return [];
+      },
+    };
+    const handler = createHandler({ ar: async () => ar, en: async () => ({ id: "fake-en", lang: "en", check: async () => [] }) }, (m) =>
+      posted.push(m),
+    );
+    await handler.handle(INIT);
+    const first = handler.handle({ type: "check", version: 1, text: text("a"), session: "a" });
+    await until(() => runs.includes("deep a"));
+    const second = handler.handle({ type: "check", version: 1, text: text("b"), session: "b" });
+    await tick();
+    release();
+    await Promise.all([first, second]);
+    expect(runs).toEqual(["fast a", "deep a", "fast b", "deep b"]);
+    expect(posted.flatMap((m) => (m.type === "deep-result" ? [m.session] : []))).toEqual(["a", "b"]);
+  });
+
   it("lets a foreground deep check finish while only background work waits", async () => {
     const { handler, check, holdDeep, log, replies } = setup();
     await handler.handle(INIT);

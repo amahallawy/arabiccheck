@@ -188,6 +188,24 @@ describe("createHub", () => {
     expect(here.received).toEqual([{ type: "ready", lang: "en", loadMs: 1 }]);
   });
 
+  it("ignores a replaced worker's late error and messages", () => {
+    const { hub, workers } = setup();
+    const port = fakePort();
+    hub.connect(port);
+    port.send(check("1", 1));
+    workers[0]?.fail("crashed");
+    port.send(check("1", 2));
+    const before = port.received.length;
+    workers[0]?.fail("a late messageerror");
+    workers[0]?.post({ type: "ready", lang: "ar", loadMs: 1 });
+    workers[0]?.post(result("1/1", 2));
+    expect(workers[1]?.terminated).toBe(false);
+    expect(hub.status().started).toBe(true);
+    expect(port.received).toHaveLength(before);
+    workers[1]?.post(result("1/1", 2));
+    expect(port.received.at(-1)).toMatchObject({ type: "result", version: 2, field: "1" });
+  });
+
   it("reports a failed worker for both languages, and starts a new one on the next check", () => {
     const { hub, workers } = setup();
     const port = fakePort();

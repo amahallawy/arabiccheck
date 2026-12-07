@@ -210,12 +210,22 @@ export function createHandler(
     const errors: { lang: Lang; message: string }[] = [];
     const byLang: Partial<Record<Lang, number>> = {};
     const all = [...job.found];
+    /** A language's deep check was stopped before it finished. */
+    let cut = false;
     for (const { lang, checker, found: own } of deeper) {
-      if (stop()) break;
+      const run = checker.deepCheck;
+      if (run === undefined) continue;
+      if (stop()) {
+        cut = true;
+        break;
+      }
       const t = now();
       try {
-        const more = await checker.deepCheck!(mask(request.text, lang), own, stop);
-        if (more === undefined) break; // stopped by newer or higher work
+        const more = await run.call(checker, mask(request.text, lang), own, stop);
+        if (more === undefined) {
+          cut = true; // stopped by newer or higher work
+          break;
+        }
         all.push(...more);
       } catch (error) {
         errors.push({ lang, message: messageOf(error) });
@@ -223,7 +233,7 @@ export function createHandler(
       byLang[lang] = now() - t;
     }
     if (isStale(job)) return job.resolve();
-    if (outranked()) {
+    if (cut) {
       queue.unshift(job); // runs again, from the start, once the work ahead of it is done
       return;
     }

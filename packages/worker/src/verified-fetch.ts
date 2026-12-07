@@ -74,6 +74,7 @@ export function verifiedFetch(fetch: Fetch, options: VerifiedFetchOptions): Fetc
         return pinnedFiles(await response.json());
       })
       .catch((error: unknown) => {
+        lock = undefined; // a later file tries again
         throw new Error(`couldn't load lock.json from models: ${error instanceof Error ? error.message : String(error)}`);
       }));
 

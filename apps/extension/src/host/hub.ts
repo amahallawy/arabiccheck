@@ -88,7 +88,15 @@ export function createHub(options: HubOptions): Hub {
     if (worker !== undefined) return worker;
     // A new worker reports its own deep checks afresh.
     for (const lang of LANGS) statuses.delete(`${lang}:deep`);
-    const fresh = options.startWorker(fromWorker, failed);
+    // Callbacks from a worker that has since been replaced are ignored: a late error must not stop its successor.
+    const fresh: HubWorker = options.startWorker(
+      (data) => {
+        if (worker === fresh) fromWorker(data);
+      },
+      (message) => {
+        if (worker === fresh) failed(message);
+      },
+    );
     worker = fresh;
     fresh.postMessage(options.init);
     return fresh;

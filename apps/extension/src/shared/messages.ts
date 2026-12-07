@@ -96,6 +96,21 @@ export function isToHost(value: unknown): value is ToHost {
   );
 }
 
+/** True for a message the host sends on the port: a status, or an answer for a field. */
+export function isFromHost(value: unknown): value is FromHost {
+  if (!isObject(value)) return false;
+  switch (value["type"]) {
+    case "ready":
+    case "load-error":
+      return (value["lang"] === "ar" || value["lang"] === "en") && (value["type"] === "ready" || typeof value["message"] === "string");
+    case "result":
+    case "deep-result":
+      return typeof value["field"] === "string" && Number.isFinite(value["version"]) && Array.isArray(value["suggestions"]);
+    default:
+      return false;
+  }
+}
+
 /** True for `ensure-host`'s reply. */
 export function isEnsureHostReply(value: unknown): value is EnsureHostReply {
   if (!isObject(value)) return false;
