@@ -116,9 +116,9 @@ describe("manifest.base.json", () => {
     }
   });
 
-  it("asks only for storage and every site, and allows WebAssembly in its own pages only", () => {
+  it("asks only for storage, scripting (open tabs at install, AgDR-0024) and every site, and allows WebAssembly in its own pages only", () => {
     const manifest = BASE as Record<string, unknown>;
-    expect(manifest["permissions"]).toEqual(["storage"]);
+    expect(manifest["permissions"]).toEqual(["storage", "scripting"]);
     expect(manifest["host_permissions"]).toEqual(["<all_urls>"]);
     expect(manifest["content_security_policy"]).toEqual({
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'",

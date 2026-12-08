@@ -35,6 +35,8 @@ export interface StatusReply {
   readonly started: boolean;
   /** Each language's last status, and its deep check's when its files failed. */
   readonly statuses: readonly StatusMessage[];
+  /** How many checks the host has received since it started: a count only, never their text (AgDR-0024). */
+  readonly checks: number;
 }
 
 /** The name of the port a content script opens to the checker host. */
@@ -64,8 +66,26 @@ export type PortResult =
   | (Omit<ResultMessage, "session"> & { readonly field: string; readonly background?: boolean })
   | (Omit<DeepResultMessage, "session"> & { readonly field: string; readonly background?: boolean });
 
-/** Host → content script on the port: a status, sent as it changes and replayed when the port connects. */
-export type FromHost = PortResult | StatusMessage;
+/**
+ * Host → content script on the port, first thing after it connects: the tab's top-level host name, from the port's
+ * sender, so a frame on another origin knows which site it is on (design, Frames; AgDR-0024). Empty for a page with
+ * no host name, such as a file.
+ */
+export interface SiteMessage {
+  readonly type: "site";
+  readonly host: string;
+}
+
+/**
+ * Host → content script on the port: the checker stopped, so checks in flight won't be answered (AgDR-0024). The
+ * next check starts a new one; until then nothing waits for a lost answer.
+ */
+export interface ChecksLostMessage {
+  readonly type: "checks-lost";
+}
+
+/** Host → content script on the port: an answer, a status (sent as it changes and replayed on connect), the site, or lost checks. */
+export type FromHost = PortResult | StatusMessage | SiteMessage | ChecksLostMessage;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const typeOf = (value: unknown): unknown => (isObject(value) ? value["type"] : undefined);
@@ -96,7 +116,7 @@ export function isToHost(value: unknown): value is ToHost {
   );
 }
 
-/** True for a message the host sends on the port: a status, or an answer for a field. */
+/** True for a message the host sends on the port: a status, an answer for a field, the site, or lost checks. */
 export function isFromHost(value: unknown): value is FromHost {
   if (!isObject(value)) return false;
   switch (value["type"]) {
@@ -106,6 +126,10 @@ export function isFromHost(value: unknown): value is FromHost {
     case "result":
     case "deep-result":
       return typeof value["field"] === "string" && Number.isFinite(value["version"]) && Array.isArray(value["suggestions"]);
+    case "site":
+      return typeof value["host"] === "string";
+    case "checks-lost":
+      return true;
     default:
       return false;
   }

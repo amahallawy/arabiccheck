@@ -88,7 +88,7 @@ test("answers the popup's status: not started, then each language ready", async 
   expect(await status()).toMatch(/Receiving end does not exist/);
   const page = await context.newPage();
   await connected(page, extensionId);
-  expect(await status()).toEqual({ type: "status", started: false, statuses: [] });
+  expect(await status()).toEqual({ type: "status", started: false, statuses: [], checks: 0 });
   await send(page, { type: "check", field: "1", version: 1, text: "form" });
   await expect
     .poll(async () => readyLanguages(((await status()) as { statuses?: Message[] }).statuses ?? []), { timeout: 30_000 })

@@ -2,22 +2,27 @@
 // statuses replayed, `close` when a port goes.
 import type { FromWorker, InitMessage, ToWorker } from "@arabiccheck/worker";
 import { describe, expect, it } from "vitest";
-import { createHub, type HubPort } from "../src/host/hub.ts";
-import type { FromHost } from "../src/shared/messages.ts";
+import { createHub, siteOf, type HubPort } from "../src/host/hub.ts";
+import type { FromHost, SiteMessage } from "../src/shared/messages.ts";
 
 const INIT: InitMessage = { type: "init", models: { en: "x/models/en/", ar: "x/models/ar/" } };
 
-function fakePort(name = "check") {
+/** A port; `received` holds what the hub sent it apart from `site`, which goes to `sites`. */
+function fakePort(name = "check", url?: string) {
   const received: FromHost[] = [];
+  const sites: SiteMessage[] = [];
   const listeners: ((message: unknown) => void)[] = [];
   const closers: (() => void)[] = [];
   let closed = false;
-  const port: HubPort & { received: FromHost[]; send(message: unknown): void; close(): void } = {
+  const port: HubPort & { received: FromHost[]; sites: SiteMessage[]; send(message: unknown): void; close(): void } = {
     name,
+    ...(url === undefined ? {} : { sender: { tab: { url } } }),
     received,
+    sites,
     postMessage(message) {
       if (closed) throw new Error("Attempting to use a disconnected port object");
-      received.push(message);
+      if (message.type === "site") sites.push(message);
+      else received.push(message);
     },
     onMessage: { addListener: (listener) => listeners.push(listener) },
     onDisconnect: { addListener: (listener) => closers.push(listener) },
@@ -70,7 +75,7 @@ describe("createHub", () => {
     hub.connect(port);
     port.send({ type: "keep-alive" });
     expect(workers).toEqual([]);
-    expect(hub.status()).toEqual({ type: "status", started: false, statuses: [] });
+    expect(hub.status()).toEqual({ type: "status", started: false, statuses: [], checks: 0 });
     port.send(check("1", 1));
     expect(workers).toHaveLength(1);
     expect(workers[0]?.sent).toEqual([INIT, { type: "check", version: 1, text: "text of 1", session: "1/1" }]);
@@ -172,7 +177,7 @@ describe("createHub", () => {
       { type: "load-error", lang: "en", file: "words.txt", message: "SHA-256" },
       deepFailed,
     ]);
-    expect(hub.status()).toEqual({ type: "status", started: true, statuses: later.received });
+    expect(hub.status()).toEqual({ type: "status", started: true, statuses: later.received, checks: 1 });
   });
 
   it("keeps sending to other ports when posting to one fails", () => {
@@ -206,7 +211,7 @@ describe("createHub", () => {
     expect(port.received.at(-1)).toMatchObject({ type: "result", version: 2, field: "1" });
   });
 
-  it("reports a failed worker for both languages, and starts a new one on the next check", () => {
+  it("reports a failed worker for both languages, tells every port its checks were lost, and starts a new one on the next check", () => {
     const { hub, workers } = setup();
     const port = fakePort();
     hub.connect(port);
@@ -215,6 +220,7 @@ describe("createHub", () => {
     workers[0]?.fail("its script failed to load");
     expect(workers[0]?.terminated).toBe(true);
     expect(port.received.slice(1)).toEqual([
+      { type: "checks-lost" },
       { type: "load-error", lang: "ar", message: "the checker stopped: its script failed to load" },
       { type: "load-error", lang: "en", message: "the checker stopped: its script failed to load" },
     ]);
@@ -224,5 +230,28 @@ describe("createHub", () => {
     expect(workers[1]?.sent[0]).toEqual(INIT);
     // The new worker reports its own deep check; the old one's failure is forgotten.
     expect(hub.status().statuses.some((s) => s.type === "load-error" && s.part === "deep")).toBe(false);
+  });
+
+  it("tells each new port its tab's site first, and counts every check it gets", () => {
+    const { hub } = setup();
+    const port = fakePort("check", "https://Mail.Example.com./inbox");
+    hub.connect(port);
+    expect(port.sites).toEqual([{ type: "site", host: "mail.example.com" }]);
+    port.send(check("1", 1));
+    port.send(check("1", 2, { background: true }));
+    port.send({ type: "keep-alive" });
+    port.send({ type: "check", field: 1 });
+    expect(hub.status().checks).toBe(2);
+  });
+});
+
+describe("siteOf", () => {
+  it("is the tab's host name, normalized, or empty when it has none", () => {
+    expect(siteOf("https://Docs.Example.org/x?y")).toBe("docs.example.org");
+    expect(siteOf("http://127.0.0.1:8080/")).toBe("127.0.0.1");
+    expect(siteOf("http://[::1]:8080/")).toBe("[::1]");
+    expect(siteOf("file:///C:/notes.html")).toBe("");
+    expect(siteOf("not a url")).toBe("");
+    expect(siteOf(undefined)).toBe("");
   });
 });
