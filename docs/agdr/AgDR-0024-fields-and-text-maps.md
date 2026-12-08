@@ -69,10 +69,16 @@ and how SC-003's "no task over 50 ms" is measured.
   `compositionend` and a `MutationObserver` per touched region feed
   `update`; a check goes 250 ms after the last edit; a field re-sends on its
   next focus after a reconnect; a focused field the copy never saw get focus
-  is adopted on its first `input`. Parts E and F read the shown suggestions
-  and the map.
+  is adopted on its first `input`. A field's eligibility is asked again on
+  every focus, edit and send (attributes only while typing, size on focus),
+  so a box that becomes a password, read-only or disabled is dropped at once.
+  Fields and their observers are held weakly, so an editor the page discards
+  goes with it. An orphaned copy stops at its first event. Parts E and F read
+  the shown suggestions and the map.
 - **Host** (`host/hub.ts`): sends `site` on connect, counts checks for the
-  status reply.
+  status reply, and sends `checks-lost` to every port when the worker fails,
+  so no field (a long text's sweep above all) waits for an answer that won't
+  come.
 - **Background** (`background/inject.ts`): `injectIntoOpenTabs` on install
   and update, every frame, skipping discarded tabs and pages a browser
   doesn't let extensions script.

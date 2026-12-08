@@ -56,7 +56,8 @@ const statusKey = (status: StatusMessage): string =>
  * - A new port gets its tab's site first, then each language's last status; statuses go to every port as they arrive.
  * - Each check received is counted, for the status reply.
  * - When a port disconnects, the worker gets `close` for each of its sessions.
- * - A worker that fails is reported as a load error for both languages; the next check starts a new one.
+ * - A worker that fails is reported as a load error for both languages, every port is told its checks were lost,
+ *   and the next check starts a new one.
  */
 export function createHub(options: HubOptions): Hub {
   let worker: HubWorker | undefined;
@@ -92,6 +93,8 @@ export function createHub(options: HubOptions): Hub {
   function failed(message: string): void {
     worker?.terminate();
     worker = undefined;
+    // The checks it held are gone: content scripts stop waiting for them (a long text's sweep would wait forever).
+    for (const port of open) send(port, { type: "checks-lost" });
     for (const lang of LANGS) report({ type: "load-error", lang, message: `the checker stopped: ${message}` });
   }
 

@@ -32,13 +32,14 @@ describe("isEnsureHostReply", () => {
 });
 
 describe("isFromHost (AgDR-0023)", () => {
-  it("accepts statuses, answers for a field, and the site", () => {
+  it("accepts statuses, answers for a field, the site and lost checks", () => {
     expect(isFromHost({ type: "ready", lang: "ar", loadMs: 1 })).toBe(true);
     expect(isFromHost({ type: "load-error", lang: "en", message: "m" })).toBe(true);
     expect(isFromHost({ type: "result", field: "1", version: 1, suggestions: [], timings: {}, errors: [] })).toBe(true);
     expect(isFromHost({ type: "deep-result", field: "1", version: 2, suggestions: [] })).toBe(true);
     expect(isFromHost({ type: "site", host: "example.com" })).toBe(true);
     expect(isFromHost({ type: "site", host: "" })).toBe(true);
+    expect(isFromHost({ type: "checks-lost" })).toBe(true);
   });
 
   it("refuses anything else", () => {

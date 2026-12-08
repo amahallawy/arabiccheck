@@ -46,6 +46,22 @@ test("sends no text from any excluded field, and counts the first checked one (F
   expect(errors).toEqual([]);
 });
 
+test("stops checking a field the moment it becomes a password, while typing and on its next focus (FR-006)", async ({ context, background, testPage }) => {
+  const page = await context.newPage();
+  await page.goto(testPage);
+  await typeInto(page, "#input", " recieve");
+  await expect.poll(() => checks(background)).toBeGreaterThan(0);
+  await page.waitForTimeout(1_000);
+  const before = await checks(background);
+  // A "hide password" button: the same box, now a password.
+  await page.evaluate(() => document.querySelector("#input")?.setAttribute("type", "password"));
+  await page.keyboard.type(" secret");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await typeInto(page, "#input", " more");
+  await page.waitForTimeout(1_000);
+  expect(await checks(background)).toBe(before);
+});
+
 test("leaves excluded fields as they were: no element or attribute added, no key or input stopped", async ({ context, testPage }) => {
   const page = await context.newPage();
   await page.addInitScript(() => {

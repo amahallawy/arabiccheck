@@ -211,7 +211,7 @@ describe("createHub", () => {
     expect(port.received.at(-1)).toMatchObject({ type: "result", version: 2, field: "1" });
   });
 
-  it("reports a failed worker for both languages, and starts a new one on the next check", () => {
+  it("reports a failed worker for both languages, tells every port its checks were lost, and starts a new one on the next check", () => {
     const { hub, workers } = setup();
     const port = fakePort();
     hub.connect(port);
@@ -220,6 +220,7 @@ describe("createHub", () => {
     workers[0]?.fail("its script failed to load");
     expect(workers[0]?.terminated).toBe(true);
     expect(port.received.slice(1)).toEqual([
+      { type: "checks-lost" },
       { type: "load-error", lang: "ar", message: "the checker stopped: its script failed to load" },
       { type: "load-error", lang: "en", message: "the checker stopped: its script failed to load" },
     ]);

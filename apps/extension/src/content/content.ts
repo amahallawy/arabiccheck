@@ -40,10 +40,17 @@ const alive = (): boolean => api.runtime.id !== undefined;
 function start(): Running {
   const cleanups: (() => void)[] = [];
   const listen = <K extends keyof DocumentEventMap>(type: K, listener: (event: DocumentEventMap[K]) => void): void => {
-    document.addEventListener(type, listener, true);
-    cleanups.push(() => document.removeEventListener(type, listener, true));
+    // A copy orphaned by a reload, update or removal stops at its first event, before doing anything: it may not
+    // share this frame's marker with the copy that replaced it.
+    const guarded = (event: DocumentEventMap[K]): void => {
+      if (!alive()) return running.stop();
+      listener(event);
+    };
+    document.addEventListener(type, guarded, true);
+    cleanups.push(() => document.removeEventListener(type, guarded, true));
   };
 
+  // Weak, so a field the page discards (an editor a single-page app replaces) goes with its element.
   const fields = new WeakMap<HTMLElement, Field>();
   const byId = new Map<string, WeakRef<Field>>();
   let nextId = 0;
@@ -52,6 +59,7 @@ function start(): Running {
   let site = "";
   let warned = false;
   let stopped = false;
+  let composing = false;
   // Google Docs' hidden input frame never holds the writer's text; its own <iframe> says which it is.
   const docsInputFrame = isDocsInputFrame(window.frameElement?.getAttribute("class") ?? undefined);
 
@@ -64,10 +72,18 @@ function start(): Running {
   api.runtime.onMessage.addListener(onPing);
   cleanups.push(() => api.runtime.onMessage.removeListener(onPing));
 
+  /** Checks in flight won't answer (the connection or the checker went): every field re-sends on its next focus or edit. */
+  function lost(): void {
+    connection += 1;
+    for (const ref of byId.values()) ref.deref()?.checks.reset();
+  }
+
   const client = createHostClient(api.runtime, {
     onMessage: (message: FromHost) => {
       if (message.type === "site") {
         site = message.host;
+      } else if (message.type === "checks-lost") {
+        lost();
       } else if (message.type === "result" || message.type === "deep-result") {
         const field = byId.get(message.field)?.deref();
         if (field === undefined) return;
@@ -77,8 +93,7 @@ function start(): Running {
     },
     onDisconnect: () => {
       if (!alive()) return running.stop();
-      connection += 1; // checks in flight are lost: every field re-sends on its next focus or edit
-      for (const ref of byId.values()) ref.deref()?.checks.reset();
+      lost();
     },
   });
 
@@ -93,6 +108,35 @@ function start(): Running {
   const isTextBox = (element: HTMLElement): element is HTMLInputElement | HTMLTextAreaElement =>
     element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
   const display = (node: MapNode): string => (node instanceof Element ? getComputedStyle(node).display : "inline");
+
+  /**
+   * Whether the element is one this extension checks (FR-006, FR-014). Its size is measured only when `measure` is
+   * set, on focus: measuring forces a layout, which typing must not wait for.
+   */
+  function supported(element: HTMLElement, measure: boolean): boolean {
+    const visible = measure ? isVisible(element.getBoundingClientRect(), getComputedStyle(element).visibility) : true;
+    return isSupportedField(describeField(element, { visible, docsInputFrame }));
+  }
+
+  /** Forgets a field: its pending check, its observer and its suggestions. */
+  function drop(field: Field): void {
+    clearTimeout(field.timer);
+    field.observer?.disconnect();
+    fields.delete(field.element);
+    byId.delete(field.checks.field);
+    if (focused === field) focused = undefined;
+  }
+
+  /**
+   * The field, if it may still be checked: a field can become a password, read-only, disabled or `spellcheck="false"`
+   * after it was first focused (a "show password" button, say), and then nothing more of it is read or sent (FR-006).
+   */
+  function still(field: Field | undefined): Field | undefined {
+    if (field === undefined) return undefined;
+    if (field.element.isConnected && supported(field.element, false)) return field;
+    drop(field);
+    return undefined;
+  }
 
   /** The field's text now, and the caret in it when the writer's selection is there. */
   function read(field: Field): { readonly text: string; readonly caret: number | undefined } {
@@ -112,9 +156,11 @@ function start(): Running {
     return field.checks.update(text, caret);
   }
 
-  function send(field: Field): void {
-    clearTimeout(field.timer);
-    field.timer = undefined;
+  function send(target: Field): void {
+    clearTimeout(target.timer);
+    target.timer = undefined;
+    const field = still(target);
+    if (field === undefined) return;
     const { text, caret } = read(field);
     field.checks.update(text, caret);
     field.sentOn = connection;
@@ -133,25 +179,28 @@ function start(): Running {
     field.timer = setTimeout(() => send(field), DEBOUNCE_MS);
   }
 
-  /** The field for a focused element, when it is one this extension checks (FR-006, FR-014). */
+  /** The field for a focused element, asked afresh on every focus; undefined (and forgotten) when it isn't one. */
   function fieldFor(element: HTMLElement): Field | undefined {
     const seen = fields.get(element);
+    if (!supported(element, true)) {
+      if (seen !== undefined) drop(seen);
+      return undefined;
+    }
     if (seen !== undefined) return seen;
-    const box = element.getBoundingClientRect();
-    const description = describeField(element, { visible: isVisible(box, getComputedStyle(element).visibility), docsInputFrame });
-    if (!isSupportedField(description)) return undefined;
+    for (const [id, ref] of byId) if (ref.deref() === undefined) byId.delete(id);
     const id = String(++nextId);
     const field: Field = { element, checks: new FieldChecks(id), map: undefined, timer: undefined, sentOn: -1, observer: undefined };
     fields.set(element, field);
     byId.set(id, new WeakRef(field));
     if (!isTextBox(element)) {
       // A region's text changed by the page itself (an editor re-rendering, a collaborator) fires no input event.
-      const observer = new MutationObserver(() => {
-        if (!composing && reconcile(field)) later(field);
+      // The observer is the field's own, so it goes with the element; stop() disconnects the ones still alive.
+      field.observer = new MutationObserver(() => {
+        if (!alive()) return running.stop();
+        const live = still(field);
+        if (live !== undefined && !composing && reconcile(live)) later(live);
       });
-      observer.observe(element, { characterData: true, childList: true, subtree: true });
-      field.observer = observer;
-      cleanups.push(() => observer.disconnect());
+      field.observer.observe(element, { characterData: true, childList: true, subtree: true });
     }
     return field;
   }
@@ -167,7 +216,7 @@ function start(): Running {
     const target = event.composedPath()[0];
     if (!(target instanceof HTMLElement)) return undefined;
     const field = fields.get(target);
-    if (field !== undefined || refused.has(target) || target !== deepActiveElement()) return field;
+    if (field !== undefined || refused.has(target) || target !== deepActiveElement()) return still(field);
     const adopted = fieldFor(target);
     if (adopted === undefined) refused.add(target);
     else focus(adopted);
@@ -183,7 +232,6 @@ function start(): Running {
 
   /** Firefox unloads its event page about 30 s after the last extension event; the port's messages keep it loaded. */
   const keepAlive = (): void => client.keepAlive(focused !== undefined && document.visibilityState === "visible");
-  let composing = false;
 
   /** A field got focus: its text is brought up to date, and sent if it wasn't on this connection. */
   function focus(field: Field | undefined): void {
@@ -196,11 +244,14 @@ function start(): Running {
   }
 
   listen("focusin", (event) => {
+    // A composition can end without compositionend (a blur, an editor re-rendering): focus starts afresh.
+    composing = false;
     const target = event.composedPath()[0];
     if (target instanceof HTMLElement) refused.delete(target);
     focus(target instanceof HTMLElement ? fieldFor(target) : undefined);
   });
   listen("focusout", () => {
+    composing = false;
     focused = undefined;
     keepAlive();
   });
@@ -229,10 +280,15 @@ function start(): Running {
     stop() {
       if (stopped) return;
       stopped = true;
-      for (const ref of byId.values()) clearTimeout(ref.deref()?.timer);
-      for (const cleanup of cleanups) cleanup();
-      client.keepAlive(false);
       if (holder.__arabiccheckContent === running) delete holder.__arabiccheckContent;
+      client.keepAlive(false);
+      for (const ref of byId.values()) {
+        const field = ref.deref();
+        clearTimeout(field?.timer);
+        field?.observer?.disconnect();
+      }
+      // Newest first: the page's listeners go before the runtime one, the only call an orphaned copy's API may refuse.
+      for (const cleanup of cleanups.reverse()) cleanup();
     },
   };
   return running;

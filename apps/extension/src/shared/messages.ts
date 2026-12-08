@@ -76,8 +76,16 @@ export interface SiteMessage {
   readonly host: string;
 }
 
-/** Host → content script on the port: an answer, a status (sent as it changes and replayed on connect), or the site. */
-export type FromHost = PortResult | StatusMessage | SiteMessage;
+/**
+ * Host → content script on the port: the checker stopped, so checks in flight won't be answered (AgDR-0024). The
+ * next check starts a new one; until then nothing waits for a lost answer.
+ */
+export interface ChecksLostMessage {
+  readonly type: "checks-lost";
+}
+
+/** Host → content script on the port: an answer, a status (sent as it changes and replayed on connect), the site, or lost checks. */
+export type FromHost = PortResult | StatusMessage | SiteMessage | ChecksLostMessage;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const typeOf = (value: unknown): unknown => (isObject(value) ? value["type"] : undefined);
@@ -108,7 +116,7 @@ export function isToHost(value: unknown): value is ToHost {
   );
 }
 
-/** True for a message the host sends on the port: a status, an answer for a field, or the site. */
+/** True for a message the host sends on the port: a status, an answer for a field, the site, or lost checks. */
 export function isFromHost(value: unknown): value is FromHost {
   if (!isObject(value)) return false;
   switch (value["type"]) {
@@ -120,6 +128,8 @@ export function isFromHost(value: unknown): value is FromHost {
       return typeof value["field"] === "string" && Number.isFinite(value["version"]) && Array.isArray(value["suggestions"]);
     case "site":
       return typeof value["host"] === "string";
+    case "checks-lost":
+      return true;
     default:
       return false;
   }
