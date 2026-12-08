@@ -343,6 +343,8 @@ export async function loadArabicChecker(
   // Loads alongside the fast check; a failure shows only when a deep check asks for it.
   const deepModel = readDeep === undefined ? undefined : loadDeepModel(runtime, readDeep, readKnown);
   deepModel?.catch(() => undefined);
+  const deepReady = deepModel?.then(() => undefined);
+  deepReady?.catch(() => undefined);
   const thresholds = options.deepThresholds ?? DEEP_THRESHOLDS;
 
   const checkSentence = async (sentence: string): Promise<Suggestion[]> => {
@@ -394,9 +396,10 @@ export async function loadArabicChecker(
         })
         .sort((a, b) => a.start - b.start);
     },
-    ...(deepModel === undefined
+    ...(deepModel === undefined || deepReady === undefined
       ? {}
       : {
+          deepReady,
           /**
            * The deep check (AgDR-0016): each sentence as the fast check reads it, its words the fast check left
            * alone (`found`), scored by the masked LM. tinyfix-ar judges every sentence first, for the known words.

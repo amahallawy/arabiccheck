@@ -51,4 +51,9 @@ export interface Checker {
    * wants none.
    */
   deepCheck?(text: string, found: readonly Suggestion[], stale?: () => boolean): Promise<readonly Suggestion[] | undefined>;
+  /**
+   * Settles once the deep check's own files have loaded, and rejects with the reason when they can't (AgDR-0023):
+   * the fast check still works, so the caller turns off only the deep check (spec FR-016).
+   */
+  readonly deepReady?: Promise<void>;
 }

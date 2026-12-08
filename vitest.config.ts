@@ -25,9 +25,13 @@ export default defineConfig({
         "apps/playground/src/main.ts",
         // The service worker's entry wires logic.ts (tested) to its events; the e2e tests run it.
         "apps/playground/src/sw/sw.ts",
-        // The extension's entries wire the tested modules in src/shared to the browser; the
-        // extension's e2e tests load them (AgDR-0022). browser.d.ts holds only types.
-        "apps/extension/src/{background,host,content,popup,options}/*.ts",
+        // The extension's entries wire the tested modules (hub, ensure-host, host-client, fields,
+        // src/shared) to the browser; the extension's e2e tests load them (AgDR-0022, AgDR-0023).
+        // browser.d.ts holds only types.
+        "apps/extension/src/background/{background,chrome,firefox}.ts",
+        "apps/extension/src/host/{host,checker.worker,verify-fetches}.ts",
+        "apps/extension/src/content/content.ts",
+        "apps/extension/src/{popup,options}/*.ts",
         "apps/extension/src/shared/api.ts",
         "apps/extension/src/shared/browser.d.ts",
         "eval/src/run.ts",

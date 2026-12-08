@@ -121,7 +121,7 @@ describe("manifest.base.json", () => {
     expect(manifest["permissions"]).toEqual(["storage"]);
     expect(manifest["host_permissions"]).toEqual(["<all_urls>"]);
     expect(manifest["content_security_policy"]).toEqual({
-      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'",
     });
   });
 });

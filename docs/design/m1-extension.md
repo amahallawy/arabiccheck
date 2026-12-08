@@ -5,7 +5,8 @@
 **Decisions**: AgDR-0018 (where the checkers run), AgDR-0019 (how
 suggestions are drawn), AgDR-0020 (how an accepted fix reaches the field),
 AgDR-0021 (build, browser APIs and packaging), AgDR-0022 (Part B: the
-skeleton's layout, ids and tests)
+skeleton's layout, ids and tests), AgDR-0023 (Part C: the host, sessions
+and verified fetches)
 
 The work is split into Parts A to I (end of this document), so that "Story"
 always means a story of the spec.

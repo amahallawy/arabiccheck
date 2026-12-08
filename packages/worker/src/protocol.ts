@@ -20,9 +20,22 @@ export interface CheckMessage {
   readonly text: string;
   /** Typed words the user chose to ignore this session. */
   readonly ignored?: readonly string[];
+  /**
+   * Whose check this is (AgDR-0018): versions are compared within a session only, so one field's newer
+   * check never makes another field's stale. Without one, the check is in the page's single session ("").
+   */
+  readonly session?: string;
+  /** Long-text sweep work, served only while no foreground check waits (AgDR-0018). */
+  readonly background?: boolean;
 }
 
-export type ToWorker = InitMessage | CheckMessage;
+/** Host → worker: a session ended (its port disconnected). Its queued work and its latest version are dropped. */
+export interface CloseMessage {
+  readonly type: "close";
+  readonly session: string;
+}
+
+export type ToWorker = InitMessage | CheckMessage | CloseMessage;
 
 /** Worker → page: a language's checker loaded. */
 export interface ReadyMessage {
@@ -35,6 +48,8 @@ export interface ReadyMessage {
 export interface LoadErrorMessage {
   readonly type: "load-error";
   readonly lang: Lang;
+  /** "deep" when only the deep check's files failed: the fast check of `lang` still works (AgDR-0023, FR-016). */
+  readonly part?: "deep";
   /** The file that failed, when the error names one. */
   readonly file?: string;
   readonly message: string;
@@ -44,6 +59,8 @@ export interface LoadErrorMessage {
 export interface ResultMessage {
   readonly type: "result";
   readonly version: number;
+  /** The check's session, when it had one. */
+  readonly session?: string;
   /** Merged across languages, sorted by start, in the original text's UTF-16 offsets. */
   readonly suggestions: readonly Suggestion[];
   readonly timings: { readonly totalMs: number; readonly byLang: Readonly<Partial<Record<Lang, number>>> };
@@ -60,6 +77,8 @@ export interface ResultMessage {
 export interface DeepResultMessage {
   readonly type: "deep-result";
   readonly version: number;
+  /** The check's session, when it had one. */
+  readonly session?: string;
   readonly suggestions: readonly Suggestion[];
   readonly timings: { readonly totalMs: number; readonly byLang: Readonly<Partial<Record<Lang, number>>> };
   /** Languages whose deep check failed; their fast suggestions are still included. */
@@ -97,7 +116,7 @@ const isLangFolders = (value: unknown): boolean =>
   value === undefined ||
   (isObject(value) && Object.entries(value).every(([lang, url]) => isLang(lang) && typeof url === "string"));
 
-/** True for a well-formed `init` or `check` message; anything else is ignored by the worker. */
+/** True for a well-formed `init`, `check` or `close` message; anything else is ignored by the worker. */
 export function isToWorker(value: unknown): value is ToWorker {
   if (!isObject(value)) return false;
   if (value["type"] === "init") {
@@ -115,9 +134,12 @@ export function isToWorker(value: unknown): value is ToWorker {
     return (
       Number.isFinite(value["version"]) &&
       typeof value["text"] === "string" &&
-      (value["ignored"] === undefined || isStringArray(value["ignored"]))
+      (value["ignored"] === undefined || isStringArray(value["ignored"])) &&
+      isOptionalString(value["session"]) &&
+      (value["background"] === undefined || typeof value["background"] === "boolean")
     );
   }
+  if (value["type"] === "close") return typeof value["session"] === "string";
   return false;
 }
 
@@ -128,14 +150,20 @@ export function isFromWorker(value: unknown): value is FromWorker {
     case "ready":
       return isLang(value["lang"]) && typeof value["loadMs"] === "number";
     case "load-error":
-      return isLang(value["lang"]) && typeof value["message"] === "string" && isOptionalString(value["file"]);
+      return (
+        isLang(value["lang"]) &&
+        typeof value["message"] === "string" &&
+        isOptionalString(value["file"]) &&
+        (value["part"] === undefined || value["part"] === "deep")
+      );
     case "result":
     case "deep-result":
       return (
         Number.isFinite(value["version"]) &&
         Array.isArray(value["suggestions"]) &&
         isObject(value["timings"]) &&
-        Array.isArray(value["errors"])
+        Array.isArray(value["errors"]) &&
+        isOptionalString(value["session"])
       );
     default:
       return false;

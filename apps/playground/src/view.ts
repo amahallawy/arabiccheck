@@ -107,16 +107,25 @@ export function kindLabel(s: Suggestion): string {
 
 const ms = (value: number): string => `${Math.round(value)} ms`;
 
-/** One line for the footer: each model's load time, or what failed. */
+/**
+ * One line for the footer: each model's load time, or what failed; then any deep check whose own files failed,
+ * which leaves that language's fast check working (AgDR-0023).
+ */
 export function statusLine(statuses: readonly StatusMessage[]): string {
-  return LANGS.map((lang) => {
-    const status = statuses.findLast((s) => s.lang === lang);
+  const failed = (status: StatusMessage & { type: "load-error" }): string =>
+    `failed to load${status.file === undefined ? "" : ` ${status.file}`} (${status.message})`;
+  const models = LANGS.map((lang) => {
+    const status = statuses.findLast((s) => s.lang === lang && !(s.type === "load-error" && s.part === "deep"));
     const name = `${NAMES[lang]} model`;
     if (status === undefined) return `${name}: loading…`;
     if (status.type === "ready") return `${name}: loaded in ${ms(status.loadMs)}`;
-    const file = status.file === undefined ? "" : ` ${status.file}`;
-    return `${name}: failed to load${file} (${status.message})`;
-  }).join(" · ");
+    return `${name}: ${failed(status)}`;
+  });
+  const deep = LANGS.flatMap((lang) => {
+    const status = statuses.findLast((s) => s.lang === lang && s.type === "load-error" && s.part === "deep");
+    return status?.type === "load-error" ? [`${NAMES[lang]} deep check: ${failed(status)}`] : [];
+  });
+  return [...models, ...deep].join(" · ");
 }
 
 /**
