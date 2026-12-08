@@ -6,7 +6,8 @@
 suggestions are drawn), AgDR-0020 (how an accepted fix reaches the field),
 AgDR-0021 (build, browser APIs and packaging), AgDR-0022 (Part B: the
 skeleton's layout, ids and tests), AgDR-0023 (Part C: the host, sessions
-and verified fetches)
+and verified fetches), AgDR-0024 (Part D: fields, text maps,
+long text and open tabs)
 
 The work is split into Parts A to I (end of this document), so that "Story"
 always means a story of the spec.
@@ -357,7 +358,7 @@ SC-004 is now **under 50 MB unpacked**, which the owner accepted on PR #49. The 
 |---|---|
 | A rich editor ignores or reverts `execCommand("insertText")` (Chrome fires no `beforeinput` for it) | Part A: works in Gmail and the WordPress block editor on Chrome and Firefox; the read-back still turns a failure elsewhere into an unsupported field |
 | The browser changes text next to the fix (Firefox deleted a space in Gmail) | Part A: the selection takes a following space and puts it back; the read-back compares every character outside the span (AgDR-0020) |
-| Tabs already open when the extension is installed or updated have no content script on Chrome (Gmail needed a reload in Part A) | Part G's popup tells the writer to reload such a tab; whether to inject into open tabs on install (needs the `scripting` permission) is decided in Part D. Seen on Chrome; Firefox not yet checked |
+| Tabs already open when the extension is installed or updated have no content script on Chrome (Gmail needed a reload in Part A) | Part D injects the content script into every frame of open tabs on install and update, with the `scripting` permission; a copy orphaned by an update steps aside (AgDR-0024). A tab a browser won't let extensions script still needs a reload, which Part G's popup says. Firefox, with the page open before install: checked without a reload |
 | Firefox draws highlights without the underline | The faint background, which Firefox does draw |
 | The overlay drifts from a text box's text | The mirror copies every layout property; the test page has styled RTL fields; drift is a bug with a test |
 | The page's scripts see the extension's elements | One closed shadow root on one host element; nothing added inside fields |

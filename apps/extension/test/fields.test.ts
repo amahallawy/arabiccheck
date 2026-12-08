@@ -1,6 +1,13 @@
 // Which fields are checked (spec FR-006; design, Fields and text maps).
 import { describe, expect, it } from "vitest";
-import { describeField, isSupportedField, type FieldDescription, type FieldElement } from "../src/content/fields.ts";
+import {
+  describeField,
+  isDocsInputFrame,
+  isSupportedField,
+  isVisible,
+  type FieldDescription,
+  type FieldElement,
+} from "../src/content/fields.ts";
 
 const textarea: FieldDescription = {
   tag: "textarea",
@@ -10,7 +17,11 @@ const textarea: FieldDescription = {
   spellcheck: null,
   autocomplete: null,
   inCodeEditor: false,
+  visible: true,
+  docsInputFrame: false,
 };
+const PLACE = { visible: true, docsInputFrame: false };
+const read = (element: FieldElement): FieldDescription => describeField(element, PLACE);
 
 describe("isSupportedField", () => {
   it("checks textareas, text and search inputs, and contenteditable roots", () => {
@@ -62,12 +73,12 @@ describe("describeField", () => {
   }
 
   it("reads what the test needs from the element", () => {
-    expect(describeField(element({ attributes: { autocomplete: "off" }, readOnly: true }))).toEqual({
+    expect(read(element({ attributes: { autocomplete: "off" }, readOnly: true }))).toEqual({
       ...textarea,
       readOnly: true,
       autocomplete: "off",
     });
-    expect(describeField(element({ tagName: "INPUT", type: "Search", disabled: true }))).toEqual({
+    expect(read(element({ tagName: "INPUT", type: "Search", disabled: true }))).toEqual({
       ...textarea,
       tag: "input",
       type: "search",
@@ -76,13 +87,44 @@ describe("describeField", () => {
   });
 
   it("takes the nearest spellcheck attribute, its own or an ancestor's", () => {
-    expect(describeField(element({ ancestors: [{ selector: "form", spellcheck: "false" }] })).spellcheck).toBe("false");
-    expect(describeField(element({ attributes: { spellcheck: "true" }, ancestors: [{ selector: "form", spellcheck: "false" }] })).spellcheck).toBe("true");
+    expect(read(element({ ancestors: [{ selector: "form", spellcheck: "false" }] })).spellcheck).toBe("false");
+    expect(read(element({ attributes: { spellcheck: "true" }, ancestors: [{ selector: "form", spellcheck: "false" }] })).spellcheck).toBe("true");
   });
 
   it("finds a contenteditable region's root and a code editor around the field", () => {
-    expect(describeField(element({ tagName: "DIV", isContentEditable: true, parentElement: { isContentEditable: false } })).editableRoot).toBe(true);
-    expect(describeField(element({ tagName: "B", isContentEditable: true, parentElement: { isContentEditable: true } })).editableRoot).toBe(false);
-    expect(describeField(element({ ancestors: [{ selector: ".cm-editor" }] })).inCodeEditor).toBe(true);
+    expect(read(element({ tagName: "DIV", isContentEditable: true, parentElement: { isContentEditable: false } })).editableRoot).toBe(true);
+    expect(read(element({ tagName: "B", isContentEditable: true, parentElement: { isContentEditable: true } })).editableRoot).toBe(false);
+    expect(read(element({ ancestors: [{ selector: ".cm-editor" }] })).inCodeEditor).toBe(true);
+  });
+});
+
+describe("hidden fields and Google Docs' input frame", () => {
+  it("leaves fields that can't be seen, and the Docs input frame, alone", () => {
+    expect(isSupportedField({ ...textarea, visible: false })).toBe(false);
+    expect(isSupportedField({ ...textarea, tag: "div", editableRoot: true, docsInputFrame: true })).toBe(false);
+  });
+
+  it("passes the page's layout and frame through", () => {
+    const description = describeField({ tagName: "TEXTAREA", parentElement: null, getAttribute: () => null, closest: () => null }, {
+      visible: false,
+      docsInputFrame: true,
+    });
+    expect(description).toMatchObject({ visible: false, docsInputFrame: true });
+  });
+
+  it("counts a field as visible from 8 × 8 px, unless its visibility hides it", () => {
+    expect(isVisible({ width: 8, height: 8 }, "visible")).toBe(true);
+    expect(isVisible({ width: 7.5, height: 300 }, "visible")).toBe(false);
+    expect(isVisible({ width: 300, height: 0 }, "visible")).toBe(false);
+    expect(isVisible({ width: 300, height: 40 }, "hidden")).toBe(false);
+    expect(isVisible({ width: 300, height: 40 }, "collapse")).toBe(false);
+  });
+
+  it("knows the Docs input frame by its iframe's class only", () => {
+    expect(isDocsInputFrame("docs-texteventtarget-iframe")).toBe(true);
+    expect(isDocsInputFrame("a docs-texteventtarget-iframe b")).toBe(true);
+    expect(isDocsInputFrame("docs-texteventtarget-iframe-x")).toBe(false);
+    expect(isDocsInputFrame("")).toBe(false);
+    expect(isDocsInputFrame(undefined)).toBe(false);
   });
 });

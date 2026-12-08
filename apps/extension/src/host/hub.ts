@@ -4,10 +4,13 @@
 // Firefox's event page alike.
 import { isFromWorker, type FromWorker, type InitMessage, type StatusMessage, type ToWorker } from "@arabiccheck/worker";
 import { CHECK_PORT, isToHost, type FromHost, type StatusReply } from "../shared/messages.ts";
+import { normalizeHost } from "../shared/settings.ts";
 
 /** What the hub needs of a `runtime.Port`. */
 export interface HubPort {
   readonly name: string;
+  /** Who opened it: a content script's tab, whose top-level URL names the site. */
+  readonly sender?: { readonly tab?: { readonly url?: string } };
   postMessage(message: FromHost): void;
   readonly onMessage: { addListener(listener: (message: unknown) => void): void };
   readonly onDisconnect: { addListener(listener: () => void): void };
@@ -35,6 +38,12 @@ export interface Hub {
 
 const LANGS = ["ar", "en"] as const;
 
+/** The site a tab is on: its top-level URL's host name, normalized as the per-site switch keeps it; "" when it has none. */
+export function siteOf(url: string | undefined): string {
+  if (url === undefined || !URL.canParse(url)) return "";
+  return normalizeHost(new URL(url).hostname) ?? "";
+}
+
 /** A language's fast status and its deep check's are kept apart: one doesn't replace the other. */
 const statusKey = (status: StatusMessage): string =>
   status.type === "load-error" && status.part === "deep" ? `${status.lang}:deep` : status.lang;
@@ -44,13 +53,15 @@ const statusKey = (status: StatusMessage): string =>
  *   for anything else loads no model.
  * - Each check is stamped with the session `<port>/<field>` (`#sweep` added for the long-text sweep), and its
  *   answer goes back to that port with the field instead of the session.
- * - Each language's last status goes to every port as it arrives and to each new port when it connects.
+ * - A new port gets its tab's site first, then each language's last status; statuses go to every port as they arrive.
+ * - Each check received is counted, for the status reply.
  * - When a port disconnects, the worker gets `close` for each of its sessions.
  * - A worker that fails is reported as a load error for both languages; the next check starts a new one.
  */
 export function createHub(options: HubOptions): Hub {
   let worker: HubWorker | undefined;
   let ports = 0;
+  let checks = 0;
   const open = new Set<HubPort>();
   const statuses = new Map<string, StatusMessage>();
   const sessions = new Map<string, { readonly port: HubPort; readonly field: string; readonly background: boolean }>();
@@ -108,6 +119,7 @@ export function createHub(options: HubOptions): Hub {
       const id = String(++ports);
       const own = new Set<string>();
       open.add(port);
+      send(port, { type: "site", host: siteOf(port.sender?.tab?.url) });
       for (const status of statuses.values()) send(port, status);
       port.onMessage.addListener((message) => {
         if (!isToHost(message) || message.type === "keep-alive") return; // keep-alive only keeps Firefox's event page loaded
@@ -115,6 +127,7 @@ export function createHub(options: HubOptions): Hub {
         const session = `${id}/${message.field}${background ? "#sweep" : ""}`;
         sessions.set(session, { port, field: message.field, background });
         own.add(session);
+        checks += 1;
         started().postMessage({
           type: "check",
           version: message.version,
@@ -133,7 +146,7 @@ export function createHub(options: HubOptions): Hub {
       });
     },
     status() {
-      return { type: "status", started: worker !== undefined, statuses: [...statuses.values()] };
+      return { type: "status", started: worker !== undefined, statuses: [...statuses.values()], checks };
     },
   };
 }

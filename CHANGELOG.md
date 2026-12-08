@@ -9,6 +9,20 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### The extension checks the boxes you type in, and leaves the rest alone
+
+The extension now checks text boxes, search boxes and rich editors (bold,
+links, lists, line breaks) when you type in them, including editors inside
+frames, and never reads a box you don't type in. It never sends anything
+from password, payment-card, one-time-code, read-only, disabled or
+`spellcheck="false"` boxes, or from code editors, and it doesn't change
+how those boxes behave. As you type, suggestions already found move with
+your text, and a word you change loses its suggestion at once. Text over
+2,000 characters is checked a paragraph at a time: the one you are writing
+first, the rest in the background. Tabs that were open when you installed or
+updated the extension work without a reload. Underlines and the suggestion
+card come in the next parts. (#53)
+
 ### The extension starts its checkers when you type, once for the whole browser
 
 Clicking into a text box on a page now starts the extension's checkers in the

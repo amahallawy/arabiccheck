@@ -37,10 +37,25 @@ interface ContextFilter {
   readonly documentUrls?: readonly string[];
 }
 
+/** What `tabs.query` gives of a tab. Its URL needs site access, which the extension has for every site. */
+interface ExtensionTab {
+  readonly id?: number;
+  readonly url?: string;
+  /** Unloaded to save memory: scripting it would load it. */
+  readonly discarded?: boolean;
+}
+
 interface BrowserApi {
   readonly runtime: {
+    /**
+     * Any context. Undefined in a content script whose extension has since been reloaded, updated or removed: that
+     * copy is orphaned and can reach nothing (AgDR-0024).
+     */
+    readonly id?: string;
     /** Any context. */
     readonly onMessage: ExtensionEvent<ExtensionMessageListener>;
+    /** Background: the extension was installed, updated, or the browser updated. */
+    readonly onInstalled: ExtensionEvent<(details: { readonly reason: string }) => void>;
     /** Any context. */
     getURL(path: string): string;
     /** Any context. Resolves with the answer of whichever listener answered; rejects if none did. */
@@ -51,6 +66,17 @@ interface BrowserApi {
     readonly onConnect: ExtensionEvent<(port: ExtensionPort) => void>;
     /** Chrome / Edge only (116+), background. */
     getContexts?(filter: ContextFilter): Promise<readonly unknown[]>;
+  };
+  /** Background. */
+  readonly tabs: {
+    query(query: Record<string, never>): Promise<readonly ExtensionTab[]>;
+  };
+  /** Background, with the `scripting` permission: runs `content.js` in tabs open before an install or update (AgDR-0024). */
+  readonly scripting: {
+    executeScript(injection: {
+      readonly target: { readonly tabId: number; readonly allFrames?: boolean };
+      readonly files: readonly string[];
+    }): Promise<unknown>;
   };
   /** Chrome / Edge only, background: the checker host's document (AgDR-0018). */
   readonly offscreen?: {

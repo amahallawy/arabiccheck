@@ -1,113 +1,246 @@
-// The content script: one classic script, in every frame (AgDR-0021). It answers the popup's
-// ping (design, Popup), and from Part C connects to the checker host when a supported field
-// first gets focus, and sends that field's text 250 ms after the last input (AgDR-0023).
-// Part D replaces the field hook below with discovery and text maps; Parts E and F use the
-// answers.
+// The content script: one classic script, in every frame (AgDR-0021). It answers the popup's ping (design, Popup),
+// finds the fields it may check when the writer focuses them, keeps each field's text map and shown suggestions in
+// step with every edit, and sends each field's text to the checker host 250 ms after the last edit (design, Fields
+// and text maps; AgDR-0023, AgDR-0024). Parts E and F draw and apply the suggestions it keeps.
 import { api } from "../shared/api.ts";
-import { isPing, type PongMessage } from "../shared/messages.ts";
-import { describeField, isSupportedField } from "./fields.ts";
+import { isPing, type FromHost, type PongMessage, type PortCheck } from "../shared/messages.ts";
+import { FieldChecks } from "./field-checks.ts";
+import { describeField, isDocsInputFrame, isSupportedField, isVisible } from "./fields.ts";
 import { createHostClient } from "./host-client.ts";
+import { buildTextMap, offsetOf, type MapNode, type TextMap } from "./text-map.ts";
 
 const DEBOUNCE_MS = 250;
 
-api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!isPing(message)) return undefined;
-  const pong: PongMessage = { type: "pong" };
-  sendResponse(pong);
-  return false;
-});
-
-const ids = new WeakMap<HTMLElement, string>();
-const versions = new Map<string, number>();
-const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
-/** The connection each field's text was last sent on. A field sent on an earlier one re-sends on its next focus. */
-const sentOn = new WeakMap<HTMLElement, number>();
-let connection = 0;
-let fields = 0;
-let focused: HTMLElement | undefined;
-let warned = false;
-
-const client = createHostClient(api.runtime, {
-  onMessage: () => {
-    // Parts E and F draw the answers.
-  },
-  onDisconnect: () => {
-    connection += 1; // checks in flight are lost: every field re-sends on its next focus or input
-  },
-});
-
-/** The field an event is for, when it is a supported one. `composedPath()[0]` sees into open shadow roots. */
-function fieldOf(event: Event): HTMLElement | undefined {
-  const element = event.composedPath()[0];
-  return element instanceof HTMLElement && isSupportedField(describeField(element)) ? element : undefined;
+/** One copy of the content script running in this frame. */
+interface Running {
+  /** False once its extension was reloaded, updated or removed: it can reach nothing any more. */
+  alive(): boolean;
+  /** Removes its listeners, observers and timers. */
+  stop(): void;
+  /** The tab's top-level site, as the host last said (Part G's per-site switch). */
+  site(): string;
 }
 
-function idOf(field: HTMLElement): string {
-  let id = ids.get(field);
-  if (id === undefined) {
-    id = String(++fields);
-    ids.set(field, id);
-  }
-  return id;
+/** A field the writer has focused. */
+interface Field {
+  readonly element: HTMLElement;
+  readonly checks: FieldChecks;
+  /** A region's latest text map; text boxes have none. */
+  map: TextMap | undefined;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** The connection its text was last sent on; a field sent on an earlier one re-sends on its next focus. */
+  sentOn: number;
+  observer: MutationObserver | undefined;
 }
 
-/** A text box's value, or the region's text until Part D's text maps. */
-const textOf = (field: HTMLElement): string =>
-  field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement ? field.value : (field.textContent ?? "");
+/** The marker this frame's copies share: one global scope per extension per frame. */
+const holder = globalThis as typeof globalThis & { __arabiccheckContent?: Running };
+const alive = (): boolean => api.runtime.id !== undefined;
 
-function send(field: HTMLElement): void {
-  const id = idOf(field);
-  const version = (versions.get(id) ?? 0) + 1;
-  versions.set(id, version);
-  sentOn.set(field, connection);
-  client.check({ field: id, version, text: textOf(field) }).catch((error: unknown) => {
-    // The host couldn't start; Part G's popup says why. Nothing is underlined meanwhile. Said once per page.
-    if (!warned) console.warn("ArabicCheck:", error instanceof Error ? error.message : error);
-    warned = true;
+function start(): Running {
+  const cleanups: (() => void)[] = [];
+  const listen = <K extends keyof DocumentEventMap>(type: K, listener: (event: DocumentEventMap[K]) => void): void => {
+    document.addEventListener(type, listener, true);
+    cleanups.push(() => document.removeEventListener(type, listener, true));
+  };
+
+  const fields = new WeakMap<HTMLElement, Field>();
+  const byId = new Map<string, WeakRef<Field>>();
+  let nextId = 0;
+  let connection = 0;
+  let focused: Field | undefined;
+  let site = "";
+  let warned = false;
+  let stopped = false;
+  // Google Docs' hidden input frame never holds the writer's text; its own <iframe> says which it is.
+  const docsInputFrame = isDocsInputFrame(window.frameElement?.getAttribute("class") ?? undefined);
+
+  const onPing = (message: unknown, _sender: unknown, sendResponse: (response?: unknown) => void): boolean | undefined => {
+    if (!isPing(message)) return undefined;
+    const pong: PongMessage = { type: "pong" };
+    sendResponse(pong);
+    return false;
+  };
+  api.runtime.onMessage.addListener(onPing);
+  cleanups.push(() => api.runtime.onMessage.removeListener(onPing));
+
+  const client = createHostClient(api.runtime, {
+    onMessage: (message: FromHost) => {
+      if (message.type === "site") {
+        site = message.host;
+      } else if (message.type === "result" || message.type === "deep-result") {
+        const field = byId.get(message.field)?.deref();
+        if (field === undefined) return;
+        field.checks.receive(message); // Parts E and F redraw from field.checks.shown
+        sweep(field);
+      }
+    },
+    onDisconnect: () => {
+      if (!alive()) return running.stop();
+      connection += 1; // checks in flight are lost: every field re-sends on its next focus or edit
+      for (const ref of byId.values()) ref.deref()?.checks.reset();
+    },
   });
-}
 
-function later(field: HTMLElement): void {
-  clearTimeout(timers.get(field));
-  timers.set(field, setTimeout(() => send(field), DEBOUNCE_MS));
-}
+  function post(check: PortCheck): void {
+    client.check(check).catch((error: unknown) => {
+      // The host couldn't start; Part G's popup says why. Nothing is underlined meanwhile. Said once per page.
+      if (!warned) console.warn("ArabicCheck:", error instanceof Error ? error.message : error);
+      warned = true;
+    });
+  }
 
-/** Firefox unloads its event page about 30 s after the last extension event; the port's messages keep it loaded. */
-const keepAlive = (): void => client.keepAlive(focused !== undefined && document.visibilityState === "visible");
+  const isTextBox = (element: HTMLElement): element is HTMLInputElement | HTMLTextAreaElement =>
+    element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  const display = (node: MapNode): string => (node instanceof Element ? getComputedStyle(node).display : "inline");
 
-document.addEventListener(
-  "focusin",
-  (event) => {
-    focused = fieldOf(event);
-    if (focused !== undefined && sentOn.get(focused) !== connection) send(focused);
+  /** The field's text now, and the caret in it when the writer's selection is there. */
+  function read(field: Field): { readonly text: string; readonly caret: number | undefined } {
+    const { element } = field;
+    if (isTextBox(element)) return { text: element.value, caret: element.selectionEnd ?? undefined };
+    const map = buildTextMap(element, { display });
+    field.map = map;
+    const selection = document.getSelection();
+    const node = selection?.focusNode;
+    const caret = node !== null && node !== undefined && element.contains(node) ? offsetOf(map, node, selection?.focusOffset ?? 0) : undefined;
+    return { text: map.text, caret };
+  }
+
+  /** Brings the field's text up to date: shown suggestions follow the edit at once. True when it changed. */
+  function reconcile(field: Field): boolean {
+    const { text, caret } = read(field);
+    return field.checks.update(text, caret);
+  }
+
+  function send(field: Field): void {
+    clearTimeout(field.timer);
+    field.timer = undefined;
+    const { text, caret } = read(field);
+    field.checks.update(text, caret);
+    field.sentOn = connection;
+    post(field.checks.check(caret));
+    sweep(field);
+  }
+
+  /** A long text's next paragraph, after the previous one's final answer; the worker serves it after foreground work. */
+  function sweep(field: Field): void {
+    const next = field.checks.sweep();
+    if (next !== undefined) post(next);
+  }
+
+  function later(field: Field): void {
+    clearTimeout(field.timer);
+    field.timer = setTimeout(() => send(field), DEBOUNCE_MS);
+  }
+
+  /** The field for a focused element, when it is one this extension checks (FR-006, FR-014). */
+  function fieldFor(element: HTMLElement): Field | undefined {
+    const seen = fields.get(element);
+    if (seen !== undefined) return seen;
+    const box = element.getBoundingClientRect();
+    const description = describeField(element, { visible: isVisible(box, getComputedStyle(element).visibility), docsInputFrame });
+    if (!isSupportedField(description)) return undefined;
+    const id = String(++nextId);
+    const field: Field = { element, checks: new FieldChecks(id), map: undefined, timer: undefined, sentOn: -1, observer: undefined };
+    fields.set(element, field);
+    byId.set(id, new WeakRef(field));
+    if (!isTextBox(element)) {
+      // A region's text changed by the page itself (an editor re-rendering, a collaborator) fires no input event.
+      const observer = new MutationObserver(() => {
+        if (!composing && reconcile(field)) later(field);
+      });
+      observer.observe(element, { characterData: true, childList: true, subtree: true });
+      field.observer = observer;
+      cleanups.push(() => observer.disconnect());
+    }
+    return field;
+  }
+
+  /** Elements found not to be fields while focused before this copy started; `focusin` asks again. */
+  const refused = new WeakSet<HTMLElement>();
+
+  /**
+   * The field an event is for: `composedPath()[0]` sees into open shadow roots. A field seen focused counts; so does
+   * the focused element when this copy started after it got focus (injected at install or update), asked once.
+   */
+  const known = (event: Event): Field | undefined => {
+    const target = event.composedPath()[0];
+    if (!(target instanceof HTMLElement)) return undefined;
+    const field = fields.get(target);
+    if (field !== undefined || refused.has(target) || target !== deepActiveElement()) return field;
+    const adopted = fieldFor(target);
+    if (adopted === undefined) refused.add(target);
+    else focus(adopted);
+    return adopted;
+  };
+
+  /** The focused element, through open shadow roots. */
+  function deepActiveElement(): Element | null {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active;
+  }
+
+  /** Firefox unloads its event page about 30 s after the last extension event; the port's messages keep it loaded. */
+  const keepAlive = (): void => client.keepAlive(focused !== undefined && document.visibilityState === "visible");
+  let composing = false;
+
+  /** A field got focus: its text is brought up to date, and sent if it wasn't on this connection. */
+  function focus(field: Field | undefined): void {
+    focused = field;
+    if (field !== undefined) {
+      reconcile(field);
+      if (field.sentOn !== connection) send(field);
+    }
     keepAlive();
-  },
-  true,
-);
-document.addEventListener(
-  "focusout",
-  () => {
+  }
+
+  listen("focusin", (event) => {
+    const target = event.composedPath()[0];
+    if (target instanceof HTMLElement) refused.delete(target);
+    focus(target instanceof HTMLElement ? fieldFor(target) : undefined);
+  });
+  listen("focusout", () => {
     focused = undefined;
     keepAlive();
-  },
-  true,
-);
-document.addEventListener("visibilitychange", keepAlive);
-document.addEventListener(
-  "input",
-  (event) => {
-    const field = fieldOf(event);
-    // An open IME composition isn't text yet; compositionend schedules the check.
+  });
+  listen("visibilitychange", keepAlive);
+  listen("compositionstart", () => {
+    composing = true;
+  });
+  listen("input", (event) => {
+    const field = known(event);
+    // An open IME composition isn't text yet; compositionend takes it.
     if (field === undefined || (event instanceof InputEvent && event.isComposing)) return;
+    reconcile(field);
     later(field);
-  },
-  true,
-);
-document.addEventListener(
-  "compositionend",
-  (event) => {
-    const field = fieldOf(event);
-    if (field !== undefined) later(field);
-  },
-  true,
-);
+  });
+  listen("compositionend", (event) => {
+    composing = false;
+    const field = known(event);
+    if (field === undefined) return;
+    reconcile(field);
+    later(field);
+  });
+
+  const running: Running = {
+    alive,
+    site: () => site,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      for (const ref of byId.values()) clearTimeout(ref.deref()?.timer);
+      for (const cleanup of cleanups) cleanup();
+      client.keepAlive(false);
+      if (holder.__arabiccheckContent === running) delete holder.__arabiccheckContent;
+    },
+  };
+  return running;
+}
+
+// A copy injected into a frame that already has a live one steps aside; one orphaned by an update gives way.
+const previous = holder.__arabiccheckContent;
+if (previous === undefined || !previous.alive()) {
+  previous?.stop();
+  holder.__arabiccheckContent = start();
+}
