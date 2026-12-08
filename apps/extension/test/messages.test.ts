@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEnsureHost, isEnsureHostReply, isFromHost, isPing, isStatusRequest, isToHost } from "../src/shared/messages.ts";
+import { isAddWord, isEnsureHost, isEnsureHostReply, isFromHost, isOpenCard, isPing, isStatusRequest, isToHost } from "../src/shared/messages.ts";
 
 describe("isPing", () => {
   it("accepts a ping", () => {
@@ -10,6 +10,20 @@ describe("isPing", () => {
     for (const other of [null, undefined, "ping", 1, [], {}, { type: "pong" }, { type: "check" }]) {
       expect(isPing(other), JSON.stringify(other)).toBe(false);
     }
+  });
+});
+
+describe("isAddWord and isOpenCard (AgDR-0025)", () => {
+  it("accept an add-word with its word, and open-card", () => {
+    expect(isAddWord({ type: "add-word", word: "الى" })).toBe(true);
+    expect(isOpenCard({ type: "open-card" })).toBe(true);
+  });
+
+  it("refuse anything else", () => {
+    for (const other of [null, "add-word", { type: "add-word" }, { type: "add-word", word: 3 }, { type: "open-card" }]) {
+      expect(isAddWord(other), JSON.stringify(other)).toBe(false);
+    }
+    for (const other of [null, "open-card", { type: "add-word", word: "x" }]) expect(isOpenCard(other), JSON.stringify(other)).toBe(false);
   });
 });
 

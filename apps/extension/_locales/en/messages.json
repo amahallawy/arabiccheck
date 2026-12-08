@@ -18,5 +18,44 @@
   "optionsLater": {
     "message": "Your word list and the choice between strict MSA and relaxed will appear here.",
     "description": "The settings page before its settings exist."
+  },
+  "cardTitle": { "message": "Suggestion", "description": "The suggestion card's name for screen readers." },
+  "cardListTitle": {
+    "message": "ArabicCheck suggestions",
+    "description": "The list of suggestions under a box, for screen readers."
+  },
+  "cardAccept": { "message": "Accept", "description": "Button: replace the word with the suggestion." },
+  "cardIgnore": { "message": "Ignore", "description": "Button: stop showing this word's suggestion in this box." },
+  "cardAlwaysIgnore": {
+    "message": "Always ignore",
+    "description": "Button: add the word to your word list, so it is never flagged again."
+  },
+  "cardClose": { "message": "Close", "description": "Button: close the suggestion card." },
+  "cardSpelling": { "message": "Spelling", "description": "The kind of suggestion: the word doesn't exist." },
+  "cardRealWord": {
+    "message": "Word that may not fit here",
+    "description": "The kind of suggestion: a real word that may be the wrong one here."
+  },
+  "cardDetailHamza": { "message": "Hamza", "description": "Arabic edit kind: the hamza's form or seat." },
+  "cardDetailTaaMarbuta": {
+    "message": "Taa marbuta (ة or ه)",
+    "description": "Arabic edit kind: taa marbuta against haa."
+  },
+  "cardDetailAlifMaqsura": {
+    "message": "Alif maqsura (ى or ي)",
+    "description": "Arabic edit kind: alif maqsura against yaa."
+  },
+  "cardDetailSoundAlike": {
+    "message": "Letters that sound alike",
+    "description": "Arabic edit kind: letters that sound alike, such as ض and ظ."
+  },
+  "cardDetailTypo": { "message": "Typo", "description": "Arabic edit kind: a slip on the keyboard or a missing dot." },
+  "cardReverted": {
+    "message": "Couldn't apply this here. This box won't be checked again until you reload the page.",
+    "description": "The card after the editor ignored or undid the fix."
+  },
+  "cardChanged": {
+    "message": "The editor changed more than this word. Check your text, and undo if you need to. This box won't be checked again until you reload the page.",
+    "description": "The card after the editor changed more than the corrected word."
   }
 }

@@ -1,15 +1,23 @@
 // The content script: one classic script, in every frame (AgDR-0021). It answers the popup's ping (design, Popup),
 // finds the fields it may check when the writer focuses them, keeps each field's text map and shown suggestions in
 // step with every edit, and sends each field's text to the checker host 250 ms after the last edit (design, Fields
-// and text maps; AgDR-0023, AgDR-0024). Parts E and F draw and apply the suggestions it keeps.
+// and text maps; AgDR-0023, AgDR-0024). It lists the focused field's suggestions, opens the card from the list or the
+// `open-card` shortcut, and applies, ignores or always ignores a suggestion (AgDR-0020, AgDR-0025). Part F draws the
+// underlines.
 import { api } from "../shared/api.ts";
-import { isPing, type FromHost, type PongMessage, type PortCheck } from "../shared/messages.ts";
-import { FieldChecks } from "./field-checks.ts";
+import { isOpenCard, isPing, type AddWordMessage, type FromHost, type PongMessage, type PortCheck } from "../shared/messages.ts";
+import { parseSettings } from "../shared/settings.ts";
+import { applyFix, type ApplyTarget } from "./apply.ts";
+import { failureText, follow, pick, type Box } from "./card-model.ts";
+import { SuggestionUi } from "./card.ts";
+import { FieldChecks, type Suggestion } from "./field-checks.ts";
 import { describeField, isDocsInputFrame, isSupportedField, isVisible } from "./fields.ts";
 import { createHostClient } from "./host-client.ts";
-import { buildTextMap, offsetOf, type MapNode, type TextMap } from "./text-map.ts";
+import { buildTextMap, offsetOf, pointsOf, type MapNode, type TextMap } from "./text-map.ts";
 
 const DEBOUNCE_MS = 250;
+/** The most suggestions the list shows at once (it stands in for Part F's underlines). */
+const LIST_MAX = 20;
 
 /** One copy of the content script running in this frame. */
 interface Running {
@@ -31,6 +39,18 @@ interface Field {
   /** The connection its text was last sent on; a field sent on an earlier one re-sends on its next focus. */
   sentOn: number;
   observer: MutationObserver | undefined;
+}
+
+/** The card, while it is open. */
+interface OpenCard {
+  readonly field: Field;
+  suggestion: Suggestion;
+  /** A region's selection when the shortcut opened the card, given back when it closes. */
+  readonly selection: Range | undefined;
+  /** An accept is running: the card waits for its outcome. */
+  busy: boolean;
+  /** The accept failed and the card says so. */
+  failed: boolean;
 }
 
 /** The marker this frame's copies share: one global scope per extension per frame. */
@@ -60,17 +80,51 @@ function start(): Running {
   let warned = false;
   let stopped = false;
   let composing = false;
+  /** The writer's word list (AgDR-0025), from storage.local. */
+  let words: readonly string[] = [];
+  /** Fields where an accept failed: not checked again until the page reloads (FR-014). */
+  const unsupported = new WeakSet<HTMLElement>();
+  let ui: SuggestionUi | undefined;
+  let card: OpenCard | undefined;
+  let renderQueued = false;
+  const messages = { getMessage: (name: string): string => api.i18n.getMessage(name) };
   // Google Docs' hidden input frame never holds the writer's text; its own <iframe> says which it is.
   const docsInputFrame = isDocsInputFrame(window.frameElement?.getAttribute("class") ?? undefined);
 
-  const onPing = (message: unknown, _sender: unknown, sendResponse: (response?: unknown) => void): boolean | undefined => {
+  const onMessage = (message: unknown, _sender: unknown, sendResponse: (response?: unknown) => void): boolean | undefined => {
+    if (isOpenCard(message)) {
+      // Only the frame that opened the card answers; the others stay silent, so the first answer is that one.
+      if (!alive() || !openFromKeyboard()) return undefined;
+      sendResponse({ opened: true });
+      return false;
+    }
     if (!isPing(message)) return undefined;
     const pong: PongMessage = { type: "pong" };
     sendResponse(pong);
     return false;
   };
-  api.runtime.onMessage.addListener(onPing);
-  cleanups.push(() => api.runtime.onMessage.removeListener(onPing));
+  api.runtime.onMessage.addListener(onMessage);
+  cleanups.push(() => api.runtime.onMessage.removeListener(onMessage));
+
+  /** Every field ignores the word list's words; the list redraws. */
+  function useWords(next: readonly string[]): void {
+    words = next;
+    for (const ref of byId.values()) ref.deref()?.checks.words(words);
+    render();
+  }
+  api.storage.local
+    .get("words")
+    .then((stored) => {
+      if (!stopped) useWords(parseSettings(stored).words);
+    })
+    .catch(() => undefined); // an orphaned copy's storage refuses; it stops at its next event
+  const onStorage = (changes: Readonly<Record<string, { readonly newValue?: unknown }>>, area: string): void => {
+    if (!alive()) return running.stop();
+    const change = changes["words"];
+    if (area === "local" && change !== undefined) useWords(parseSettings({ words: change.newValue }).words);
+  };
+  api.storage.onChanged.addListener(onStorage);
+  cleanups.push(() => api.storage.onChanged.removeListener(onStorage));
 
   /** Checks in flight won't answer (the connection or the checker went): every field re-sends on its next focus or edit. */
   function lost(): void {
@@ -87,7 +141,7 @@ function start(): Running {
       } else if (message.type === "result" || message.type === "deep-result") {
         const field = byId.get(message.field)?.deref();
         if (field === undefined) return;
-        field.checks.receive(message); // Parts E and F redraw from field.checks.shown
+        if (field.checks.receive(message)) render();
         sweep(field);
       }
     },
@@ -114,6 +168,7 @@ function start(): Running {
    * set, on focus: measuring forces a layout, which typing must not wait for.
    */
   function supported(element: HTMLElement, measure: boolean): boolean {
+    if (unsupported.has(element)) return false;
     const visible = measure ? isVisible(element.getBoundingClientRect(), getComputedStyle(element).visibility) : true;
     return isSupportedField(describeField(element, { visible, docsInputFrame }));
   }
@@ -153,7 +208,9 @@ function start(): Running {
   /** Brings the field's text up to date: shown suggestions follow the edit at once. True when it changed. */
   function reconcile(field: Field): boolean {
     const { text, caret } = read(field);
-    return field.checks.update(text, caret);
+    const changed = field.checks.update(text, caret);
+    if (changed) render();
+    return changed;
   }
 
   function send(target: Field): void {
@@ -190,6 +247,7 @@ function start(): Running {
     for (const [id, ref] of byId) if (ref.deref() === undefined) byId.delete(id);
     const id = String(++nextId);
     const field: Field = { element, checks: new FieldChecks(id), map: undefined, timer: undefined, sentOn: -1, observer: undefined };
+    field.checks.words(words);
     fields.set(element, field);
     byId.set(id, new WeakRef(field));
     if (!isTextBox(element)) {
@@ -241,19 +299,222 @@ function start(): Running {
       if (field.sentOn !== connection) send(field);
     }
     keepAlive();
+    render();
+  }
+
+  // ---- The list and the card (AgDR-0025) ----
+
+  const isUi = (target: EventTarget | null | undefined): boolean => ui !== undefined && target === ui.host;
+  const boxOf = (rect: DOMRect): Box => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+
+  function ensureUi(): SuggestionUi {
+    ui ??= new SuggestionUi(messages, {
+      pick: (s) => {
+        const field = focused === undefined ? undefined : still(focused);
+        if (field !== undefined) openCard(field, s, false);
+      },
+      accept: () => void accept(),
+      ignore: () => ignore(false),
+      always: () => ignore(true),
+      close: () => closeCard(),
+    });
+    return ui;
+  }
+
+  /** The list redraws once per frame at most, after the layout the browser does anyway. */
+  function render(): void {
+    if (renderQueued || stopped) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      if (!stopped) draw();
+    });
+  }
+
+  function draw(): void {
+    if (card !== undefined && !card.busy && !card.failed) {
+      const live = still(card.field);
+      const now = live === undefined ? undefined : follow(live.checks.shown, card.suggestion);
+      if (now === undefined) closeCard();
+      else card.suggestion = now;
+    }
+    const field = focused === undefined ? undefined : still(focused);
+    if (card !== undefined || field === undefined || field.checks.shown.length === 0) {
+      ui?.hideList();
+      return;
+    }
+    ensureUi().showList(boxOf(field.element.getBoundingClientRect()), field.checks.shown.slice(0, LIST_MAX));
+  }
+
+  /** Under the span in a region (its own box); under the field in a text box until Part F measures the span. */
+  function spanBox(field: Field, s: Suggestion): Box {
+    const fallback = boxOf(field.element.getBoundingClientRect());
+    if (isTextBox(field.element)) return fallback;
+    const range = rangeOf(field, s.start, s.end);
+    const rect = range?.getBoundingClientRect();
+    return rect === undefined || (rect.width === 0 && rect.height === 0) ? fallback : boxOf(rect);
+  }
+
+  /** A stretch of a region's text as a DOM range, from a fresh text map. */
+  function rangeOf(field: Field, start: number, end: number): Range | undefined {
+    const map = buildTextMap(field.element, { display });
+    field.map = map;
+    const points = pointsOf(map, start, end);
+    if (points === undefined) return undefined;
+    const range = field.element.ownerDocument.createRange();
+    range.setStart(points.start.node as unknown as Node, points.start.offset);
+    range.setEnd(points.end.node as unknown as Node, points.end.offset);
+    return range;
+  }
+
+  function openCard(field: Field, s: Suggestion, keyboard: boolean): void {
+    const selection = document.getSelection();
+    const saved = keyboard && !isTextBox(field.element) && selection !== null && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : undefined;
+    card = { field, suggestion: s, selection: saved, busy: false, failed: false };
+    const view = ensureUi();
+    view.hideList();
+    view.openCard(s, spanBox(field, s), keyboard);
+  }
+
+  /** The shortcut: in the frame whose focused field has suggestions, the card for the one at the caret takes focus. */
+  function openFromKeyboard(): boolean {
+    if (!document.hasFocus() || focused === undefined) return false;
+    const field = still(focused);
+    if (field === undefined) return false;
+    reconcile(field);
+    const s = pick(field.checks.shown, read(field).caret);
+    if (s === undefined) return false;
+    openCard(field, s, true);
+    return true;
+  }
+
+  /** Closes the card; when focus was in it, gives focus (and a region's selection, when unchanged) back to the field. */
+  function closeCard(): void {
+    const was = card;
+    card = undefined;
+    const hadFocus = ui?.focused === true;
+    ui?.closeCard();
+    if (was !== undefined && hadFocus) {
+      was.field.element.focus({ preventScroll: true });
+      if (was.selection !== undefined && !was.failed) {
+        const selection = document.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(was.selection);
+      }
+    }
+    render();
+  }
+
+  /** The field as the accept flow sees it (AgDR-0020). */
+  function targetFor(field: Field): ApplyTarget {
+    const { element } = field;
+    const doc = element.ownerDocument;
+    return {
+      read: () => read(field).text,
+      joined(end) {
+        if (isTextBox(element)) return true;
+        const map = buildTextMap(element, { display });
+        field.map = map;
+        // An end point prefers the text before it, a start point the text after it: the span's last character's node,
+        // then the next character's.
+        const before = pointsOf(map, end - 1, end)?.end.node as Node | undefined;
+        const after = pointsOf(map, end, end + 1)?.start.node as Node | undefined;
+        return before !== undefined && after !== undefined && before.nodeType === Node.TEXT_NODE && (after === before || before.nextSibling === after);
+      },
+      select(start, end) {
+        element.focus({ preventScroll: true });
+        if (isTextBox(element)) {
+          element.setSelectionRange(start, end);
+          return true;
+        }
+        const range = rangeOf(field, start, end);
+        const selection = doc.getSelection();
+        if (range === undefined || selection === null) return false;
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return true;
+      },
+      insert(text) {
+        // Deprecated, and still the only way that reaches editors as typing does, undo included (AgDR-0020).
+        doc.execCommand("insertText", false, text);
+      },
+      watch() {
+        let count = 0;
+        const onInput = (event: Event): void => {
+          if (event.isTrusted && event.composedPath().includes(element)) count += 1;
+        };
+        doc.addEventListener("input", onInput, true);
+        return () => {
+          doc.removeEventListener("input", onInput, true);
+          return count;
+        };
+      },
+      settle: () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))),
+    };
+  }
+
+  async function accept(): Promise<void> {
+    const open = card;
+    if (open === undefined || open.busy || open.failed) return;
+    const field = still(open.field);
+    const s = field === undefined ? undefined : (reconcile(field), follow(field.checks.shown, open.suggestion));
+    if (field === undefined || s === undefined) return closeCard();
+    const keyboard = ui?.focused === true;
+    open.busy = true;
+    const outcome = await applyFix(targetFor(field), s);
+    open.busy = false;
+    if (card !== open) return;
+    const failure = failureText(outcome, messages);
+    if (failure === undefined) return closeCard();
+    // The editor ignored the edit or changed more: this field is left alone until the page reloads (FR-014).
+    unsupported.add(field.element);
+    drop(field);
+    open.failed = true;
+    ui?.showFailure(failure, keyboard);
+    render();
+  }
+
+  /** Ignore in this field; always ignore everywhere, through the background's word list (FR-009). */
+  function ignore(always: boolean): void {
+    const open = card;
+    if (open === undefined || open.busy || open.failed) return;
+    const word = open.suggestion.typed;
+    open.field.checks.ignore(word);
+    if (always) {
+      useWords([...new Set([...words, word])]);
+      const message: AddWordMessage = { type: "add-word", word };
+      api.runtime.sendMessage(message).catch((error: unknown) => {
+        console.warn("ArabicCheck: couldn't save the word list:", error instanceof Error ? error.message : error);
+      });
+    }
+    closeCard();
   }
 
   listen("focusin", (event) => {
     // A composition can end without compositionend (a blur, an editor re-rendering): focus starts afresh.
     composing = false;
     const target = event.composedPath()[0];
+    // Focus moving into the card keeps its field as the focused one.
+    if (isUi(target)) return;
+    if (card !== undefined && target !== card.field.element) closeCard();
     if (target instanceof HTMLElement) refused.delete(target);
     focus(target instanceof HTMLElement ? fieldFor(target) : undefined);
   });
-  listen("focusout", () => {
+  listen("focusout", (event) => {
     composing = false;
+    if (isUi(event.relatedTarget)) return;
     focused = undefined;
     keepAlive();
+    render();
+  });
+  listen("mousedown", (event) => {
+    // A click anywhere but the card or its field closes the card.
+    const target = event.composedPath()[0];
+    if (card !== undefined && !isUi(target) && target !== card.field.element && !(target instanceof Node && card.field.element.contains(target))) closeCard();
+  });
+  listen("keydown", (event) => {
+    // Escape in the field closes a card opened by mouse; one opened by the shortcut has focus and handles its own.
+    if (card !== undefined && event.key === "Escape" && event.composedPath().includes(card.field.element)) closeCard();
   });
   listen("visibilitychange", keepAlive);
   listen("compositionstart", () => {
@@ -282,6 +543,8 @@ function start(): Running {
       stopped = true;
       if (holder.__arabiccheckContent === running) delete holder.__arabiccheckContent;
       client.keepAlive(false);
+      card = undefined;
+      ui?.destroy();
       for (const ref of byId.values()) {
         const field = ref.deref();
         clearTimeout(field?.timer);

@@ -23,6 +23,20 @@ export interface EnsureHostMessage {
 /** Background → content script: the answer to `ensure-host`. */
 export type EnsureHostReply = { readonly type: "host-ready" } | { readonly type: "host-error"; readonly message: string };
 
+/** Content script → background: always ignore this word, everywhere (spec FR-009, AgDR-0025). */
+export interface AddWordMessage {
+  readonly type: "add-word";
+  readonly word: string;
+}
+
+/**
+ * Background → every frame of a tab: the writer pressed the `open-card` shortcut. The frame whose document has focus
+ * opens the card for the suggestion at the caret (AgDR-0025).
+ */
+export interface OpenCardMessage {
+  readonly type: "open-card";
+}
+
 /** Popup → checker host: each language's status. Before the host exists nothing answers. */
 export interface StatusRequest {
   readonly type: "status";
@@ -96,6 +110,14 @@ export function isPing(value: unknown): value is PingMessage {
 
 export function isEnsureHost(value: unknown): value is EnsureHostMessage {
   return typeOf(value) === "ensure-host";
+}
+
+export function isAddWord(value: unknown): value is AddWordMessage {
+  return typeOf(value) === "add-word" && typeof (value as Record<string, unknown>)["word"] === "string";
+}
+
+export function isOpenCard(value: unknown): value is OpenCardMessage {
+  return typeOf(value) === "open-card";
 }
 
 export function isStatusRequest(value: unknown): value is StatusRequest {

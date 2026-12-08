@@ -143,6 +143,25 @@ describe("ignore", () => {
     checks.receive(answer(next, [found(next, "الى", "إلى"), found(next, "المدرسه", "المدرسة")]));
     expect(checks.shown).toEqual([]);
   });
+
+  it("hides the word list's words, sends them with the field's own, and lets go of a word taken off the list", () => {
+    const checks = new FieldChecks("1", "ذهبت الى البيت ثم الى المدرسه");
+    const check = checks.check();
+    checks.receive(answer(check, [found(check, "الى", "إلى"), found(check, "المدرسه", "المدرسة")]));
+    checks.ignore("المدرسه");
+    checks.words(["الى", "المدرسه"]);
+    expect(checks.shown).toEqual([]);
+    expect(checks.ignored).toEqual(["المدرسه"]); // the field's own ignored words only
+    const next = checks.check();
+    expect(next.ignored).toEqual(["المدرسه", "الى"]);
+    checks.receive(answer(next, [found(next, "الى", "إلى")]));
+    expect(checks.shown).toEqual([]);
+    checks.words([]);
+    expect(checks.check().ignored).toEqual(["المدرسه"]);
+    const last = checks.check();
+    checks.receive(answer(last, [found(last, "الى", "إلى")]));
+    expect(shown(checks)).toEqual(["الى"]);
+  });
 });
 
 describe("long text", () => {

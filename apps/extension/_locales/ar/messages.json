@@ -18,5 +18,47 @@
   "optionsLater": {
     "message": "ستظهر هنا قائمة كلماتك والاختيار بين الفصحى الصارمة والوضع المرن.",
     "description": "The settings page before its settings exist."
+  },
+  "cardTitle": { "message": "اقتراح", "description": "The suggestion card's name for screen readers." },
+  "cardListTitle": {
+    "message": "اقتراحات ArabicCheck",
+    "description": "The list of suggestions under a box, for screen readers."
+  },
+  "cardAccept": { "message": "قبول", "description": "Button: replace the word with the suggestion." },
+  "cardIgnore": { "message": "تجاهل", "description": "Button: stop showing this word's suggestion in this box." },
+  "cardAlwaysIgnore": {
+    "message": "تجاهل دائمًا",
+    "description": "Button: add the word to your word list, so it is never flagged again."
+  },
+  "cardClose": { "message": "إغلاق", "description": "Button: close the suggestion card." },
+  "cardSpelling": { "message": "إملاء", "description": "The kind of suggestion: the word doesn't exist." },
+  "cardRealWord": {
+    "message": "كلمة قد لا تناسب موضعها",
+    "description": "The kind of suggestion: a real word that may be the wrong one here."
+  },
+  "cardDetailHamza": { "message": "الهمزة", "description": "Arabic edit kind: the hamza's form or seat." },
+  "cardDetailTaaMarbuta": {
+    "message": "التاء المربوطة (ة أو ه)",
+    "description": "Arabic edit kind: taa marbuta against haa."
+  },
+  "cardDetailAlifMaqsura": {
+    "message": "الألف المقصورة (ى أو ي)",
+    "description": "Arabic edit kind: alif maqsura against yaa."
+  },
+  "cardDetailSoundAlike": {
+    "message": "حروف متقاربة في النطق",
+    "description": "Arabic edit kind: letters that sound alike, such as ض and ظ."
+  },
+  "cardDetailTypo": {
+    "message": "خطأ في الكتابة",
+    "description": "Arabic edit kind: a slip on the keyboard or a missing dot."
+  },
+  "cardReverted": {
+    "message": "تعذّر تطبيق التصحيح هنا. لن يُدقَّق هذا الحقل مرة أخرى حتى تعيد تحميل الصفحة.",
+    "description": "The card after the editor ignored or undid the fix."
+  },
+  "cardChanged": {
+    "message": "غيّر المحرر أكثر من هذه الكلمة. راجع نصك وتراجع إن احتجت. لن يُدقَّق هذا الحقل مرة أخرى حتى تعيد تحميل الصفحة.",
+    "description": "The card after the editor changed more than the corrected word."
   }
 }

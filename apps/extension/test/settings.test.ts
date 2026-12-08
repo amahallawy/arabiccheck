@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, isCheckedOn, normalizeHost, parseSettings } from "../src/shared/settings.ts";
+import { addWord, DEFAULT_SETTINGS, isCheckedOn, isListWord, MAX_WORD_LENGTH, MAX_WORDS, normalizeHost, parseSettings } from "../src/shared/settings.ts";
 
 describe("parseSettings", () => {
   it("gives the defaults for empty storage: on everywhere", () => {
-    expect(parseSettings({})).toEqual({ enabled: true, disabledHosts: [] });
+    expect(parseSettings({})).toEqual({ enabled: true, disabledHosts: [], words: [] });
     expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings([])).toEqual(DEFAULT_SETTINGS);
@@ -13,6 +13,7 @@ describe("parseSettings", () => {
     expect(parseSettings({ enabled: false, disabledHosts: ["mail.example.com", "localhost"] })).toEqual({
       enabled: false,
       disabledHosts: ["mail.example.com", "localhost"],
+      words: [],
     });
   });
 
@@ -20,18 +21,46 @@ describe("parseSettings", () => {
     expect(parseSettings({ enabled: "no", disabledHosts: ["a.example"] })).toEqual({
       enabled: true,
       disabledHosts: ["a.example"],
+      words: [],
     });
-    expect(parseSettings({ enabled: false, disabledHosts: "a.example" })).toEqual({ enabled: false, disabledHosts: [] });
+    expect(parseSettings({ enabled: false, disabledHosts: "a.example" })).toEqual({ enabled: false, disabledHosts: [], words: [] });
+    expect(parseSettings({ words: "الى" }).words).toEqual([]);
   });
 
   it("normalizes host names, and drops entries that aren't one and repeats", () => {
     expect(
       parseSettings({ disabledHosts: ["Mail.Example.COM.", "mail.example.com", 7, "", "https://x.example/", "a b", "[::1]"] }),
-    ).toEqual({ enabled: true, disabledHosts: ["mail.example.com", "[::1]"] });
+    ).toEqual({ enabled: true, disabledHosts: ["mail.example.com", "[::1]"], words: [] });
   });
 
   it("ignores keys it doesn't know", () => {
-    expect(parseSettings({ enabled: true, words: ["x"] })).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ enabled: true, mode: "relaxed" })).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("keeps the word list's words as typed, dropping repeats and entries that aren't words", () => {
+    expect(parseSettings({ words: ["الى", "Teh", "teh", "الى", "", 3, "a\nb", "x".repeat(MAX_WORD_LENGTH + 1)] }).words).toEqual(["الى", "Teh", "teh"]);
+  });
+
+  it("keeps the oldest words when the stored list is longer than the limit", () => {
+    const many = Array.from({ length: MAX_WORDS + 2 }, (_, i) => `w${i}`);
+    const { words } = parseSettings({ words: many });
+    expect(words).toHaveLength(MAX_WORDS);
+    expect(words.at(-1)).toBe(`w${MAX_WORDS - 1}`);
+  });
+});
+
+describe("the word list", () => {
+  it("takes words of 1 to 64 code units without control characters", () => {
+    expect(isListWord("إلى")).toBe(true);
+    expect(isListWord("x".repeat(MAX_WORD_LENGTH))).toBe(true);
+    for (const bad of ["", "x".repeat(MAX_WORD_LENGTH + 1), "a\tb", "a\u0000", 5, undefined]) expect(isListWord(bad)).toBe(false);
+  });
+
+  it("adds a new word at the end, and nothing once it is listed, not a word, or the list is full", () => {
+    expect(addWord(["teh"], "الى")).toEqual(["teh", "الى"]);
+    expect(addWord(["teh"], "teh")).toBeUndefined();
+    expect(addWord([], "")).toBeUndefined();
+    expect(addWord(Array.from({ length: MAX_WORDS }, (_, i) => `w${i}`), "new")).toBeUndefined();
   });
 });
 
