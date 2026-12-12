@@ -172,6 +172,8 @@ test.describe("in an English browser", () => {
     await page.keyboard.press("Enter");
     await expect(textarea).toHaveValue("ذهبت إلى المدرسه في الرياظ");
     expect(await activeId(page)).toBe("textarea");
+    // The caret is after the whole fix, as typing it would leave it, though only its first letter was replaced.
+    expect(await textarea.evaluate((box: HTMLTextAreaElement) => [box.selectionStart, box.selectionEnd])).toEqual([8, 8]);
     expect((await ui(page)).card).toBeNull();
 
     await page.keyboard.press("Control+z");
@@ -211,6 +213,11 @@ test.describe("in an English browser", () => {
     await expect(paragraph).toHaveText("ذهبت إلى المدرسه في الرياظ");
     // Only the word changed: the bold, the space after it and the link are as they were.
     expect(await paragraph.innerHTML()).toBe(original.replace("<b>الى</b>", "<b>إلى</b>"));
+    // The caret is at the end of the bold word, so what is typed next follows the fix.
+    expect(await page.evaluate(() => {
+      const selection = getSelection();
+      return [selection?.isCollapsed, selection?.focusNode?.parentElement?.tagName, selection?.focusNode?.textContent, selection?.focusOffset];
+    })).toEqual([true, "B", "إلى", 3]);
 
     await page.keyboard.press("Control+z");
     await expect(paragraph).toHaveText("ذهبت الى المدرسه في الرياظ");

@@ -64,8 +64,9 @@ export class SuggestionUi {
     this.#card = element("div", { class: "card", role: "dialog", hidden: "" });
     this.#root.append(style, this.#list, this.#card);
 
-    // A click on the list or the card never takes focus or the selection from the field, and the page never sees
-    // the clicks, keys or focus changes inside: a page closing its own menus on an outside click stays as it is.
+    // A click on the list or the card never takes focus or the selection from the field, and these events stop at the
+    // shadow root, so the page's bubbling and target listeners never see clicks or keys inside: a page closing its own
+    // menus on an outside click stays as it is. Its capture listeners on window or document still see them first.
     for (const type of ["pointerdown", "mousedown"] as const) {
       this.#root.addEventListener(type, (event) => {
         event.preventDefault();

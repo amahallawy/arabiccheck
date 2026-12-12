@@ -9,6 +9,23 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Fix a mistake from a card: accept, ignore, or always ignore
+
+While a box you type in has suggestions, a short list of them sits under it,
+each as `typed → replacement`. Clicking one opens a card, in Arabic or
+English like the rest of the extension, that shows the word struck through,
+the fix, and what kind of mistake it is. **Accept** puts the fix in as if you
+had typed it, so Ctrl+Z undoes it, and bold, links and the spaces around the
+word stay as they were. **Ignore** stops that word being flagged in that box.
+**Always ignore** adds it to your own word list, so it is no longer flagged
+in any box or tab, and the list is still there after the browser restarts.
+Ctrl+Shift+. (Command+Shift+. on macOS) opens the card for the suggestion at
+the caret, with focus in it, so you can do all of this from the keyboard;
+Escape closes it and puts you back where you were typing. If an editor
+doesn't take a fix the way it should, the card says so (and asks you to check
+the text when the editor changed more than the word), and the extension
+stops checking that box until you reload the page. Underlines come in the next part and replace the list. (#54)
+
 ### The extension checks the boxes you type in, and leaves the rest alone
 
 The extension now checks text boxes, search boxes and rich editors (bold,

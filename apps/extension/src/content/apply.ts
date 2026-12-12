@@ -1,4 +1,4 @@
-// Accepting a suggestion (AgDR-0020, AgDR-0025): select the span, type the replacement with the browser's own
+// Accepting a suggestion (AgDR-0020, AgDR-0025): select the part of the span that differs, type its replacement with the browser's own
 // `insertText`, wait for the editor, then read the whole field back. Over a small interface, so each step can be
 // tested without a browser; `content.ts` passes the field.
 import type { Spanned } from "./edits.ts";
@@ -17,6 +17,8 @@ export interface ApplyTarget {
   joined(end: number): boolean;
   /** Focuses the field and selects this stretch of its text; false when it can't. */
   select(start: number, end: number): boolean;
+  /** Puts a collapsed caret at this offset, in the text before it. */
+  caret(at: number): void;
   /** Replaces the selection as typing would (`execCommand("insertText")`). */
   insert(text: string): void;
   /** Starts counting the writer's own input in the field; the function returned stops and gives the count. */
@@ -47,6 +49,41 @@ export function sameText(a: string, b: string): boolean {
   return true;
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The offsets in `text` where a grapheme cluster starts, and its end. */
+function clusterEdges(text: string): Set<number> {
+  const edges = new Set([text.length]);
+  for (const { index } of graphemes.segment(text)) edges.add(index);
+  return edges;
+}
+
+/**
+ * The part of the fix that differs: what typed and replacement share at the start and the end is left out, so the
+ * edit stays inside the word's own text. Replacing the whole text of a bold word or a link makes Firefox delete the
+ * space after it (AgDR-0025, Part E results). Each end is moved out to a grapheme cluster edge in both strings, as a
+ * selection between a letter and its diacritic corrupts the text in both browsers.
+ */
+export function narrow(fix: Fix): Fix {
+  const { typed, replacement } = fix;
+  if (typed === replacement) return fix;
+  const typedEdges = clusterEdges(typed);
+  const replacementEdges = clusterEdges(replacement);
+  const most = Math.min(typed.length, replacement.length);
+  let head = 0;
+  while (head < most && typed[head] === replacement[head]) head += 1;
+  while (head > 0 && !(typedEdges.has(head) && replacementEdges.has(head))) head -= 1;
+  let tail = 0;
+  while (tail < most - head && typed[typed.length - 1 - tail] === replacement[replacement.length - 1 - tail]) tail += 1;
+  while (tail > 0 && !(typedEdges.has(typed.length - tail) && replacementEdges.has(replacement.length - tail))) tail -= 1;
+  return {
+    start: fix.start + head,
+    end: fix.end - tail,
+    typed: typed.slice(head, typed.length - tail),
+    replacement: replacement.slice(head, replacement.length - tail),
+  };
+}
+
 /**
  * The stretch to select and the text to type. A space or no-break space right after the span is taken too and typed
  * again, since Firefox can delete a space that starts the next text node (AgDR-0020, Part A results); but only when
@@ -64,7 +101,8 @@ export function plan(text: string, fix: Fix, joined = true): { readonly start: n
 export async function applyFix(target: ApplyTarget, fix: Fix): Promise<Outcome> {
   const before = target.read();
   if (before.slice(fix.start, fix.end) !== fix.typed) return "stale";
-  const step = plan(before, fix, isSpace(before[fix.end]) && target.joined(fix.end));
+  const part = narrow(fix);
+  const step = plan(before, part, isSpace(before[part.end]) && target.joined(part.end));
   if (!target.select(step.start, step.end)) return "stale";
   target.insert(step.insert);
   // Counting starts after the insert: its own input event fires while insertText runs.
@@ -72,6 +110,10 @@ export async function applyFix(target: ApplyTarget, fix: Fix): Promise<Outcome> 
   await target.settle();
   if (stop() > 0) return "typed";
   const after = target.read();
-  if (sameText(after, before.slice(0, step.start) + step.insert + before.slice(step.end))) return "done";
+  if (sameText(after, before.slice(0, step.start) + step.insert + before.slice(step.end))) {
+    // The caret ends after the whole replacement, as typing it would leave it, not inside the word.
+    if (step.end < fix.end) target.caret(fix.start + fix.replacement.length);
+    return "done";
+  }
   return sameText(after, before) ? "reverted" : "changed";
 }

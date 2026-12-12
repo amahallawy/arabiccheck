@@ -54,15 +54,23 @@ what the design left open:
    tab. Only a frame whose document has focus and whose focused field has
    suggestions acts.
 4. **Accept** follows AgDR-0020: the field is read and reconciled first, and
-   the suggestion must still be shown with its typed text at its span. The
-   span, and a space or no-break space right after it, is selected;
+   the suggestion must still be shown with its typed text at its span. Only
+   the part of the span that differs from the replacement is selected (the
+   characters typed and replacement share at the start and the end are left
+   alone), widened to whole grapheme clusters so a letter is never split
+   from its diacritics (see Part E results), and a space or no-break space
+   right after it when it ends where the span does and joins it;
    `execCommand("insertText")` replaces it; after two animation frames and
    a task the field is read again. Equal to the expected text (a space and a
-   no-break space counting as one): done. A trusted `input` event after the
+   no-break space counting as one): done, and when only the start of the
+   word was replaced the caret moves to the end of the whole replacement, as
+   typing it would leave it. A trusted `input` event after the
    insert means the writer typed: nothing more. Back to the text before:
    "couldn't apply this here". Anything else: "the editor changed more than
    expected; check the text, and undo if needed". Both failures mark the
-   field unsupported. The extension never undoes anything itself.
+   field unsupported. The extension never undoes anything itself. While an
+   accept runs, neither the shortcut nor the list opens another card, so
+   its outcome is always judged.
 5. **Ignore** hides the word in that field and sends it with the field's
    later checks (Part D). **Always ignore** does the same at once, and sends
    `{ type: "add-word", word }` to the background, which adds it to `words`
@@ -78,7 +86,31 @@ what the design left open:
   when it continues the same run of text as the span (the same text node, or the next one with no element ending in
   between), which is the two-text-node case Firefox deleted a space in. Probed in Chromium with each shape; the e2e
   tests check the formatted region's exact markup after accepting the bold word and the link word.
+- **Firefox deletes the space after an element whose whole text is replaced (2026-12-12).** Checked in headless
+  Firefox 162 over WebDriver BiDi with the built extension: the card opens from `open-card`, Enter accepts and
+  Ctrl+Z undoes in the text box, Escape gives focus and the caret back, and always ignore writes `words`. But accepting
+  `الى` → `إلى` in `<b>الى</b> <a>المدرسه</a>` turned it into `<b>إلى</b><a>المدرسه</a>`: the space went. A probe of
+  `insertText` shapes in Firefox 162 and Chromium showed the cause and the fix:
+  - replacing the whole text of a bold word or a link loses the following space in Firefox (`teh` → `the` in
+    `<b>teh</b> cat` too); taking the space as well moves it into the bold word as a no-break space, and drops the
+    link in both browsers;
+  - replacing only the characters that differ (`ا` → `إ`, `ه` → `ة`) keeps the space, the bold and the link in both;
+  - an empty `insertText` over a selection deletes it, and one at a collapsed caret inserts, in both;
+  - a selection boundary between a letter and its diacritic corrupts the text: Chromium dropped the tanween of
+    `مدرسهٌ` and Firefox the fatha of `كَتب`. Boundaries are moved out to whole grapheme clusters
+    (`Intl.Segmenter`), in the typed text and in the replacement.
+
+  So accept now selects only the differing part. When the first and last characters both differ and the span fills
+  a whole element in Firefox, the space can still go; the read-back reports it as "changed" and the writer is asked to
+  check and undo. Left for later.
 - **The read-back sees text, not formatting.** A change an editor makes to formatting alone isn't detected.
+
+- **Review fixes (2026-12-12).** The code review of this part found no critical or high issue. Fixed from it and from
+  the Firefox check: the caret after a narrowed accept (above), the shortcut or list replacing a card whose accept was
+  still running (its failure then went unreported and the field stayed checked), and always ignore no longer adding
+  the word to the tab's list before the background has stored it: every field takes it from `storage.onChanged`,
+  and a word the list refuses (too long, the list full) stays ignored in its own field only. The list's buttons are
+  out of the Tab order (`tabindex="-1"`), so from the keyboard the card is reached by the shortcut alone until Part F.
 
 ## Consequences
 

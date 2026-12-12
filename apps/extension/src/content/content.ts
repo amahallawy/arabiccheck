@@ -310,6 +310,8 @@ function start(): Running {
   function ensureUi(): SuggestionUi {
     ui ??= new SuggestionUi(messages, {
       pick: (s) => {
+        // A card whose accept is still running keeps its place until that accept is judged (FR-014).
+        if (card?.busy === true) return;
         const field = focused === undefined ? undefined : still(focused);
         if (field !== undefined) openCard(field, s, false);
       },
@@ -378,7 +380,7 @@ function start(): Running {
 
   /** The shortcut: in the frame whose focused field has suggestions, the card for the one at the caret takes focus. */
   function openFromKeyboard(): boolean {
-    if (!document.hasFocus() || focused === undefined) return false;
+    if (!document.hasFocus() || focused === undefined || card?.busy === true) return false;
     const field = still(focused);
     if (field === undefined) return false;
     reconcile(field);
@@ -434,6 +436,19 @@ function start(): Running {
         selection.addRange(range);
         return true;
       },
+      caret(at) {
+        if (isTextBox(element)) {
+          element.setSelectionRange(at, at);
+          return;
+        }
+        // An end point: in the text before it, so a caret after a bold word stays in the bold, as after typing.
+        const map = buildTextMap(element, { display });
+        field.map = map;
+        const point = pointsOf(map, at, at)?.end;
+        const selection = doc.getSelection();
+        if (point === undefined || selection === null) return;
+        selection.collapse(point.node as unknown as Node, point.offset);
+      },
       insert(text) {
         // Deprecated, and still the only way that reaches editors as typing does, undo included (AgDR-0020).
         doc.execCommand("insertText", false, text);
@@ -481,11 +496,19 @@ function start(): Running {
     const word = open.suggestion.typed;
     open.field.checks.ignore(word);
     if (always) {
-      useWords([...new Set([...words, word])]);
+      // Every field hears the stored list through storage.onChanged; until then, and if the word can't be stored
+      // (too long, the list full), this field still ignores it.
       const message: AddWordMessage = { type: "add-word", word };
-      api.runtime.sendMessage(message).catch((error: unknown) => {
-        console.warn("ArabicCheck: couldn't save the word list:", error instanceof Error ? error.message : error);
-      });
+      api.runtime.sendMessage(message).then(
+        (reply: unknown) => {
+          if (!(typeof reply === "object" && reply !== null && (reply as { added?: unknown }).added === true) && !words.includes(word)) {
+            console.warn("ArabicCheck: the word list didn't take this word; it is ignored in this field only.");
+          }
+        },
+        (error: unknown) => {
+          console.warn("ArabicCheck: couldn't save the word list:", error instanceof Error ? error.message : error);
+        },
+      );
     }
     closeCard();
   }
