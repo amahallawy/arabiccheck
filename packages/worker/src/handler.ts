@@ -1,4 +1,4 @@
-import { mask, merge, runs, type Checker, type Lang, type Suggestion } from "@arabiccheck/core";
+import { isRelaxed, mask, merge, runs, type Checker, type Lang, type Suggestion } from "@arabiccheck/core";
 import type { CheckMessage, DeepResultMessage, FromWorker, InitMessage, ResultMessage, ToWorker } from "./protocol.js";
 
 /** How to load each language's checker, given the init message's folders. */
@@ -18,6 +18,13 @@ const fileOf = (message: string): { file?: string } => {
   const match = /\bload (\S+) from\b/.exec(message);
   return match?.[1] === undefined ? {} : { file: match[1] };
 };
+
+/**
+ * The suggestions a check keeps before merging: in relaxed, none that changes nothing but forms on the relaxed list
+ * (spec Story 6, AgDR-0028). Dropped before `merge`, so a dropped one never knocks out an overlapping one.
+ */
+const kept = (request: CheckMessage, found: readonly Suggestion[]): readonly Suggestion[] =>
+  request.mode === "relaxed" ? found.filter((s) => !isRelaxed(s.typed, s.replacement)) : found;
 
 /** A language's checker that ran on the text, and what its fast check found there. */
 interface Checked {
@@ -179,7 +186,7 @@ export function createHandler(
     if (isStale(job)) return job.resolve(); // a newer request of this session arrived while this one ran
     let suggestions: readonly Suggestion[] = [];
     try {
-      suggestions = merge(request.text, found, new Set(request.ignored ?? []));
+      suggestions = merge(request.text, kept(request, found), new Set(request.ignored ?? []));
     } catch (error) {
       // Still answer, so the page's check doesn't wait for a reply that never comes.
       for (const lang of LANGS) errors.push({ lang, message: `merging suggestions failed: ${messageOf(error)}` });
@@ -239,7 +246,7 @@ export function createHandler(
     }
     let suggestions: readonly Suggestion[] = [];
     try {
-      suggestions = merge(request.text, all, new Set(request.ignored ?? []));
+      suggestions = merge(request.text, kept(request, all), new Set(request.ignored ?? []));
     } catch (error) {
       for (const { lang } of deeper) errors.push({ lang, message: `merging suggestions failed: ${messageOf(error)}` });
     }

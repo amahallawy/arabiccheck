@@ -69,6 +69,21 @@
   "popupEnglish": { "message": "English", "description": "The language's name in the checkers' status." },
   "popupWordList": { "message": "Your word list", "description": "Link: opens the settings page with the word list." },
   "optionsTitle": { "message": "ArabicCheck settings", "description": "The settings page's title and heading." },
+  "optionsModeTitle": { "message": "How strict", "description": "Heading of the strict MSA / relaxed choice." },
+  "optionsModeLegend": {
+    "message": "Arabic corrections",
+    "description": "The group name of the strict MSA / relaxed choice, for screen readers."
+  },
+  "optionsStrict": { "message": "Strict MSA", "description": "Choice: suggest every correction." },
+  "optionsStrictHint": {
+    "message": "Suggests every correction. This is the default.",
+    "description": "What strict MSA does."
+  },
+  "optionsRelaxed": { "message": "Relaxed", "description": "Choice: leave alone the forms on the relaxed list." },
+  "optionsRelaxedHint": {
+    "message": "Leaves alone ي or ى at the end of a word, a plain ا for a hamza at the start of a word, other hamza seats inside a word (مسئول and مسؤول), and ه for ة at the end of a word.",
+    "description": "What relaxed leaves alone: the owner's relaxed list."
+  },
   "optionsWordsTitle": { "message": "Your word list", "description": "The word list's heading on the settings page." },
   "optionsWordsHelp": {
     "message": "Words on this list are never flagged. “Always ignore” on a suggestion adds its word here.",

@@ -6,7 +6,8 @@ export interface SetRun {
   readonly set: SetInfo;
   /**
    * The English checker's mode for this run: "careful" (what ships) or "balanced"; or
-   * "paragraphs", "careful" with the cases checked as ~100-word paragraphs (AgDR-0011).
+   * "paragraphs", "careful" with the cases checked as ~100-word paragraphs (AgDR-0011); or "relaxed", "careful" in the
+   * relaxed setting, scored as spec Story 6 scenario 3 says (AgDR-0028).
    */
   readonly config: string;
   /** Read from a local path given on the command line, never committed. */

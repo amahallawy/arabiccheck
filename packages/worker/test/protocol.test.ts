@@ -25,6 +25,13 @@ describe("isToWorker", () => {
     expect(isToWorker({ type: "close", session: "3/1" })).toBe(true);
   });
 
+  it("accepts a check in strict or relaxed, and rejects any other mode (AgDR-0028)", () => {
+    expect(isToWorker({ type: "check", version: 1, text: "x", mode: "strict" })).toBe(true);
+    expect(isToWorker({ type: "check", version: 1, text: "x", mode: "relaxed" })).toBe(true);
+    expect(isToWorker({ type: "check", version: 1, text: "x", mode: "loose" })).toBe(false);
+    expect(isToWorker({ type: "check", version: 1, text: "x", mode: true })).toBe(false);
+  });
+
   it("rejects a malformed session, background flag or close", () => {
     expect(isToWorker({ type: "check", version: 1, text: "x", session: 3 })).toBe(false);
     expect(isToWorker({ type: "check", version: 1, text: "x", background: "yes" })).toBe(false);

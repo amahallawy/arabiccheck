@@ -94,6 +94,15 @@ describe("createHandler", () => {
     expect(results()[0]?.suggestions.map((s) => s.typed)).toEqual(["الى"]);
   });
 
+  it("in relaxed, drops suggestions that change only listed forms; strict and no mode keep them (AgDR-0028)", async () => {
+    const { handler, results } = setup();
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "form الى", mode: "relaxed" });
+    await handler.handle({ type: "check", version: 2, text: "form الى", mode: "strict" });
+    await handler.handle({ type: "check", version: 3, text: "form الى" });
+    expect(results().map((r) => r.suggestions.map((s) => s.typed))).toEqual([["form"], ["form", "الى"], ["form", "الى"]]);
+  });
+
   it("reports a failed load with the file it names, and keeps checking the other language", async () => {
     const { handler, posted, results } = setup({
       en: async () => {
@@ -329,6 +338,18 @@ describe("createHandler, deep checks (AgDR-0016)", () => {
     await handler.handle(INIT);
     await handler.handle({ type: "check", version: 1, text: "في التهار", ignored: ["التهار"] });
     expect(posted.find((m) => m.type === "deep-result")).toMatchObject({ suggestions: [] });
+  });
+
+  it("drops relaxed forms from the deep result too, keeping other mistakes (AgDR-0028)", async () => {
+    const { handler, posted } = withDeep("المدرسه", "المدرسة");
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "ذهبت الى المدرسه", mode: "relaxed" });
+    expect(posted.find((m) => m.type === "deep-result")).toMatchObject({ suggestions: [] });
+    const other = withDeep("التهار", "النهار");
+    await other.handler.handle(INIT);
+    await other.handler.handle({ type: "check", version: 1, text: "الى التهار", mode: "relaxed" });
+    const deep = other.posted.find((m): m is DeepResultMessage => m.type === "deep-result");
+    expect(deep?.suggestions.map((s) => s.replacement)).toEqual(["النهار"]);
   });
 
   it("stops a deep check that a newer check overtakes, and runs the newer one", async () => {

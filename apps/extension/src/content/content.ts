@@ -135,11 +135,22 @@ function start(): Running {
     render();
   }
 
-  const SETTINGS = ["enabled", "disabledHosts", "words"] as const;
+  /** Strict MSA or relaxed (AgDR-0028): every field takes it, and one it changed is checked again at once. */
+  let mode: Settings["mode"] = "strict";
+  function useMode(next: Settings["mode"]): void {
+    mode = next;
+    for (const ref of byId.values()) {
+      const field = ref.deref();
+      if (field?.checks.mode(mode) === true) send(field);
+    }
+  }
+
+  const SETTINGS = ["enabled", "disabledHosts", "words", "mode"] as const;
   function useSettings(next: Settings): void {
     const before = settings;
     settings = next;
     if (before === undefined || before.words.join("\n") !== next.words.join("\n")) useWords(next.words);
+    if (next.mode !== mode) useMode(next.mode);
     apply();
   }
   /** Changes heard before the first read answered: newer than what it may return, so laid over it. */
@@ -286,6 +297,7 @@ function start(): Running {
     const id = String(++nextId);
     const field: Field = { element, checks: new FieldChecks(id), map: undefined, timer: undefined, sentOn: -1, observer: undefined };
     field.checks.words(words);
+    field.checks.mode(mode);
     fields.set(element, field);
     byId.set(id, new WeakRef(field));
     if (!isTextBox(element)) {

@@ -8,6 +8,7 @@ npm run fetch-models                              # once: the models the runner 
 npm run eval                                      # score the seed sets below
 npm run eval -- --set eval/local/qalb-dev.jsonl   # also score a local set (never committed)
 npm run eval -- --json other-report.json          # write the report somewhere else
+npm run eval -- --relaxed                         # also score every set in the relaxed setting
 ```
 
 `npm run eval` builds the packages, then runs every case through the same worker
@@ -16,6 +17,8 @@ results are merged). English sets run twice: `careful`, which ships, and
 `balanced`, for comparison. Arabic sets run twice too:
 - one case at a time;
 - as `paragraphs`: consecutive cases joined by a space into paragraphs of about 100 words, each checked whole and then scored per case.
+
+With `--relaxed`, every set also runs once in the relaxed setting (spec Story 6, [AgDR-0028](../docs/agdr/AgDR-0028-relaxed.md)), one case at a time, as config `relaxed`. A mistake whose fix changes only forms on the relaxed list ([`docs/relaxed-list.md`](../docs/relaxed-list.md)) isn't counted as a mistake there, any change to such a word counts as a false alarm, and a change that differs from the expected word only by listed forms counts as a fix.
 
 The page checks a whole paragraph at once, and the Arabic model reads each sentence of it in a shared batch, so the paragraph run measures what the writer gets ([AgDR-0011](../docs/agdr/AgDR-0011-check-speed.md)). The runner prints a table and writes `eval/report.json`
 (gitignored); record the table in the PR that changes a checker.

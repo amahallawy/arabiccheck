@@ -12,6 +12,7 @@ export {
   type InitMessage,
   type LoadErrorMessage,
   type MessageTarget,
+  type Mode,
   type ReadyMessage,
   type ResultMessage,
   type StatusMessage,

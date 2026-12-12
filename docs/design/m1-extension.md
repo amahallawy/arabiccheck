@@ -10,7 +10,9 @@ and verified fetches), AgDR-0024 (Part D: fields, text maps,
 long text and open tabs), AgDR-0025 (Part E: the card, applying fixes and
 the word list), AgDR-0026 (Part F: drawing,
 following and clicking the underlines), AgDR-0027 (Part G: pausing on a
-switched-off site, the settings writer, the popup and options page)
+switched-off site, the settings writer, the popup and options page),
+AgDR-0028 (Part H: the relaxed list's rules, the relaxed drop, scoring both
+settings)
 
 The work is split into Parts A to I (end of this document), so that "Story"
 always means a story of the spec.
@@ -129,7 +131,11 @@ the package.
   "relaxed"`. In relaxed mode the handler drops suggestions matching a rule
   in `packages/core/src/relaxed.ts` before merging, so a dropped suggestion
   never knocks out an overlapping one. `npm run eval -- --relaxed` applies
-  the same rules and spec Story 6 scenario 3's scoring.
+  the same rules and spec Story 6 scenario 3's scoring. Part H (AgDR-0028):
+  the owner approved the list on 2026-12-13 (`docs/relaxed-list.md`); a
+  suggestion is relaxed when every letter that differs between the typed
+  and suggested words is a listed form at its place, in its direction, so a
+  listed difference with another mistake is still suggested.
 - **Verified fetches**: tinyfix and tinyfix-ar call the global `fetch`
   themselves and take no fetch option, so the worker replaces
   `globalThis.fetch` before any checker loads, the way `fixThreads` pins the

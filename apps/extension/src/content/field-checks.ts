@@ -40,8 +40,10 @@ export class FieldChecks {
   readonly #sent = new Map<number, Sent>();
   /** The version of the sweep check in flight; the next waits for its final answer. */
   #sweeping: number | undefined;
-  /** How many times a word left the word list: a check sent before the latest still ignored it. */
+  /** How many times a word left the word list or the mode changed: a check sent before the latest is out of date. */
   #removals = 0;
+  /** The relaxed setting (AgDR-0028): sent with every check. */
+  #relaxed = false;
   /** Where the latest edit left the caret, for a long text's paragraph when the caret isn't known. */
   #lastEdit = 0;
 
@@ -156,6 +158,19 @@ export class FieldChecks {
     return removed;
   }
 
+  /**
+   * Strict MSA or relaxed (AgDR-0028). True when it changed: every stretch of the text is owed a check again, in the
+   * new setting.
+   */
+  mode(mode: "strict" | "relaxed"): boolean {
+    const relaxed = mode === "relaxed";
+    if (relaxed === this.#relaxed) return false;
+    this.#relaxed = relaxed;
+    this.#checked = [];
+    this.#removals += 1;
+    return true;
+  }
+
   /** The connection to the host was lost: checks in flight won't answer, so none is waited for. */
   reset(): void {
     this.#sent.clear();
@@ -173,6 +188,7 @@ export class FieldChecks {
       text: this.#text.slice(range.start, range.end),
       ignored: [...new Set([...this.#ignored, ...this.#words])],
       ...(background ? { background: true } : {}),
+      ...(this.#relaxed ? { mode: "relaxed" as const } : {}),
     };
   }
 

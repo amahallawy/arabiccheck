@@ -52,6 +52,8 @@ describe("isSettingsWrite and its reply (AgDR-0025, AgDR-0027)", () => {
       { type: "remove-word", word: "teh" },
       { type: "set-enabled", enabled: false },
       { type: "set-site", host: "example.com", enabled: true },
+      { type: "set-mode", mode: "relaxed" },
+      { type: "set-mode", mode: "strict" },
     ]) {
       expect(isSettingsWrite(write), JSON.stringify(write)).toBe(true);
     }
@@ -67,6 +69,8 @@ describe("isSettingsWrite and its reply (AgDR-0025, AgDR-0027)", () => {
       { type: "set-enabled", enabled: "no" },
       { type: "set-site", host: "example.com" },
       { type: "set-site", enabled: true },
+      { type: "set-mode", mode: "loose" },
+      { type: "set-mode" },
       { type: "open-card" },
     ]) {
       expect(isSettingsWrite(other), JSON.stringify(other)).toBe(false);
@@ -144,6 +148,7 @@ describe("isToHost (AgDR-0023)", () => {
     expect(isToHost({ type: "keep-alive" })).toBe(true);
     expect(isToHost({ type: "check", field: "1", version: 1, text: "x" })).toBe(true);
     expect(isToHost({ type: "check", field: "1", version: 2, text: "x", ignored: ["a"], background: true })).toBe(true);
+    expect(isToHost({ type: "check", field: "1", version: 3, text: "x", mode: "relaxed" })).toBe(true);
   });
 
   it("refuses malformed checks and other messages", () => {
@@ -154,6 +159,8 @@ describe("isToHost (AgDR-0023)", () => {
       { type: "check", field: "1", version: 1 },
       { type: "check", field: "1", version: 1, text: "x", ignored: [1] },
       { type: "check", field: "1", version: 1, text: "x", background: 1 },
+      { type: "check", field: "1", version: 1, text: "x", mode: "strict" }, // strict is sent as no mode
+      { type: "check", field: "1", version: 1, text: "x", mode: "loose" },
       { type: "close", session: "1/1" },
     ]) {
       expect(isToHost(other), JSON.stringify(other)).toBe(false);

@@ -1,7 +1,7 @@
-// The settings' one writer (AgDR-0025, AgDR-0027). Content scripts send `add-word` ("always ignore" on a card); the
-// popup and options page send `add-word`, `remove-word`, `set-enabled` and `set-site`. The background applies them to
-// storage.local in one queue, so two writes at once lose neither; every content script and page hears the change
-// through `storage.onChanged`. Nothing is written to storage.sync (FR-009).
+// The settings' one writer (AgDR-0025, AgDR-0027, AgDR-0028). Content scripts send `add-word` ("always ignore" on a
+// card); the popup and options page send `add-word`, `remove-word`, `set-enabled`, `set-site` and `set-mode`. The
+// background applies them to storage.local in one queue, so two writes at once lose neither; every content script and
+// page hears the change through `storage.onChanged`. Nothing is written to storage.sync (FR-009).
 import { isSettingsWrite, type SettingsWrite, type SettingsWriteReply } from "../shared/messages.ts";
 import { addWord, parseSettings, removeWord, withSite } from "../shared/settings.ts";
 
@@ -30,7 +30,7 @@ export interface SettingsApi {
 
 /** The stored items a write changes, or undefined when it changes nothing. */
 async function itemsFor(api: SettingsApi, write: SettingsWrite): Promise<Record<string, unknown> | undefined> {
-  const settings = parseSettings(await api.storage.local.get(["enabled", "disabledHosts", "words"]));
+  const settings = parseSettings(await api.storage.local.get(["enabled", "disabledHosts", "words", "mode"]));
   switch (write.type) {
     case "add-word": {
       const words = addWord(settings.words, write.word);
@@ -46,6 +46,8 @@ async function itemsFor(api: SettingsApi, write: SettingsWrite): Promise<Record<
       const disabledHosts = withSite(settings.disabledHosts, write.host, write.enabled);
       return disabledHosts === undefined ? undefined : { disabledHosts };
     }
+    case "set-mode":
+      return settings.mode === write.mode ? undefined : { mode: write.mode };
   }
 }
 

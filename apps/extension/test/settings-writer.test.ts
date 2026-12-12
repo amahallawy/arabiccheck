@@ -91,6 +91,15 @@ describe("listenForSettings: the switches", () => {
     expect(store["disabledHosts"]).toEqual(["other.org"]);
   });
 
+  it("switches between strict MSA and relaxed from the options page (AgDR-0028)", async () => {
+    const { store, send } = fakeApi();
+    expect((await send({ type: "set-mode", mode: "relaxed" }, OPTIONS)).response).toEqual({ changed: true });
+    expect(store["mode"]).toBe("relaxed");
+    expect((await send({ type: "set-mode", mode: "relaxed" }, OPTIONS)).response).toEqual({ changed: false });
+    expect((await send({ type: "set-mode", mode: "strict" }, OPTIONS)).response).toEqual({ changed: true });
+    expect(store["mode"]).toBe("strict");
+  });
+
   it("refuses a host that can't be one", async () => {
     const { store, send } = fakeApi();
     expect((await send({ type: "set-site", host: "not a host", enabled: false }, POPUP)).response).toEqual({ changed: false });
@@ -115,6 +124,7 @@ describe("listenForSettings: senders", () => {
       { type: "remove-word", word: "teh" },
       { type: "set-enabled", enabled: false },
       { type: "set-site", host: "example.com", enabled: false },
+      { type: "set-mode", mode: "relaxed" },
     ]) {
       expect(await send(write, CONTENT), JSON.stringify(write)).toEqual({ result: undefined, response: undefined });
     }

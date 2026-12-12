@@ -90,11 +90,13 @@ describe("createHub", () => {
     a.send(check("1", 1));
     b.send(check("1", 1, { ignored: ["form"] }));
     a.send(check("2", 4, { background: true }));
+    b.send(check("3", 1, { mode: "relaxed" }));
     expect(workers).toHaveLength(1);
     expect(workers[0]?.sent.slice(1)).toEqual([
       { type: "check", version: 1, text: "text of 1", session: "1/1" },
       { type: "check", version: 1, text: "text of 1", session: "2/1", ignored: ["form"] },
       { type: "check", version: 4, text: "text of 2", session: "1/2#sweep", background: true },
+      { type: "check", version: 1, text: "text of 3", session: "2/3", mode: "relaxed" },
     ]);
   });
 

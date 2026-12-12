@@ -4,8 +4,8 @@ schema: 1
 updated: 2026-12-13
 goal: "M1: browser extension (Chrome, Edge, Firefox) that checks Arabic and English offline in text boxes and rich editors (#42)"
 due: 2026-12-31
-progress: 70
-progress_note: "M1 spec and design approved; Parts A (#50) to F (#55) done; Part G popup and options in review (#56). Parts H and I left"
+progress: 80
+progress_note: "M1 spec and design approved; Parts A (#50) to G (#56) done; Part H strict MSA / relaxed in review (#57). Part I (release) left"
 health: on-track
 blockers:
 next_release: "0.2.0"

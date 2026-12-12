@@ -1,12 +1,14 @@
 // npm run eval                         score the seed sets in eval/sets/ (sets.json)
 // npm run eval -- --set <file.jsonl>   also score a local set (QALB, ZAEBUC, …), never committed
 // npm run eval -- --json <path>        write the report somewhere other than eval/report.json
+// npm run eval -- --relaxed            also score every set in the relaxed setting (spec Story 6, AgDR-0028)
 //
 // Every case goes through the same worker handler the page uses (mask per language,
 // both checkers, merge), with the real models served from apps/playground/public/models/.
 // Arabic is scored after the deep check (AgDR-0016): what the page shows once it has finished.
 // English sets run twice: "careful" (what ships) and "balanced", for comparison. Arabic
-// sets run twice too: one case at a time, and as ~100-word "paragraphs", as the page checks.
+// sets run twice too: one case at a time, and as ~100-word "paragraphs", as the page checks. With --relaxed, every set
+// also runs once in the relaxed setting, one case at a time, scored as spec Story 6 scenario 3 says.
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,8 +30,8 @@ type Check = (text: string) => Promise<readonly Suggestion[]>;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SETS = join(ROOT, "eval", "sets");
 
-/** The product pipeline, in-process: the worker handler with both real checkers. */
-async function pipeline(baseUrl: string, mode: Mode): Promise<Check> {
+/** The product pipeline, in-process: the worker handler with both real checkers, in strict MSA or relaxed. */
+async function pipeline(baseUrl: string, mode: Mode, relaxed = false): Promise<Check> {
   const posted: FromWorker[] = [];
   const handler = createHandler(
     {
@@ -46,7 +48,7 @@ async function pipeline(baseUrl: string, mode: Mode): Promise<Check> {
   let version = 0;
   return async (text) => {
     version += 1;
-    await handler.handle({ type: "check", version, text });
+    await handler.handle({ type: "check", version, text, ...(relaxed ? { mode: "relaxed" as const } : {}) });
     const result = posted.find((m) => m.type === "result" && m.version === version);
     if (result?.type !== "result") throw new Error(`no result for check ${version}`);
     if (result.errors.length > 0) throw new Error(`check failed: ${result.errors.map((e) => `${e.lang}: ${e.message}`).join("; ")}`);
@@ -70,7 +72,7 @@ async function score(
   set: SetInfo,
   cases: readonly TestCase[],
   check: Check,
-  config: Mode | "paragraphs",
+  config: Mode | "paragraphs" | "relaxed",
   external: boolean,
   vocab: ReadonlySet<string>,
 ): Promise<SetRun> {
@@ -79,7 +81,7 @@ async function score(
   const events: TokenEvent[] = [];
   for (const paragraph of paragraphs(cases, config === "paragraphs" ? PARAGRAPH_WORDS : 0)) {
     for (const { testCase, suggestions } of perCase(paragraph, await check(paragraph.text))) {
-      const result = scoreCase(testCase, suggestions);
+      const result = scoreCase(testCase, suggestions, config === "relaxed");
       counts = addCounts(counts, result.counts);
       for (const e of result.events) {
         events.push(testCase.lang === "ar" && e.kind !== undefined ? { ...e, known: vocab.has(bareWord(e.typed)) } : e);
@@ -105,6 +107,7 @@ async function main(): Promise<void> {
     options: {
       set: { type: "string", multiple: true, default: [] },
       json: { type: "string", default: join(ROOT, "eval", "report.json") },
+      relaxed: { type: "boolean", default: false },
     },
   });
 
@@ -119,6 +122,7 @@ async function main(): Promise<void> {
   try {
     const careful = await pipeline(server.baseUrl, "careful");
     const balanced = await pipeline(server.baseUrl, "balanced");
+    const relaxed = values.relaxed ? await pipeline(server.baseUrl, "careful", true) : undefined;
     const vocab = await arabicVocabulary();
     const runs: SetRun[] = [];
     for (const { set, cases, external } of sets) {
@@ -127,6 +131,8 @@ async function main(): Promise<void> {
       if (cases.some((c) => c.lang === "en")) runs.push(await score(set, cases, balanced, "balanced", external, vocab));
       // Arabic is also checked as paragraphs, the way the page checks it (AgDR-0011).
       if (set.lang === "ar") runs.push(await score(set, cases, careful, "paragraphs", external, vocab));
+      // The relaxed setting, scored as spec Story 6 scenario 3 says (AgDR-0028).
+      if (relaxed !== undefined) runs.push(await score(set, cases, relaxed, "relaxed", external, vocab));
     }
     console.log(formatReport(runs));
     await writeFile(values.json, `${JSON.stringify(toJson(runs, new Date().toISOString()), null, 2)}\n`);

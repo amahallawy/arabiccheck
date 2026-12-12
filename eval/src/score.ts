@@ -1,4 +1,4 @@
-import type { Suggestion } from "@arabiccheck/core";
+import { isRelaxed, type Suggestion } from "@arabiccheck/core";
 import { errorKind, type ErrorKind } from "./kinds.ts";
 import { tokens, type TestCase } from "./sets.ts";
 
@@ -71,8 +71,19 @@ export function outputTokens(text: string, suggestions: readonly Suggestion[]): 
   return out;
 }
 
-/** Scores one case: per token, error = typed ≠ expected, changed = output ≠ typed. */
-export function scoreCase(testCase: TestCase, suggestions: readonly Suggestion[]): { counts: Counts; events: TokenEvent[] } {
+/**
+ * Scores one case: per token, error = typed ≠ expected, changed = output ≠ typed. `relaxed` scores as spec Story 6
+ * scenario 3 says (AgDR-0028): a token whose typed form differs from the expected one only by forms on the relaxed
+ * list is no mistake, so a change to it is a false alarm; and a change that differs from the expected form only by
+ * those forms is a fix.
+ */
+export function scoreCase(
+  testCase: TestCase,
+  suggestions: readonly Suggestion[],
+  relaxed = false,
+): { counts: Counts; events: TokenEvent[] } {
+  // `form` stands where `want` is expected: the same word, or in relaxed a listed form of it (typed against suggested).
+  const same = (form: string, want: string): boolean => form === want || (relaxed && isRelaxed(form, want));
   const typed = tokens(testCase.text);
   const expected = tokens(testCase.expected);
   if (typed.length !== expected.length) {
@@ -89,13 +100,13 @@ export function scoreCase(testCase: TestCase, suggestions: readonly Suggestion[]
   typed.forEach((word, index) => {
     const want = expected[index] ?? word;
     const got = output[index] ?? word;
-    const isError = word !== want;
+    const isError = !same(word, want);
     const changed = got !== word;
     if (isError) errors++;
     if (changed) changes++;
     let outcome: Outcome | undefined;
-    if (changed && got === want) outcome = "fixed";
-    else if (changed && !isError) outcome = "false-alarm";
+    if (changed && !isError) outcome = "false-alarm";
+    else if (changed && same(got, want)) outcome = "fixed";
     else if (changed) outcome = "wrong-fix";
     else if (isError) outcome = "missed";
     if (outcome === "fixed") correctFixes++;

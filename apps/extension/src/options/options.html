@@ -9,6 +9,26 @@
   </head>
   <body class="options">
     <h1 data-i18n="optionsTitle">ArabicCheck settings</h1>
+    <section aria-labelledby="mode-title">
+      <h2 id="mode-title" data-i18n="optionsModeTitle">How strict</h2>
+      <fieldset class="modes">
+        <legend data-i18n="optionsModeLegend">Arabic corrections</legend>
+        <label class="mode">
+          <input type="radio" name="mode" value="strict" />
+          <span>
+            <strong data-i18n="optionsStrict">Strict MSA</strong>
+            <span class="hint" data-i18n="optionsStrictHint">Suggests every correction. This is the default.</span>
+          </span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="relaxed" />
+          <span>
+            <strong data-i18n="optionsRelaxed">Relaxed</strong>
+            <span class="hint" data-i18n="optionsRelaxedHint">Leaves alone ي or ى at the end of a word, a plain ا for a hamza at the start of a word, other hamza seats inside a word (مسئول and مسؤول), and ه for ة at the end of a word.</span>
+          </span>
+        </label>
+      </fieldset>
+    </section>
     <section aria-labelledby="words-title">
       <h2 id="words-title" data-i18n="optionsWordsTitle">Your word list</h2>
       <p data-i18n="optionsWordsHelp">Words on this list are never flagged. "Always ignore" on a suggestion adds its word here.</p>

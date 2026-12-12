@@ -13,7 +13,10 @@ import { marked, marks } from "./ui.ts";
 // Only the calls these tests make, in the service worker.
 declare const chrome: {
   runtime: { sendMessage(message: unknown): Promise<unknown> };
-  storage: { sync: { get(keys: null): Promise<Record<string, unknown>> } };
+  storage: {
+    sync: { get(keys: null): Promise<Record<string, unknown>> };
+    local: { get(keys: string): Promise<Record<string, unknown>> };
+  };
 };
 
 /** How many checks the host has received: a count only. */
@@ -140,6 +143,34 @@ test("never flags a word added in the options page, and flags it again once remo
   expect(await synced(background)).toEqual({});
 });
 
+test("relaxed leaves the listed forms alone and still flags other mistakes; strict MSA flags them again (Story 6)", async ({
+  context,
+  background,
+  extensionId,
+  testPage,
+}) => {
+  const page = await context.newPage();
+  await page.goto(testPage);
+  await page.locator("#textarea").focus();
+  await marked(page, "#textarea", "الرياظ");
+  expect(await marks(page, "#textarea")).toEqual(["الى", "المدرسه", "الرياظ"]);
+
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options/options.html`);
+  await expect(options.locator('input[name="mode"][value="strict"]')).toBeChecked();
+  await options.locator('input[name="mode"][value="relaxed"]').check();
+  await expect.poll(() => background.evaluate(() => chrome.storage.local.get("mode"))).toEqual({ mode: "relaxed" });
+
+  await page.bringToFront();
+  await expect.poll(() => marks(page, "#textarea")).toEqual(["الرياظ"]);
+
+  await options.bringToFront();
+  await options.locator('input[name="mode"][value="strict"]').check();
+  await page.bringToFront();
+  await expect.poll(() => marks(page, "#textarea"), { timeout: 30_000 }).toEqual(["الى", "المدرسه", "الرياظ"]);
+  expect(await synced(background)).toEqual({});
+});
+
 test.describe("in Arabic", () => {
   test.use({ uiLanguage: "ar" });
 
@@ -153,7 +184,8 @@ test.describe("in Arabic", () => {
     const options = await context.newPage();
     await options.goto(`chrome-extension://${extensionId}/options/options.html`);
     await expect(options.locator("html")).toHaveAttribute("dir", "rtl");
-    await expect(options.locator("h2")).toHaveText("قائمة كلماتك");
+    await expect(options.locator("h2")).toHaveText(["مدى الصرامة", "قائمة كلماتك"]);
+    await expect(options.locator(".mode strong")).toHaveText(["الفصحى الصارمة", "مرن"]);
   });
 });
 

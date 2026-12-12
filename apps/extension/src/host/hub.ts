@@ -141,6 +141,7 @@ export function createHub(options: HubOptions): Hub {
           session,
           ...(message.ignored === undefined ? {} : { ignored: message.ignored }),
           ...(background ? { background: true } : {}),
+          ...(message.mode === "relaxed" ? { mode: "relaxed" } : {}),
         });
       });
       port.onDisconnect.addListener(() => {
