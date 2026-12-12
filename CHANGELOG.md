@@ -9,6 +9,12 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Release builds for Chrome, Edge and Firefox
+
+Each release now comes with a zip to install on Chrome and Edge, and one for
+Firefox (signed before the release is published), with their checksums.
+(#58)
+
 ### Choose strict MSA or relaxed
 
 The settings page now has a choice between **strict MSA**, which suggests
