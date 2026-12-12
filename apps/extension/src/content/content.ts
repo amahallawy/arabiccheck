@@ -7,7 +7,7 @@
 import { api } from "../shared/api.ts";
 import { isOpenCard, isPing, type AddWordMessage, type FromHost, type PongMessage, type PortCheck } from "../shared/messages.ts";
 import { parseSettings } from "../shared/settings.ts";
-import { applyFix, type ApplyTarget } from "./apply.ts";
+import { applyFix, type ApplyTarget, type Outcome } from "./apply.ts";
 import { failureText, follow, pick, type Box } from "./card-model.ts";
 import { SuggestionUi } from "./card.ts";
 import { FieldChecks, type Suggestion } from "./field-checks.ts";
@@ -476,14 +476,22 @@ function start(): Running {
     if (field === undefined || s === undefined) return closeCard();
     const keyboard = ui?.focused === true;
     open.busy = true;
-    const outcome = await applyFix(targetFor(field), s);
-    open.busy = false;
-    if (card !== open) return;
+    let outcome: Outcome;
+    try {
+      outcome = await applyFix(targetFor(field), s);
+    } finally {
+      open.busy = false;
+    }
     const failure = failureText(outcome, messages);
+    if (failure !== undefined) {
+      // The editor ignored the edit or changed more: this field is left alone until the page reloads (FR-014),
+      // even when the card was closed meanwhile.
+      unsupported.add(field.element);
+      drop(field);
+      render();
+    }
+    if (card !== open) return;
     if (failure === undefined) return closeCard();
-    // The editor ignored the edit or changed more: this field is left alone until the page reloads (FR-014).
-    unsupported.add(field.element);
-    drop(field);
     open.failed = true;
     ui?.showFailure(failure, keyboard);
     render();

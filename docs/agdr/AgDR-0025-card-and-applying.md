@@ -107,7 +107,9 @@ what the design left open:
 
 - **Review fixes (2026-12-12).** The code review of this part found no critical or high issue. Fixed from it and from
   the Firefox check: the caret after a narrowed accept (above), the shortcut or list replacing a card whose accept was
-  still running (its failure then went unreported and the field stayed checked), and always ignore no longer adding
+  still running (its failure then went unreported and the field stayed checked), a failed accept whose card was
+  closed meanwhile (Escape, a click elsewhere) now still marks its field unsupported, an accept that throws no longer
+  leaves the card busy, and always ignore no longer adding
   the word to the tab's list before the background has stored it: every field takes it from `storage.onChanged`,
   and a word the list refuses (too long, the list full) stays ignored in its own field only. The list's buttons are
   out of the Tab order (`tabindex="-1"`), so from the keyboard the card is reached by the shortcut alone until Part F.
