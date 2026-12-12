@@ -56,3 +56,30 @@ iframe {
 .cm-editor .editable {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
+
+/* Styled RTL fields (Part F): a different font, size, line height, word spacing, padding and
+   border, so a mirror that misses a property shows as drift. */
+textarea.styled,
+input.styled {
+  padding: 0.9rem 1.6rem 0.6rem 1.1rem;
+  border: 4px double #4a5568;
+  font-family: "Times New Roman", "Traditional Arabic", serif;
+  font-size: 1.4rem;
+  line-height: 2;
+  word-spacing: 0.15em;
+}
+
+input.styled {
+  inline-size: 60%;
+}
+
+/* A box that scrolls and cuts the textarea inside it. */
+.scroller {
+  block-size: 5rem;
+  overflow: auto;
+  border: 1px dashed #8a8f98;
+}
+
+.scroller textarea {
+  block-size: 9rem;
+}

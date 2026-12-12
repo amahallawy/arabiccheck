@@ -8,7 +8,8 @@ AgDR-0021 (build, browser APIs and packaging), AgDR-0022 (Part B: the
 skeleton's layout, ids and tests), AgDR-0023 (Part C: the host, sessions
 and verified fetches), AgDR-0024 (Part D: fields, text maps,
 long text and open tabs), AgDR-0025 (Part E: the card, applying fixes and
-the word list)
+the word list), AgDR-0026 (Part F: drawing,
+following and clicking the underlines)
 
 The work is split into Parts A to I (end of this document), so that "Story"
 always means a story of the spec.
@@ -212,21 +213,25 @@ the package.
   keeps the marks on the right characters through scrolling, wrapping and
   zoom.
 - **Text boxes**: an overlay. One closed shadow root on a host element
-  attached to `<html>` (or inside an open `<dialog>`, which is in the top
-  layer, when the field is in one) holds a mirror element and the
-  underlines. The mirror copies the field's text and the computed styles
+  attached to `<html>` holds, for each text box with suggestions, a mirror
+  element whose text is transparent and whose marks are drawn on the same
+  glyphs (AgDR-0026; a field in a modal `<dialog>`, in the top layer, isn't
+  marked yet). The mirror copies the field's text and the computed styles
   that affect layout (font, size, letter and word spacing, padding, border,
   direction, `white-space`, and the width without the scrollbar) and its
   scroll position. `Range.getClientRects()` on the mirror gives each
   suggestion's boxes, one per line, so RTL and mixed lines come out right.
   The overlay is clipped to the visible part of the field (its rect
-  intersected with its scrolling ancestors'). A `ResizeObserver`, scroll
-  listeners and a throttled `requestAnimationFrame` check of the field's
-  rect while it has focus keep it in place.
-- **Opening the card**: a click inside a text box is tested against the
-  overlay's own boxes; in a `contenteditable`, against the suggestions'
-  `Range`s via `caretPositionFromPoint` / `caretRangeFromPoint`. The page's
-  click handling is untouched unless the click lands on a suggestion.
+  intersected with its scrolling ancestors', and an input's content box,
+  where it cuts its text). A `ResizeObserver`, scroll and resize listeners,
+  a `requestAnimationFrame` check of the focused field's rect, and a check
+  of every drawn one four times a second keep it in place. An input's
+  padding box comes from its borders: Chromium gives its client metrics
+  against its inner editor (AgDR-0026, Part F results).
+- **Opening the card**: a click in a field is tested against its marks'
+  boxes: the mirror's spans in a text box, the suggestions' `Range`s in a
+  `contenteditable` (AgDR-0026). A hit opens the card under the mark without
+  taking focus; the page's own handling of the click is untouched.
 - **From the keyboard** (spec FR-003): a manifest command (suggested
   `Ctrl+Shift+Period`, `Command+Shift+Period` on macOS, changeable in the
   browser's shortcut settings) fires in the background, which relays it with
@@ -407,7 +412,7 @@ can be tested from the keyboard (AgDR-0025).
 
 **Part F — Underlines.** Highlights, the overlay, clipping and following,
 RTL and mixed lines, opening the card by click; the keyboard command, from
-Part E, keeps working.
+Part E, keeps working. Part E's list is removed (AgDR-0026).
 
 **Part G — Popup and options.** Per-site and global switch, status, pages
 extensions can't run on, site access, the word list, the mode control.

@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorsOf, expect, EXTENSION, test } from "./fixtures.ts";
+import { marked } from "./ui.ts";
 
 declare const chrome: {
   runtime: { sendMessage(message: unknown): Promise<unknown> };
@@ -161,7 +162,7 @@ test("puts itself into a page that was open before it was installed, without a r
   }
 });
 
-test("runs no main-thread task over 50 ms while typing in short, formatted and long fields (SC-003)", async ({ context, background, testPage }) => {
+test("runs no main-thread task over 50 ms while typing in short, formatted and long fields and drawing their marks (SC-003)", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.addInitScript(() => {
     const tasks: { start: number; duration: number }[] = [];
@@ -174,12 +175,16 @@ test("runs no main-thread task over 50 ms while typing in short, formatted and l
   await page.waitForTimeout(500); // the page's own load is not typing
   const from = await page.evaluate(() => performance.now());
 
-  for (const selector of ["#textarea", "#input", "#formatted", "#long"]) {
+  for (const selector of ["#textarea", "#input", "#styled-rtl", "#formatted", "#long"]) {
     await page.locator(selector).click();
     await page.keyboard.press("End");
     await page.keyboard.type(" ذهبت الى المدرسه and recieve it", { delay: 30 });
   }
   await expect.poll(() => checks(background), { timeout: 30_000 }).toBeGreaterThan(0);
+  // The marks are drawn while the page is measured (Part F); a text box's only while it shows.
+  await page.locator("#textarea").scrollIntoViewIfNeeded();
+  await marked(page, "#textarea", "الرياظ");
+  await marked(page, "#formatted", "recieve");
   await page.waitForTimeout(1_500); // answers arriving and the long text's sweep, while the page stays idle
 
   const tasks = await page.evaluate((from) => (window as unknown as { tasks: { start: number; duration: number }[] }).tasks.filter((t) => t.start >= from), from);

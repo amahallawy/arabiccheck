@@ -1,9 +1,9 @@
 // The content script: one classic script, in every frame (AgDR-0021). It answers the popup's ping (design, Popup),
 // finds the fields it may check when the writer focuses them, keeps each field's text map and shown suggestions in
 // step with every edit, and sends each field's text to the checker host 250 ms after the last edit (design, Fields
-// and text maps; AgDR-0023, AgDR-0024). It lists the focused field's suggestions, opens the card from the list or the
-// `open-card` shortcut, and applies, ignores or always ignores a suggestion (AgDR-0020, AgDR-0025). Part F draws the
-// underlines.
+// and text maps; AgDR-0023, AgDR-0024). It underlines every checked field's suggestions (AgDR-0026), opens the card
+// from a click on a mark or the `open-card` shortcut, and applies, ignores or always ignores a suggestion (AgDR-0020,
+// AgDR-0025).
 import { api } from "../shared/api.ts";
 import { isOpenCard, isPing, type AddWordMessage, type FromHost, type PongMessage, type PortCheck } from "../shared/messages.ts";
 import { parseSettings } from "../shared/settings.ts";
@@ -13,11 +13,11 @@ import { SuggestionUi } from "./card.ts";
 import { FieldChecks, type Suggestion } from "./field-checks.ts";
 import { describeField, isDocsInputFrame, isSupportedField, isVisible } from "./fields.ts";
 import { createHostClient } from "./host-client.ts";
+import { drawable, hit } from "./marks.ts";
 import { buildTextMap, offsetOf, pointsOf, type MapNode, type TextMap } from "./text-map.ts";
+import { Underlines, type Drawn } from "./underlines.ts";
 
 const DEBOUNCE_MS = 250;
-/** The most suggestions the list shows at once (it stands in for Part F's underlines). */
-const LIST_MAX = 20;
 
 /** One copy of the content script running in this frame. */
 interface Running {
@@ -85,8 +85,10 @@ function start(): Running {
   /** Fields where an accept failed: not checked again until the page reloads (FR-014). */
   const unsupported = new WeakSet<HTMLElement>();
   let ui: SuggestionUi | undefined;
+  let underlines: Underlines | undefined;
   let card: OpenCard | undefined;
   let renderQueued = false;
+  let placeQueued = false;
   const messages = { getMessage: (name: string): string => api.i18n.getMessage(name) };
   // Google Docs' hidden input frame never holds the writer's text; its own <iframe> says which it is.
   const docsInputFrame = isDocsInputFrame(window.frameElement?.getAttribute("class") ?? undefined);
@@ -302,19 +304,13 @@ function start(): Running {
     render();
   }
 
-  // ---- The list and the card (AgDR-0025) ----
+  // ---- The underlines and the card (AgDR-0025, AgDR-0026) ----
 
   const isUi = (target: EventTarget | null | undefined): boolean => ui !== undefined && target === ui.host;
   const boxOf = (rect: DOMRect): Box => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
 
   function ensureUi(): SuggestionUi {
     ui ??= new SuggestionUi(messages, {
-      pick: (s) => {
-        // A card whose accept is still running keeps its place until that accept is judged (FR-014).
-        if (card?.busy === true) return;
-        const field = focused === undefined ? undefined : still(focused);
-        if (field !== undefined) openCard(field, s, false);
-      },
       accept: () => void accept(),
       ignore: () => ignore(false),
       always: () => ignore(true),
@@ -323,7 +319,7 @@ function start(): Running {
     return ui;
   }
 
-  /** The list redraws once per frame at most, after the layout the browser does anyway. */
+  /** The marks redraw once per frame at most, after the layout the browser does anyway. */
   function render(): void {
     if (renderQueued || stopped) return;
     renderQueued = true;
@@ -340,21 +336,66 @@ function start(): Running {
       if (now === undefined) closeCard();
       else card.suggestion = now;
     }
-    const field = focused === undefined ? undefined : still(focused);
-    if (card !== undefined || field === undefined || field.checks.shown.length === 0) {
-      ui?.hideList();
-      return;
+    const drawn: Drawn[] = [];
+    for (const ref of byId.values()) {
+      const seen = ref.deref();
+      const field = seen === undefined || seen.checks.shown.length === 0 ? undefined : still(seen);
+      if (field === undefined) continue;
+      const { element } = field;
+      if (isTextBox(element)) drawn.push({ kind: "box", element, text: element.value, shown: field.checks.shown });
+      else drawn.push({ kind: "region", element, marks: rangesOf(field) });
     }
-    ensureUi().showList(boxOf(field.element.getBoundingClientRect()), field.checks.shown.slice(0, LIST_MAX));
+    // Nothing is added to the page until there is something to draw.
+    if (drawn.length > 0) underlines ??= new Underlines((sheet) => ensureUi().marks(sheet));
+    underlines?.draw(drawn);
+    underlines?.follow(focused?.element);
   }
 
-  /** Under the span in a region (its own box); under the field in a text box until Part F measures the span. */
+  /** Scrolling and resizing move text boxes' mirrors, once per frame at most. */
+  function place(): void {
+    if (placeQueued || stopped || underlines === undefined) return;
+    placeQueued = true;
+    requestAnimationFrame(() => {
+      placeQueued = false;
+      if (!stopped) underlines?.place();
+    });
+  }
+
+  /** Each drawable suggestion of a region as a DOM range, from one fresh text map. */
+  function rangesOf(field: Field): { readonly suggestion: Suggestion; readonly range: Range }[] {
+    const map = buildTextMap(field.element, { display });
+    field.map = map;
+    const out: { readonly suggestion: Suggestion; readonly range: Range }[] = [];
+    for (const suggestion of drawable(map.text, field.checks.shown)) {
+      const points = pointsOf(map, suggestion.start, suggestion.end);
+      if (points === undefined) continue;
+      const range = field.element.ownerDocument.createRange();
+      range.setStart(points.start.node as unknown as Node, points.start.offset);
+      range.setEnd(points.end.node as unknown as Node, points.end.offset);
+      out.push({ suggestion, range });
+    }
+    return out;
+  }
+
+  /** Under the span's mark (its first box), or under the field when the span isn't drawn. */
   function spanBox(field: Field, s: Suggestion): Box {
-    const fallback = boxOf(field.element.getBoundingClientRect());
-    if (isTextBox(field.element)) return fallback;
-    const range = rangeOf(field, s.start, s.end);
-    const rect = range?.getBoundingClientRect();
-    return rect === undefined || (rect.width === 0 && rect.height === 0) ? fallback : boxOf(rect);
+    const same = (d: Suggestion): boolean => d.start === s.start && d.end === s.end && d.typed === s.typed;
+    const box = underlines?.marksOf(field.element).find((mark) => same(mark.suggestion))?.boxes[0];
+    if (box !== undefined) return box;
+    if (!isTextBox(field.element)) {
+      const rect = rangeOf(field, s.start, s.end)?.getBoundingClientRect();
+      if (rect !== undefined && (rect.width > 0 || rect.height > 0)) return boxOf(rect);
+    }
+    return boxOf(field.element.getBoundingClientRect());
+  }
+
+  /** The checked field an event's target is in: the field itself, or an element inside a region. */
+  function fieldAt(target: EventTarget | undefined): Field | undefined {
+    for (let node = target instanceof Node ? target : null; node !== null; node = node.parentNode) {
+      const field = node instanceof HTMLElement ? fields.get(node) : undefined;
+      if (field !== undefined) return field;
+    }
+    return undefined;
   }
 
   /** A stretch of a region's text as a DOM range, from a fresh text map. */
@@ -369,13 +410,11 @@ function start(): Running {
     return range;
   }
 
-  function openCard(field: Field, s: Suggestion, keyboard: boolean): void {
+  function openCard(field: Field, s: Suggestion, keyboard: boolean, anchor?: Box): void {
     const selection = document.getSelection();
     const saved = keyboard && !isTextBox(field.element) && selection !== null && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : undefined;
     card = { field, suggestion: s, selection: saved, busy: false, failed: false };
-    const view = ensureUi();
-    view.hideList();
-    view.openCard(s, spanBox(field, s), keyboard);
+    ensureUi().openCard(s, anchor ?? spanBox(field, s), keyboard);
   }
 
   /** The shortcut: in the frame whose focused field has suggestions, the card for the one at the caret takes focus. */
@@ -543,6 +582,34 @@ function start(): Running {
     const target = event.composedPath()[0];
     if (card !== undefined && !isUi(target) && target !== card.field.element && !(target instanceof Node && card.field.element.contains(target))) closeCard();
   });
+  listen("click", (event) => {
+    // A click on a mark opens its card under it, without taking focus; anywhere else in that field closes the card.
+    // The page's own handling of the click is left as it is: the caret goes where the writer clicked.
+    if (!event.isTrusted || underlines === undefined) return;
+    const field = fieldAt(event.composedPath()[0]);
+    if (field === undefined || card?.busy === true) return;
+    const found = hit({ x: event.clientX, y: event.clientY }, underlines.marksOf(field.element));
+    if (found === undefined) {
+      if (card !== undefined && card.field === field && !card.failed) closeCard();
+      return;
+    }
+    const live = still(field);
+    if (live === undefined) return;
+    reconcile(live);
+    const s = follow(live.checks.shown, found.suggestion);
+    if (s !== undefined) openCard(live, s, false, found.box);
+  });
+  listen("scroll", place);
+  const onResize = (): void => {
+    if (!alive()) return running.stop();
+    place();
+  };
+  window.addEventListener("resize", onResize);
+  window.visualViewport?.addEventListener("resize", onResize);
+  cleanups.push(() => {
+    window.removeEventListener("resize", onResize);
+    window.visualViewport?.removeEventListener("resize", onResize);
+  });
   listen("keydown", (event) => {
     // Escape in the field closes a card opened by mouse; one opened by the shortcut has focus and handles its own.
     if (card !== undefined && event.key === "Escape" && event.composedPath().includes(card.field.element)) closeCard();
@@ -575,6 +642,7 @@ function start(): Running {
       if (holder.__arabiccheckContent === running) delete holder.__arabiccheckContent;
       client.keepAlive(false);
       card = undefined;
+      underlines?.destroy();
       ui?.destroy();
       for (const ref of byId.values()) {
         const field = ref.deref();
