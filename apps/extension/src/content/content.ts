@@ -258,7 +258,10 @@ function start(): Running {
       field.observer = new MutationObserver(() => {
         if (!alive()) return running.stop();
         const live = still(field);
-        if (live !== undefined && !composing && reconcile(live)) later(live);
+        if (live === undefined || composing) return;
+        if (reconcile(live)) later(live);
+        // The same text in new nodes: the marks' ranges went with the old ones.
+        else if (underlines?.stale(live.element) === true) render();
       });
       field.observer.observe(element, { characterData: true, childList: true, subtree: true });
     }

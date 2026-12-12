@@ -8,7 +8,7 @@ import { activeId, attr, clickMark, findAll, hasClass, marked, marks, mirrorFor,
 
 const TEXT_BOXES = ["#textarea", "#input", "#search", "#styled-rtl", "#styled-input"];
 /** The share of a text's dark pixels that may differ between the field's text and its mirror's (see expectAligned). */
-const LIMIT = 0.2;
+const LIMIT = 0.1;
 
 /** Focuses each field in turn, so each is checked, then leaves focus on none of them. */
 async function checkAll(page: Page, selectors: readonly string[]): Promise<void> {
@@ -77,13 +77,29 @@ async function alignment(page: Page, selector: string): Promise<{ readonly ink: 
         return context.getImageData(0, 0, image.width, image.height);
       };
       const [first, second] = [await load(a), await load(b)];
+      // Brightness, not colour: the field's own text may get subpixel (coloured) anti-aliasing and the mirror's grey.
+      const light = (image: ImageData, x: number, y: number): number => {
+        if (x < 0 || y < 0 || x >= image.width || y >= image.height) return 255;
+        const i = (y * image.width + x) * 4;
+        return ((image.data[i] ?? 0) + (image.data[i + 1] ?? 0) + (image.data[i + 2] ?? 0)) / 3;
+      };
+      // A dark pixel with no dark-ish pixel within one pixel in the other image: glyphs drawn somewhere else. Each layer's
+      // text is snapped to the pixel grid its own way, so the same glyphs can sit up to a pixel apart; that doesn't count.
+      const dark = (image: ImageData, x: number, y: number): boolean => light(image, x, y) < 128;
+      const near = (image: ImageData, x: number, y: number): boolean => {
+        for (let j = -1; j <= 1; j += 1) for (let i = -1; i <= 1; i += 1) if (light(image, x + i, y + j) < 192) return true;
+        return false;
+      };
       let ink = 0;
       let differ = 0;
-      for (let i = 0; i < first.data.length; i += 4) {
-        // Brightness, not colour: the field's own text may get subpixel (coloured) anti-aliasing and the mirror's grey.
-        const light = (data: Uint8ClampedArray): number => ((data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0)) / 3;
-        if (light(first.data) < 140) ink += 1;
-        if (Math.abs(light(first.data) - light(second.data)) > 64) differ += 1;
+      for (let y = 0; y < first.height; y += 1) {
+        for (let x = 0; x < first.width; x += 1) {
+          if (dark(first, x, y)) {
+            ink += 1;
+            if (!near(second, x, y)) differ += 1;
+          }
+          if (dark(second, x, y) && !near(first, x, y)) differ += 1;
+        }
       }
       return { ink, differ };
     },
@@ -92,9 +108,9 @@ async function alignment(page: Page, selector: string): Promise<{ readonly ink: 
 }
 
 /**
- * The mirror lies on the field's glyphs: what differs is at most a fifth of the text's dark pixels. Measured on the test
- * page's text boxes: in place, 0 to 5% (the field's own text may be drawn with subpixel anti-aliasing, the mirror's in
- * grey); one pixel off in either direction, 85% or more.
+ * The mirror lies on the field's glyphs, within a pixel: the text pixels of either image with nothing within a pixel in
+ * the other are at most a tenth of the text. Measured on the test page's text boxes: in place, 0; one pixel off, under
+ * 1%; two pixels off in either direction, 21% or more.
  * Tried up to three times: a late answer (the deep check) can redraw the mirror between the two screenshots, while a
  * mirror that drifts fails every time.
  */
@@ -157,7 +173,7 @@ test("keeps them there when the field scrolls, resizes or moves, and when the pa
   await page.evaluate(() => window.scrollBy(0, 90));
   await expectAligned(page, "#textarea");
   await page.evaluate(() => document.querySelector("header")?.insertAdjacentHTML("beforeend", '<p style="block-size: 37px">grown</p>'));
-  await page.waitForTimeout(400); // the check for moves no event announced
+  await page.waitForTimeout(600); // the check for moves no event announced, every 250 ms
   await expectAligned(page, "#textarea");
   await expectAligned(page, "#styled-rtl");
 
@@ -170,6 +186,35 @@ test("keeps them there when the field scrolls, resizes or moves, and when the pa
   } finally {
     await session.send("Emulation.clearDeviceMetricsOverride");
   }
+});
+
+test("breaks lines as the field does when the page changes how text wraps (FR-002)", async ({ context, testPage }) => {
+  const page = await context.newPage();
+  await page.goto(testPage);
+  // Inherited from the page: the mirror sits in the extension's own shadow root and must copy them.
+  await page.addStyleTag({ content: "body { text-wrap: pretty; line-break: strict } #styled-rtl { text-wrap: balance; inline-size: 55% }" });
+  await page.locator("#styled-rtl").scrollIntoViewIfNeeded();
+  await checkAll(page, ["#styled-rtl"]);
+  await expect.poll(async () => (await marks(page, "#styled-rtl")).length, { timeout: 60_000 }).toBeGreaterThan(0);
+  await expectAligned(page, "#styled-rtl");
+});
+
+test("draws no marks over a field the page hides or scales, and none once it is removed", async ({ context, testPage }) => {
+  const page = await context.newPage();
+  await page.goto(testPage);
+  await checkAll(page, ["#textarea"]);
+  await marked(page, "#textarea", "الرياظ");
+  const mirrors = (): Promise<number> => withDom(page, async (root) => findAll(root, hasClass("mirror")).length);
+  const set = (style: string): Promise<void> => page.locator("#textarea").evaluate((element: HTMLElement, value) => element.setAttribute("style", value), style);
+
+  for (const style of ["visibility: hidden", "opacity: 0", "transform: scale(0.9)", "transform: rotate(3deg)"]) {
+    await set(style);
+    await expect.poll(() => marks(page, "#textarea"), { message: style }).toEqual([]);
+    await set("");
+    await expect.poll(() => marks(page, "#textarea"), { message: `after ${style}` }).toEqual(["الى", "المدرسه", "الرياظ"]);
+  }
+  await page.locator(".field:has(#textarea) .label, .field:has(#textarea) label").first().evaluate((label) => label.closest(".field")?.querySelector("#textarea")?.remove());
+  await expect.poll(mirrors).toBe(0);
 });
 
 test("cuts a text box's marks where a box that scrolls cuts the field", async ({ context, testPage }) => {

@@ -69,10 +69,24 @@ both browsers draw `::highlight()` with a wavy underline and a background.
 - **The mirror needs the field's language.** The shadow host's `all: initial` drops the language Chromium uses to
   pick fonts and shaping; the mirror gets the field's own `lang`.
 - **The pixel test.** The field's own text can be drawn with subpixel (coloured) anti-aliasing while the mirror's is
-  grey, so the e2e tests compare brightness, not colour. On the test page's five text boxes, the share of text pixels
-  that differ is 0 to 5% in place, and 85% or more one pixel off in either direction; the tests allow 20%.
+  grey, and the browser snaps each layer's text to the pixel grid its own way, so the same glyphs can land up to a
+  pixel apart (snapping the mirror's content box to whole pixels fixed one field and broke the others). The e2e tests
+  count the text pixels of either screenshot with no text within a pixel in the other: 0 in place, under 1% one pixel
+  off, 21% or more two pixels off on the test page's five text boxes; they allow 10%. A mirror moved 2 px on purpose
+  fails (43%).
 - **Firefox 162** (WebDriver BiDi, the built extension): the highlight and the mirrors sit on the right glyphs in the
   plain, styled and overflowing fields, with the wavy underline and the background in both kinds of field.
+
+- **Review fixes.** No mirror over a field the page hides (`visibility`, `opacity: 0`, a hidden ancestor:
+  `checkVisibility`) or draws scaled or turned (its box differs from its layout size: a transform, CSS `zoom`), since
+  the mirror can't follow those and a wrong mark costs more than a missing one. The mirror also copies the line-breaking
+  properties a page can set on `body` and its text boxes inherit (`text-wrap-mode`, `text-wrap-style`, `line-break`,
+  and more). A region whose editor replaced its nodes with the same text is redrawn; a removed field's mirror goes on
+  the next check; the page's removal of the sheet or highlight is undone on the next check, not only on the next draw.
+- **Left for later.** Every field with marks is redrawn on each change to any of them, and the focused text box is
+  measured on every frame; fine on the test page (no task over 50 ms), not yet measured on pages with dozens of
+  fields. A field covered by the page's own overlay, a modal dialog's fields, and editors inside shadow roots get no
+  special handling.
 
 ## Consequences
 

@@ -82,7 +82,9 @@ export class Underlines {
       this.#interval = undefined;
     } else {
       this.#interval ??= setInterval(() => {
-        if (document.visibilityState === "visible") this.place();
+        if (document.visibilityState !== "visible") return;
+        this.place();
+        this.#keepStyle();
       }, CHECK_MS);
     }
     this.place();
@@ -90,7 +92,21 @@ export class Underlines {
 
   /** Moves the mirrors to their fields' place, scroll offsets and visible part; only those that moved change. */
   place(): void {
-    for (const mirror of this.#mirrors.values()) this.#place(mirror);
+    for (const [element, mirror] of this.#mirrors) {
+      // A field the page removed takes its mirror with it.
+      if (!element.isConnected) {
+        mirror.node.remove();
+        this.#resize.unobserve(element);
+        this.#mirrors.delete(element);
+        continue;
+      }
+      this.#place(mirror);
+    }
+  }
+
+  /** Whether a region's marks lost their place: an editor replaced the text they were on, even with the same text. */
+  stale(element: HTMLElement): boolean {
+    return (this.#regions.get(element) ?? []).some(({ range }) => range.collapsed || !range.startContainer.isConnected || !range.endContainer.isConnected);
   }
 
   /** While a drawn field has focus, its place is checked on every animation frame (it can move with no event). */
@@ -128,8 +144,12 @@ export class Underlines {
     this.#highlight.clear();
     this.#regions = new Map([...regions].map(([element, field]) => [element, field.marks]));
     for (const field of regions.values()) for (const { range } of field.marks) this.#highlight.add(range);
+    this.#keepStyle();
+  }
+
+  /** The page may replace its adopted sheets, or register another highlight under this name: both are put back. */
+  #keepStyle(): void {
     if (this.#highlight.size === 0) return;
-    // The page may replace its adopted sheets, or register another highlight under this name: both are put back.
     if (!document.adoptedStyleSheets.includes(this.#pageSheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, this.#pageSheet];
     if (CSS.highlights.get(HIGHLIGHT) !== this.#highlight) CSS.highlights.set(HIGHLIGHT, this.#highlight);
   }
@@ -182,10 +202,14 @@ export class Underlines {
     const rect = element.getBoundingClientRect();
     const box = paddingBox(metricsOf(element, rect));
     const visible = this.#visible(mirror);
-    const key = [box.left, box.top, box.right, box.bottom, element.scrollLeft, element.scrollTop, ...(visible === undefined ? [] : [visible.left, visible.top, visible.right, visible.bottom])];
+    // A mark in the wrong place costs more than a missing one: no mirror over a field the page hides, or one drawn
+    // scaled or turned (a transform or CSS zoom), which the mirror's own layout can't follow.
+    const shows = element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const scaled = Math.abs(rect.width - element.offsetWidth) > 1 || Math.abs(rect.height - element.offsetHeight) > 1;
+    const key = [box.left, box.top, box.right, box.bottom, element.scrollLeft, element.scrollTop, shows ? 1 : 0, scaled ? 1 : 0, ...(visible === undefined ? [] : [visible.left, visible.top, visible.right, visible.bottom])];
     if (samePlace(mirror.placed, key)) return;
     mirror.placed = key;
-    const inset = rect.width === 0 && rect.height === 0 ? undefined : insetFor(box, visible);
+    const inset = !shows || scaled || (rect.width === 0 && rect.height === 0) ? undefined : insetFor(box, visible);
     node.hidden = inset === undefined || mirror.marks.length === 0;
     if (node.hidden) return;
     node.style.left = `${box.left}px`;
