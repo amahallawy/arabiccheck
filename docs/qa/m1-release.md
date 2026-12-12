@@ -90,7 +90,7 @@ The first underlines within 3 seconds of the first keystroke.
 | Check | Result | Note |
 |---|---|---|
 | Unpacked size under 50 MB | measured: 46.5 MB (Chrome and Firefox builds) | main at 2b849b1 |
-| The background part under 300 MB with both languages and the deep check loaded, as the browser's task manager shows | measured: 297 / 297 / 307 MB private memory, **at the target and once over it** | Playwright's Chromium, Windows, main at 2b849b1: the extension process holding the checker host, after checking every field on the test page (the long text and the deep check included), read from Windows' process counters as in Part C, which read 264 MB with fewer fields (AgDR-0023). The owner decides whether this passes; read again in the task manager on the release build |
+| The background part under 300 MB with both languages and the deep check loaded, as the browser's task manager shows | measured: 297 / 297 / 307 MB private memory, at the target and once over it; **accepted by the owner for 0.2.0 (2026-12-13)** | Playwright's Chromium, Windows, main at 2b849b1: the extension process holding the checker host, after checking every field on the test page (the long text and the deep check included), read from Windows' process counters as in Part C, which read 264 MB with fewer fields (AgDR-0023). The 300 MB target stays for later releases; read again in the task manager on the release build |
 
 ## G. The release
 

@@ -60,7 +60,8 @@ it publishes and how, and how the manual QA pass is run and recorded.
 - **SC-004 memory**: 297, 297 and 307 MB private memory for the process
   holding the checker host, after checking every field on the test page.
   That is at the 300 MB target, and once over it; Part C read 264 MB with
-  fewer fields. Recorded in the QA checklist for the owner to decide.
+  fewer fields. The owner accepted it for 0.2.0 on PR #67 (2026-12-13); the
+  target stays for later releases.
 
 ## Review fixes
 
