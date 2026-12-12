@@ -27,7 +27,15 @@ export interface CheckMessage {
   readonly session?: string;
   /** Long-text sweep work, served only while no foreground check waits (AgDR-0018). */
   readonly background?: boolean;
+  /**
+   * "relaxed" drops suggestions that change nothing but forms on the relaxed list (spec Story 6, AgDR-0028). Left out,
+   * or "strict", every suggestion is kept, as in M0.
+   */
+  readonly mode?: Mode;
 }
+
+/** Strict MSA (the default) or relaxed (spec Story 6). */
+export type Mode = "strict" | "relaxed";
 
 /** Host → worker: a session ended (its port disconnected). Its queued work and its latest version are dropped. */
 export interface CloseMessage {
@@ -136,7 +144,8 @@ export function isToWorker(value: unknown): value is ToWorker {
       typeof value["text"] === "string" &&
       (value["ignored"] === undefined || isStringArray(value["ignored"])) &&
       isOptionalString(value["session"]) &&
-      (value["background"] === undefined || typeof value["background"] === "boolean")
+      (value["background"] === undefined || typeof value["background"] === "boolean") &&
+      (value["mode"] === undefined || value["mode"] === "strict" || value["mode"] === "relaxed")
     );
   }
   if (value["type"] === "close") return typeof value["session"] === "string";

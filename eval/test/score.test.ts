@@ -100,6 +100,38 @@ describe("scoreCase", () => {
   });
 });
 
+describe("scoreCase in relaxed (spec Story 6 scenario 3, AgDR-0028)", () => {
+  const text = "ذهبت الى المدرسه في الرياظ";
+  const expected = "ذهبت إلى المدرسة في الرياض";
+
+  it("leaves a mistake whose fix is on the relaxed list out of the mistakes, not counted as missed", () => {
+    const { counts, events } = scoreCase(testCase(text, expected), [at(text, "الرياظ", "الرياض")], true);
+    expect(counts).toMatchObject({ errors: 1, correctTokens: 4, changes: 1, correctFixes: 1, falseAlarms: 0, wrongFixes: 0 });
+    expect(events.map((e) => e.outcome)).toEqual(["fixed"]);
+  });
+
+  it("counts a change to a listed form as a false alarm", () => {
+    const { counts, events } = scoreCase(testCase(text, expected), [at(text, "الى", "إلى"), at(text, "المدرسه", "المدرسة")], true);
+    expect(counts).toMatchObject({ errors: 1, changes: 2, correctFixes: 0, falseAlarms: 2 });
+    expect(events.map((e) => [e.typed, e.outcome])).toEqual([
+      ["الى", "false-alarm"],
+      ["المدرسه", "false-alarm"],
+      ["الرياظ", "missed"],
+    ]);
+  });
+
+  it("counts as a fix a change that differs from the expected form only by listed forms", () => {
+    const mixed = "زرت المدرصه";
+    const { counts } = scoreCase(testCase(mixed, "زرت المدرسة"), [at(mixed, "المدرصه", "المدرسه")], true);
+    expect(counts).toMatchObject({ errors: 1, correctFixes: 1, wrongFixes: 0 });
+  });
+
+  it("scores strict as before", () => {
+    const { counts } = scoreCase(testCase(text, expected), [at(text, "الى", "إلى")]);
+    expect(counts).toMatchObject({ errors: 3, correctFixes: 1, falseAlarms: 0 });
+  });
+});
+
 describe("metrics", () => {
   it("computes precision, recall and false alarms per 1,000 correct words", () => {
     const counts = { tokens: 2000, errors: 100, correctTokens: 1900, changes: 80, correctFixes: 72, falseAlarms: 2, wrongFixes: 6 };

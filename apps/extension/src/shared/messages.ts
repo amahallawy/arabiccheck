@@ -49,8 +49,14 @@ export interface SetSiteMessage {
   readonly enabled: boolean;
 }
 
+/** Options page → background: strict MSA or relaxed (spec Story 6, AgDR-0028). */
+export interface SetModeMessage {
+  readonly type: "set-mode";
+  readonly mode: "strict" | "relaxed";
+}
+
 /** A change to the settings, applied by the background in one queue (AgDR-0027). */
-export type SettingsWrite = AddWordMessage | RemoveWordMessage | SetEnabledMessage | SetSiteMessage;
+export type SettingsWrite = AddWordMessage | RemoveWordMessage | SetEnabledMessage | SetSiteMessage | SetModeMessage;
 
 /** Background → writer: whether the write changed the stored settings. */
 export interface SettingsWriteReply {
@@ -94,6 +100,8 @@ export interface PortCheck {
   readonly ignored?: readonly string[];
   /** The long-text sweep (Part D): served after every field's foreground work. */
   readonly background?: boolean;
+  /** The relaxed setting (AgDR-0028); left out for strict MSA. */
+  readonly mode?: "relaxed";
 }
 
 /** Content script → host on the port, every 20 s while a supported field in a visible tab has focus (AgDR-0018). */
@@ -155,6 +163,8 @@ export function isSettingsWrite(value: unknown): value is SettingsWrite {
       return typeof value["enabled"] === "boolean";
     case "set-site":
       return typeof value["host"] === "string" && typeof value["enabled"] === "boolean";
+    case "set-mode":
+      return value["mode"] === "strict" || value["mode"] === "relaxed";
     default:
       return false;
   }
@@ -192,7 +202,8 @@ export function isToHost(value: unknown): value is ToHost {
     Number.isFinite(value["version"]) &&
     typeof value["text"] === "string" &&
     (value["ignored"] === undefined || (Array.isArray(value["ignored"]) && value["ignored"].every((w) => typeof w === "string"))) &&
-    (value["background"] === undefined || typeof value["background"] === "boolean")
+    (value["background"] === undefined || typeof value["background"] === "boolean") &&
+    (value["mode"] === undefined || value["mode"] === "relaxed")
   );
 }
 

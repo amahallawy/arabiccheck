@@ -1,10 +1,10 @@
 // The settings page (AgDR-0027): the word list, with a field to add a word and a Remove button for each. It follows
 // storage.onChanged, so a word added from a card shows at once. Writes go to the background, which stores them.
-// options-model.ts decides what can be added; Part H adds the strict MSA / relaxed choice.
+// options-model.ts decides what can be added. Above it, the choice between strict MSA and relaxed (AgDR-0028).
 import { api } from "../shared/api.ts";
 import { localize } from "../shared/localize.ts";
 import { isSettingsWriteReply, type SettingsWrite } from "../shared/messages.ts";
-import { parseSettings } from "../shared/settings.ts";
+import { isMode, parseSettings } from "../shared/settings.ts";
 import { candidate, shownWords } from "./options-model.ts";
 
 localize(document, api.i18n);
@@ -19,6 +19,12 @@ const input = element("word", HTMLInputElement);
 const problem = element("problem", HTMLParagraphElement);
 const list = element("words", HTMLUListElement);
 const empty = element("empty", HTMLParagraphElement);
+const modeBoxes = [...document.querySelectorAll<HTMLInputElement>('input[name="mode"]')];
+
+/** Ticks the stored mode's choice. */
+function drawMode(mode: string): void {
+  for (const box of modeBoxes) box.checked = box.value === mode;
+}
 
 let words: readonly string[] = [];
 
@@ -42,8 +48,10 @@ function draw(): void {
 }
 
 async function load(): Promise<void> {
-  words = parseSettings(await api.storage.local.get("words")).words;
+  const settings = parseSettings(await api.storage.local.get(["words", "mode"]));
+  words = settings.words;
   draw();
+  drawMode(settings.mode);
 }
 
 /** Sends a write to the background; true when it changed the list. */
@@ -71,6 +79,14 @@ form.addEventListener("submit", (event) => {
     else problem.textContent = api.i18n.getMessage("optionsNotSaved");
   });
 });
+for (const box of modeBoxes) {
+  box.addEventListener("change", () => {
+    const mode = box.value;
+    if (!box.checked || !isMode(mode)) return;
+    // Drawn again from storage after, so a refused write puts the choice back.
+    void write({ type: "set-mode", mode }).then(async () => drawMode(parseSettings(await api.storage.local.get("mode")).mode));
+  });
+}
 input.addEventListener("input", () => {
   problem.textContent = "";
 });
@@ -79,6 +95,7 @@ api.storage.onChanged.addListener((changes, area) => {
     words = parseSettings({ words: changes["words"]?.newValue }).words;
     draw();
   }
+  if (area === "local" && "mode" in changes) drawMode(parseSettings({ mode: changes["mode"]?.newValue }).mode);
 });
 
 void load();

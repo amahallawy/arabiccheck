@@ -165,6 +165,19 @@ describe("ignore", () => {
   });
 });
 
+describe("mode (AgDR-0028)", () => {
+  it("sends relaxed with every check once set, and nothing for strict", () => {
+    const checks = new FieldChecks("1", "ذهبت الى المدرسه");
+    expect(checks.check().mode).toBeUndefined();
+    expect(checks.mode("strict")).toBe(false); // already strict
+    expect(checks.mode("relaxed")).toBe(true);
+    expect(checks.check().mode).toBe("relaxed");
+    expect(checks.mode("relaxed")).toBe(false);
+    expect(checks.mode("strict")).toBe(true);
+    expect(checks.check().mode).toBeUndefined();
+  });
+});
+
 describe("long text", () => {
   const paragraphs = ["ذهبت الى المدرسه", "I got a letter form the bank", "في الرياظ امس"];
   const long = paragraphs.join("\n");
@@ -219,6 +232,22 @@ describe("long text", () => {
     const again = checks.check(0);
     expect(again.text).toBe(paragraphs[0]);
     expect(checks.sweep()?.text).toBe(paragraphs[1]); // owed again, "form" with it
+  });
+
+  it("sweeps every paragraph again, in the new setting, once the mode changes (AgDR-0028)", () => {
+    const checks = make();
+    checks.receive(answer(checks.check(0), []));
+    for (let sweep = checks.sweep(); sweep !== undefined; sweep = checks.sweep()) checks.receive(answer(sweep, []));
+    expect(checks.sweep()).toBeUndefined();
+    expect(checks.mode("relaxed")).toBe(true);
+    const swept: string[] = [];
+    checks.receive(answer(checks.check(0), []));
+    for (let sweep = checks.sweep(); sweep !== undefined; sweep = checks.sweep()) {
+      expect(sweep.mode).toBe("relaxed");
+      swept.push(sweep.text);
+      checks.receive(answer(sweep, []));
+    }
+    expect(swept).toEqual([paragraphs[1], paragraphs[2]]);
   });
 
   it("still owes a paragraph whose sweep was in flight when a word left the list (AgDR-0027)", () => {

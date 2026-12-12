@@ -1,5 +1,9 @@
 // The settings in storage.local, validated on every read (design, "Settings, popup and options").
-// Part B has the on/off switches, Part E the word list (AgDR-0025), Part G their writes (AgDR-0027); Part H adds `mode`.
+// Part B has the on/off switches, Part E the word list (AgDR-0025), Part G their writes (AgDR-0027), Part H `mode`
+// (AgDR-0028).
+
+/** Strict MSA suggests every correction; relaxed leaves alone the forms on the owner's list (spec Story 6). */
+export type Mode = "strict" | "relaxed";
 
 export interface Settings {
   /** Checking on everywhere (spec Story 5 scenario 2). */
@@ -8,9 +12,13 @@ export interface Settings {
   readonly disabledHosts: readonly string[];
   /** Words the writer chose to always ignore, exactly as typed, oldest first (spec FR-009, AgDR-0025). */
   readonly words: readonly string[];
+  /** Strict MSA (the default) or relaxed (spec Story 6, FR-011; AgDR-0028). */
+  readonly mode: Mode;
 }
 
-export const DEFAULT_SETTINGS: Settings = { enabled: true, disabledHosts: [], words: [] };
+export const DEFAULT_SETTINGS: Settings = { enabled: true, disabledHosts: [], words: [], mode: "strict" };
+
+export const isMode = (value: unknown): value is Mode => value === "strict" || value === "relaxed";
 
 /** The longest word the list takes, in UTF-16 code units. */
 export const MAX_WORD_LENGTH = 64;
@@ -69,7 +77,8 @@ export function parseSettings(stored: unknown): Settings {
   ];
   const listed = Array.isArray(raw["words"]) ? raw["words"] : DEFAULT_SETTINGS.words;
   const words = [...new Set(listed.filter(isListWord))].slice(0, MAX_WORDS);
-  return { enabled, disabledHosts, words };
+  const mode = isMode(raw["mode"]) ? raw["mode"] : DEFAULT_SETTINGS.mode;
+  return { enabled, disabledHosts, words, mode };
 }
 
 /** Whether boxes on a page with this host name are checked. A page without one (a local file) is off only when everything is. */

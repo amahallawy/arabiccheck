@@ -138,3 +138,39 @@ button {
   padding-block: 0.375rem;
   border-block-end: 1px solid color-mix(in srgb, currentColor 15%, transparent);
 }
+
+/* The options page's strict MSA / relaxed choice (AgDR-0028). */
+.modes {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.modes legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.mode input {
+  margin: 0.3rem 0 0;
+  flex: none;
+}
+
+.mode .hint {
+  display: block;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}

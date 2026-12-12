@@ -69,6 +69,21 @@
   "popupEnglish": { "message": "الإنجليزية", "description": "The language's name in the checkers' status." },
   "popupWordList": { "message": "قائمة كلماتك", "description": "Link: opens the settings page with the word list." },
   "optionsTitle": { "message": "إعدادات ArabicCheck", "description": "The settings page's title and heading." },
+  "optionsModeTitle": { "message": "مدى الصرامة", "description": "Heading of the strict MSA / relaxed choice." },
+  "optionsModeLegend": {
+    "message": "التصحيحات العربية",
+    "description": "The group name of the strict MSA / relaxed choice, for screen readers."
+  },
+  "optionsStrict": { "message": "الفصحى الصارمة", "description": "Choice: suggest every correction." },
+  "optionsStrictHint": {
+    "message": "يقترح كل تصحيح. هذا هو الإعداد الافتراضي.",
+    "description": "What strict MSA does."
+  },
+  "optionsRelaxed": { "message": "مرن", "description": "Choice: leave alone the forms on the relaxed list." },
+  "optionsRelaxedHint": {
+    "message": "لا يقترح تصحيح ي أو ى في آخر الكلمة، ولا ا بلا همزة في أول الكلمة أو بعد سابقة (الى، والى، الاسلام)، ولا اختلاف كرسي الهمزة داخل الكلمة (مسئول ومسؤول) أو في آخرها (شئ)، ولا ه بدل ة في آخر الكلمة.",
+    "description": "What relaxed leaves alone: the owner's relaxed list."
+  },
   "optionsWordsTitle": { "message": "قائمة كلماتك", "description": "The word list's heading on the settings page." },
   "optionsWordsHelp": {
     "message": "لا يُنبَّه أبدًا على الكلمات في هذه القائمة. يضيف «تجاهل دائمًا» في الاقتراح كلمته إلى هنا.",

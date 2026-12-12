@@ -13,39 +13,41 @@ import {
 } from "../src/shared/settings.ts";
 
 describe("parseSettings", () => {
-  it("gives the defaults for empty storage: on everywhere", () => {
-    expect(parseSettings({})).toEqual({ enabled: true, disabledHosts: [], words: [] });
+  it("gives the defaults for empty storage: on everywhere, strict MSA", () => {
+    expect(parseSettings({})).toEqual({ enabled: true, disabledHosts: [], words: [], mode: "strict" });
     expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings([])).toEqual(DEFAULT_SETTINGS);
   });
 
   it("keeps valid stored values", () => {
-    expect(parseSettings({ enabled: false, disabledHosts: ["mail.example.com", "localhost"] })).toEqual({
+    expect(parseSettings({ enabled: false, disabledHosts: ["mail.example.com", "localhost"], mode: "relaxed" })).toEqual({
       enabled: false,
       disabledHosts: ["mail.example.com", "localhost"],
       words: [],
+      mode: "relaxed",
     });
   });
 
   it("replaces each invalid value by its default, keeping the valid ones", () => {
-    expect(parseSettings({ enabled: "no", disabledHosts: ["a.example"] })).toEqual({
+    expect(parseSettings({ enabled: "no", disabledHosts: ["a.example"], mode: "loose" })).toEqual({
       enabled: true,
       disabledHosts: ["a.example"],
       words: [],
+      mode: "strict",
     });
-    expect(parseSettings({ enabled: false, disabledHosts: "a.example" })).toEqual({ enabled: false, disabledHosts: [], words: [] });
+    expect(parseSettings({ enabled: false, disabledHosts: "a.example" })).toEqual({ enabled: false, disabledHosts: [], words: [], mode: "strict" });
     expect(parseSettings({ words: "الى" }).words).toEqual([]);
   });
 
   it("normalizes host names, and drops entries that aren't one and repeats", () => {
     expect(
       parseSettings({ disabledHosts: ["Mail.Example.COM.", "mail.example.com", 7, "", "https://x.example/", "a b", "[::1]"] }),
-    ).toEqual({ enabled: true, disabledHosts: ["mail.example.com", "[::1]"], words: [] });
+    ).toEqual({ enabled: true, disabledHosts: ["mail.example.com", "[::1]"], words: [], mode: "strict" });
   });
 
   it("ignores keys it doesn't know", () => {
-    expect(parseSettings({ enabled: true, mode: "relaxed" })).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings({ enabled: true, theme: "dark" })).toEqual(DEFAULT_SETTINGS);
   });
 
   it("keeps the word list's words as typed, dropping repeats and entries that aren't words", () => {
