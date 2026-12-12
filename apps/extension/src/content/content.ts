@@ -3,10 +3,19 @@
 // step with every edit, and sends each field's text to the checker host 250 ms after the last edit (design, Fields
 // and text maps; AgDR-0023, AgDR-0024). It underlines every checked field's suggestions (AgDR-0026), opens the card
 // from a click on a mark or the `open-card` shortcut, and applies, ignores or always ignores a suggestion (AgDR-0020,
-// AgDR-0025).
+// AgDR-0025). It checks only where the settings say so, and pauses at once when its site, or everything, is switched
+// off (AgDR-0027).
 import { api } from "../shared/api.ts";
-import { isOpenCard, isPing, type AddWordMessage, type FromHost, type PongMessage, type PortCheck } from "../shared/messages.ts";
-import { parseSettings } from "../shared/settings.ts";
+import {
+  isOpenCard,
+  isPing,
+  isSettingsWriteReply,
+  type AddWordMessage,
+  type FromHost,
+  type PongMessage,
+  type PortCheck,
+} from "../shared/messages.ts";
+import { isCheckedOn, normalizeHost, parseSettings, type Settings } from "../shared/settings.ts";
 import { applyFix, type ApplyTarget, type Outcome } from "./apply.ts";
 import { failureText, follow, pick, type Box } from "./card-model.ts";
 import { SuggestionUi } from "./card.ts";
@@ -25,8 +34,6 @@ interface Running {
   alive(): boolean;
   /** Removes its listeners, observers and timers. */
   stop(): void;
-  /** The tab's top-level site, as the host last said (Part G's per-site switch). */
-  site(): string;
 }
 
 /** A field the writer has focused. */
@@ -76,7 +83,17 @@ function start(): Running {
   let nextId = 0;
   let connection = 0;
   let focused: Field | undefined;
-  let site = "";
+  /**
+   * The tab's top-level host name: the top frame knows its own; a frame on another origin can't read it and learns it
+   * from the host's `site` message, asked for on its first focused field (AgDR-0027). Empty for a page without one.
+   */
+  let site: string | undefined = window.top === window ? (normalizeHost(location.hostname) ?? "") : undefined;
+  /** A frame asked the host for its site. */
+  let askedSite = false;
+  /** The settings, once storage.local has answered: nothing is checked before. */
+  let settings: Settings | undefined;
+  /** Checking on here: settings read, site known, and neither it nor everything switched off. */
+  let checking = false;
   let warned = false;
   let stopped = false;
   let composing = false;
@@ -101,29 +118,47 @@ function start(): Running {
       return false;
     }
     if (!isPing(message)) return undefined;
-    const pong: PongMessage = { type: "pong" };
+    const pong: PongMessage = { type: "pong", host: site ?? "" };
     sendResponse(pong);
     return false;
   };
   api.runtime.onMessage.addListener(onMessage);
   cleanups.push(() => api.runtime.onMessage.removeListener(onMessage));
 
-  /** Every field ignores the word list's words; the list redraws. */
+  /** Every field ignores the word list's words; a field that lost one is checked again at once; the list redraws. */
   function useWords(next: readonly string[]): void {
     words = next;
-    for (const ref of byId.values()) ref.deref()?.checks.words(words);
+    for (const ref of byId.values()) {
+      const field = ref.deref();
+      if (field?.checks.words(words) === true) send(field);
+    }
     render();
   }
+
+  const SETTINGS = ["enabled", "disabledHosts", "words"] as const;
+  function useSettings(next: Settings): void {
+    const before = settings;
+    settings = next;
+    if (before === undefined || before.words.join("\n") !== next.words.join("\n")) useWords(next.words);
+    apply();
+  }
+  /** Changes heard before the first read answered: newer than what it may return, so laid over it. */
+  const early: Record<string, unknown> = {};
   api.storage.local
-    .get("words")
+    .get(SETTINGS)
     .then((stored) => {
-      if (!stopped) useWords(parseSettings(stored).words);
+      if (!stopped) useSettings(parseSettings({ ...stored, ...early }));
     })
-    .catch(() => undefined); // an orphaned copy's storage refuses; it stops at its next event
+    .catch((error: unknown) => {
+      // An orphaned copy's storage refuses, and it stops at its next event; a live one says why it never checks.
+      if (alive()) console.warn("ArabicCheck: couldn't read the settings:", error instanceof Error ? error.message : error);
+    });
   const onStorage = (changes: Readonly<Record<string, { readonly newValue?: unknown }>>, area: string): void => {
     if (!alive()) return running.stop();
-    const change = changes["words"];
-    if (area === "local" && change !== undefined) useWords(parseSettings({ words: change.newValue }).words);
+    if (area !== "local" || !SETTINGS.some((key) => key in changes)) return;
+    const merged: Record<string, unknown> = settings === undefined ? early : { ...settings };
+    for (const key of SETTINGS) if (key in changes) merged[key] = changes[key]?.newValue;
+    if (settings !== undefined) useSettings(parseSettings(merged));
   };
   api.storage.onChanged.addListener(onStorage);
   cleanups.push(() => api.storage.onChanged.removeListener(onStorage));
@@ -138,6 +173,7 @@ function start(): Running {
     onMessage: (message: FromHost) => {
       if (message.type === "site") {
         site = message.host;
+        apply();
       } else if (message.type === "checks-lost") {
         lost();
       } else if (message.type === "result" || message.type === "deep-result") {
@@ -155,7 +191,7 @@ function start(): Running {
 
   function post(check: PortCheck): void {
     client.check(check).catch((error: unknown) => {
-      // The host couldn't start; Part G's popup says why. Nothing is underlined meanwhile. Said once per page.
+      // The host couldn't start; the popup says why (AgDR-0027). Nothing is underlined meanwhile. Said once per page.
       if (!warned) console.warn("ArabicCheck:", error instanceof Error ? error.message : error);
       warned = true;
     });
@@ -276,6 +312,7 @@ function start(): Running {
    * the focused element when this copy started after it got focus (injected at install or update), asked once.
    */
   const known = (event: Event): Field | undefined => {
+    if (!checking) return undefined;
     const target = event.composedPath()[0];
     if (!(target instanceof HTMLElement)) return undefined;
     const field = fields.get(target);
@@ -291,6 +328,48 @@ function start(): Running {
     let active = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
     return active;
+  }
+
+  /** A frame's first focused field asks the host which site the tab is on; the `site` message turns checking on. */
+  function askSite(element: HTMLElement): void {
+    if (site !== undefined || askedSite || settings?.enabled !== true || !supported(element, true)) return;
+    askedSite = true;
+    client.connect().catch((error: unknown) => {
+      askedSite = false; // the next focus asks again
+      if (!warned) console.warn("ArabicCheck:", error instanceof Error ? error.message : error);
+      warned = true;
+    });
+  }
+
+  /** Pauses or resumes checking when the settings or the site change (AgDR-0027). */
+  function apply(): void {
+    const on = settings !== undefined && site !== undefined && isCheckedOn(settings, site);
+    if (!on && site === undefined) {
+      // A frame whose field had focus before the settings were read, or while everything was off, asks for its site now.
+      const active = deepActiveElement();
+      if (active instanceof HTMLElement) askSite(active);
+    }
+    if (on === checking || stopped) return;
+    checking = on;
+    if (on) {
+      // The focused field is checked at once; the others on their next focus or edit.
+      const active = deepActiveElement();
+      if (active instanceof HTMLElement) focus(fieldFor(active));
+      return;
+    }
+    // Off: nothing of the page is read or sent, and everything the extension drew goes.
+    if (card !== undefined) closeCard();
+    for (const ref of [...byId.values()]) {
+      const field = ref.deref();
+      if (field !== undefined) drop(field);
+    }
+    byId.clear();
+    focused = undefined;
+    keepAlive();
+    underlines?.destroy();
+    underlines = undefined;
+    ui?.destroy();
+    ui = undefined;
   }
 
   /** Firefox unloads its event page about 30 s after the last extension event; the port's messages keep it loaded. */
@@ -551,7 +630,7 @@ function start(): Running {
       const message: AddWordMessage = { type: "add-word", word };
       api.runtime.sendMessage(message).then(
         (reply: unknown) => {
-          if (!(typeof reply === "object" && reply !== null && (reply as { added?: unknown }).added === true) && !words.includes(word)) {
+          if (!(isSettingsWriteReply(reply) && reply.changed) && !words.includes(word)) {
             console.warn("ArabicCheck: the word list didn't take this word; it is ignored in this field only.");
           }
         },
@@ -571,7 +650,8 @@ function start(): Running {
     if (isUi(target)) return;
     if (card !== undefined && target !== card.field.element) closeCard();
     if (target instanceof HTMLElement) refused.delete(target);
-    focus(target instanceof HTMLElement ? fieldFor(target) : undefined);
+    if (!checking && target instanceof HTMLElement) askSite(target);
+    focus(target instanceof HTMLElement && checking ? fieldFor(target) : undefined);
   });
   listen("focusout", (event) => {
     composing = false;
@@ -638,7 +718,6 @@ function start(): Running {
 
   const running: Running = {
     alive,
-    site: () => site,
     stop() {
       if (stopped) return;
       stopped = true;

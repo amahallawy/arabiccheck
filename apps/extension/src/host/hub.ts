@@ -122,7 +122,10 @@ export function createHub(options: HubOptions): Hub {
       const id = String(++ports);
       const own = new Set<string>();
       open.add(port);
-      send(port, { type: "site", host: siteOf(port.sender?.tab?.url) });
+      // A tab whose URL the browser doesn't show the extension (site access withheld for it) has no known site: no
+      // message, so a frame in it stays paused rather than being checked on a site switched off (AgDR-0027).
+      const url = port.sender?.tab?.url;
+      if (url !== undefined) send(port, { type: "site", host: siteOf(url) });
       for (const status of statuses.values()) send(port, status);
       port.onMessage.addListener((message) => {
         if (!isToHost(message) || message.type === "keep-alive") return; // keep-alive only keeps Firefox's event page loaded

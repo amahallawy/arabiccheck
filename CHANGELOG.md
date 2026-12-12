@@ -9,6 +9,22 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Switch checking off for a site or everywhere, and keep your own word list
+
+The toolbar button now opens a small panel, in Arabic or English like the
+rest of the extension. It says whether the page you're on is checked, with a
+switch for that site and one for everywhere: switch either off and the
+underlines go at once and nothing more is checked there, in every open tab;
+switch it back on and the box you're in is checked again straight away. On a
+page the extension can't run on, such as the browser's own pages, the panel
+says so (and to reload the page if it's a web page). It also shows whether
+the Arabic and English checkers are ready, and if one couldn't load, says
+which and why. If the browser hasn't given the extension access to sites, the
+panel says so and has a button to ask for it. The settings page now holds
+your word list: add a word and it's never flagged, remove it and it's
+flagged again at once; words you "always ignore" from a card show up there.
+Your settings stay on this device and are never synced. (#56)
+
 ### Mistakes are underlined where you type them
 
 Words the checker flags now get a wavy red underline and a faint red

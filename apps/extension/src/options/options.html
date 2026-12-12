@@ -9,6 +9,17 @@
   </head>
   <body class="options">
     <h1 data-i18n="optionsTitle">ArabicCheck settings</h1>
-    <p data-i18n="optionsLater">Your word list and the choice between strict MSA and relaxed will appear here.</p>
+    <section aria-labelledby="words-title">
+      <h2 id="words-title" data-i18n="optionsWordsTitle">Your word list</h2>
+      <p data-i18n="optionsWordsHelp">Words on this list are never flagged. "Always ignore" on a suggestion adds its word here.</p>
+      <form id="add" class="add">
+        <label for="word" data-i18n="optionsAddLabel">Word</label>
+        <input id="word" type="text" dir="auto" autocomplete="off" spellcheck="false" />
+        <button type="submit" data-i18n="optionsAdd">Add</button>
+      </form>
+      <p id="problem" class="problem" role="status" aria-live="polite"></p>
+      <ul id="words" class="words"></ul>
+      <p id="empty" data-i18n="optionsEmpty" hidden>No words yet.</p>
+    </section>
   </body>
 </html>

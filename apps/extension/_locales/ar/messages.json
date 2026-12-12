@@ -14,11 +14,88 @@
     "message": "يدقّق العربية والإنجليزية على هذا الجهاز، ولا يغادره شيء مما تكتب.",
     "description": "The toolbar popup's line under the name."
   },
-  "optionsTitle": { "message": "إعدادات ArabicCheck", "description": "The settings page's title and heading." },
-  "optionsLater": {
-    "message": "ستظهر هنا قائمة كلماتك والاختيار بين الفصحى الصارمة والوضع المرن.",
-    "description": "The settings page before its settings exist."
+  "popupNoAccess": {
+    "message": "لا يملك ArabicCheck إذنًا بالوصول إلى هذا الموقع، فلا يستطيع التدقيق هنا.",
+    "description": "The popup when the browser withholds site access."
   },
+  "popupAllowAccess": {
+    "message": "اسمح على كل المواقع",
+    "description": "Button: ask the browser for access to every site."
+  },
+  "popupCantRun": {
+    "message": "لا يستطيع ArabicCheck العمل في هذه الصفحة. إن كانت صفحة ويب، فأعد تحميلها.",
+    "description": "The popup on a page extensions can't run on, or one open since before the extension."
+  },
+  "popupOffEverywhere": {
+    "message": "التدقيق متوقف في كل المواقع.",
+    "description": "The popup when checking is off everywhere."
+  },
+  "popupOffHere": {
+    "message": "التدقيق متوقف في $1.",
+    "description": "The popup when checking is off on this site. $1 is the site's host name."
+  },
+  "popupOn": {
+    "message": "التدقيق يعمل في هذه الصفحة.",
+    "description": "The popup on a page without a host name, such as a local file, that is checked."
+  },
+  "popupOnHere": {
+    "message": "التدقيق يعمل في $1.",
+    "description": "The popup when this site is checked. $1 is the site's host name."
+  },
+  "popupSiteSwitch": {
+    "message": "دقّق في $1",
+    "description": "Switch: checking on or off for this site. $1 is the site's host name."
+  },
+  "popupEverywhere": { "message": "دقّق في كل المواقع", "description": "Switch: checking on or off everywhere." },
+  "popupCheckers": { "message": "المدقّقات", "description": "Heading over each language's checker status." },
+  "popupNotStarted": {
+    "message": "تبدأ المدقّقات أول مرة تكتب فيها في مربع نص.",
+    "description": "The checkers' status before anything started them."
+  },
+  "popupReady": { "message": "$1: جاهز", "description": "A language's checker is ready. $1 is the language's name." },
+  "popupLoading": {
+    "message": "$1: قيد التحميل…",
+    "description": "A language's checker is still loading. $1 is the language's name."
+  },
+  "popupFailed": {
+    "message": "$1: تعذّر التحميل، فلا يُدقَّق. $2",
+    "description": "A language's checker failed to load. $1 is the language's name, $2 the reason (in English)."
+  },
+  "popupDeepFailed": {
+    "message": "$1: تعذّر تحميل التدقيق المعمّق، ولا يزال التدقيق السريع يعمل. $2",
+    "description": "A language's deep check failed to load. $1 is the language's name, $2 the reason (in English)."
+  },
+  "popupArabic": { "message": "العربية", "description": "The language's name in the checkers' status." },
+  "popupEnglish": { "message": "الإنجليزية", "description": "The language's name in the checkers' status." },
+  "popupWordList": { "message": "قائمة كلماتك", "description": "Link: opens the settings page with the word list." },
+  "optionsTitle": { "message": "إعدادات ArabicCheck", "description": "The settings page's title and heading." },
+  "optionsWordsTitle": { "message": "قائمة كلماتك", "description": "The word list's heading on the settings page." },
+  "optionsWordsHelp": {
+    "message": "لا يُنبَّه أبدًا على الكلمات في هذه القائمة. يضيف «تجاهل دائمًا» في الاقتراح كلمته إلى هنا.",
+    "description": "The word list's explanation."
+  },
+  "optionsAddLabel": { "message": "الكلمة", "description": "Label of the field for a word to add." },
+  "optionsAdd": { "message": "إضافة", "description": "Button: add the typed word to the list." },
+  "optionsRemove": { "message": "إزالة", "description": "Button: take this word off the list." },
+  "optionsRemoveWord": {
+    "message": "إزالة $1",
+    "description": "The Remove button's name for screen readers. $1 is the word."
+  },
+  "optionsEmpty": { "message": "لا كلمات بعد.", "description": "The word list when it is empty." },
+  "optionsTooLong": {
+    "message": "هذا أطول من أن يكون كلمة: 64 حرفًا على الأكثر.",
+    "description": "The typed word is longer than the list takes."
+  },
+  "optionsNotAWord": {
+    "message": "لا يمكن إضافة هذا إلى القائمة.",
+    "description": "The typed text has characters a word can't have."
+  },
+  "optionsListed": { "message": "هذه الكلمة في القائمة بالفعل.", "description": "The typed word is already listed." },
+  "optionsFull": {
+    "message": "القائمة ممتلئة: 5000 كلمة على الأكثر. أزل بعضها لتضيف غيرها.",
+    "description": "The list holds as many words as it can."
+  },
+  "optionsNotSaved": { "message": "تعذّر حفظ الكلمة. حاول مرة أخرى.", "description": "Saving the word failed." },
   "cardTitle": { "message": "اقتراح", "description": "The suggestion card's name for screen readers." },
   "cardAccept": { "message": "قبول", "description": "Button: replace the word with the suggestion." },
   "cardIgnore": { "message": "تجاهل", "description": "Button: stop showing this word's suggestion in this box." },

@@ -35,7 +35,9 @@ export default defineConfig({
         "apps/extension/src/content/card.ts",
         // The underlines' DOM layer; marks.ts (tested) decides what is drawn and where (AgDR-0026).
         "apps/extension/src/content/underlines.ts",
-        "apps/extension/src/{popup,options}/*.ts",
+        // The popup's and options page's DOM layers; popup-model.ts and options-model.ts (tested) decide what they show (AgDR-0027).
+        "apps/extension/src/popup/popup.ts",
+        "apps/extension/src/options/options.ts",
         "apps/extension/src/shared/api.ts",
         "apps/extension/src/shared/browser.d.ts",
         "eval/src/run.ts",

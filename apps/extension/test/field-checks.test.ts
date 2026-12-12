@@ -156,7 +156,8 @@ describe("ignore", () => {
     expect(next.ignored).toEqual(["المدرسه", "الى"]);
     checks.receive(answer(next, [found(next, "الى", "إلى")]));
     expect(checks.shown).toEqual([]);
-    checks.words([]);
+    expect(checks.words(["الى", "المدرسه"])).toBe(false); // the same list: nothing owed
+    expect(checks.words([])).toBe(true); // a word left the list: a check is owed
     expect(checks.check().ignored).toEqual(["المدرسه"]);
     const last = checks.check();
     checks.receive(answer(last, [found(last, "الى", "إلى")]));
@@ -205,6 +206,36 @@ describe("long text", () => {
     checks.receive(answer(second, [found(second, "الرياظ", "الرياض")]));
     expect(checks.sweep()).toBeUndefined(); // nothing owed
     expect(shown(checks)).toEqual(["الى", "form", "الرياظ"]);
+  });
+
+  it("sweeps every paragraph again once a word leaves the word list (AgDR-0027)", () => {
+    const checks = make();
+    checks.words(["form"]);
+    const caret = checks.check(0);
+    checks.receive(answer(caret, []));
+    for (let sweep = checks.sweep(); sweep !== undefined; sweep = checks.sweep()) checks.receive(answer(sweep, []));
+    expect(checks.sweep()).toBeUndefined(); // all checked
+    expect(checks.words([])).toBe(true);
+    const again = checks.check(0);
+    expect(again.text).toBe(paragraphs[0]);
+    expect(checks.sweep()?.text).toBe(paragraphs[1]); // owed again, "form" with it
+  });
+
+  it("still owes a paragraph whose sweep was in flight when a word left the list (AgDR-0027)", () => {
+    const checks = make();
+    checks.words(["form"]);
+    checks.receive(answer(checks.check(0), []));
+    const sweep = checks.sweep();
+    expect(sweep?.text).toBe(paragraphs[1]);
+    checks.words([]); // "form" leaves the list while that sweep is in flight
+    if (sweep === undefined) throw new Error("no sweep");
+    checks.receive(answer(sweep, [])); // answered with "form" still ignored
+    const swept: string[] = [];
+    for (let next = checks.sweep(); next !== undefined; next = checks.sweep()) {
+      swept.push(next.text);
+      checks.receive(answer(next, []));
+    }
+    expect(swept.sort()).toEqual([...paragraphs].sort()); // its paragraph too, with the new list
   });
 
   it("drops a sweep answer whose paragraph was edited meanwhile, and sweeps it again", () => {

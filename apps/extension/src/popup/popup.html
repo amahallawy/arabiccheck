@@ -9,6 +9,21 @@
   </head>
   <body class="popup">
     <h1 data-i18n="extName">ArabicCheck</h1>
-    <p data-i18n="popupPrivacy">Checks Arabic and English on this device. Nothing you type leaves it.</p>
+    <p id="state" role="status" aria-live="polite"></p>
+    <button id="access" type="button" hidden data-i18n="popupAllowAccess">Allow on all sites</button>
+    <div class="switches">
+      <label id="site-row" class="switch" hidden>
+        <input id="site" type="checkbox" role="switch" />
+        <span id="site-label"></span>
+      </label>
+      <label class="switch">
+        <input id="everywhere" type="checkbox" role="switch" />
+        <span data-i18n="popupEverywhere">Check everywhere</span>
+      </label>
+    </div>
+    <h2 data-i18n="popupCheckers">Checkers</h2>
+    <ul id="checkers" class="checkers"></ul>
+    <p><button id="options" type="button" class="link" data-i18n="popupWordList">Word list</button></p>
+    <p class="note" data-i18n="popupPrivacy">Checks Arabic and English on this device. Nothing you type leaves it.</p>
   </body>
 </html>
