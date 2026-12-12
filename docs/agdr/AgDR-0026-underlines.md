@@ -77,8 +77,9 @@ both browsers draw `::highlight()` with a wavy underline and a background.
 - **Firefox 162** (WebDriver BiDi, the built extension): the highlight and the mirrors sit on the right glyphs in the
   plain, styled and overflowing fields, with the wavy underline and the background in both kinds of field.
 
-- **Review fixes.** No mirror over a field the page hides (`visibility`, `opacity: 0`, a hidden ancestor:
-  `checkVisibility`) or draws scaled or turned (its box differs from its layout size: a transform, CSS `zoom`), since
+- **Review fixes.** No mirror over a field the page hides (`display: none` on it or an ancestor, `visibility`,
+  `opacity: 0` on it or an ancestor; spelled out, as `checkVisibility`'s option names changed after Chrome 120) or
+  draws scaled or turned (its box differs from its layout size, or `currentCSSZoom` isn't 1), since
   the mirror can't follow those and a wrong mark costs more than a missing one. The mirror also copies the line-breaking
   properties a page can set on `body` and its text boxes inherit (`text-wrap-mode`, `text-wrap-style`, `line-break`,
   and more). A region whose editor replaced its nodes with the same text is redrawn; a removed field's mirror goes on

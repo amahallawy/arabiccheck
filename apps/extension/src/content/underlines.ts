@@ -204,8 +204,9 @@ export class Underlines {
     const visible = this.#visible(mirror);
     // A mark in the wrong place costs more than a missing one: no mirror over a field the page hides, or one drawn
     // scaled or turned (a transform or CSS zoom), which the mirror's own layout can't follow.
-    const shows = element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-    const scaled = Math.abs(rect.width - element.offsetWidth) > 1 || Math.abs(rect.height - element.offsetHeight) > 1;
+    const shows = showsText(element);
+    const zoom = (element as Element & { readonly currentCSSZoom?: number }).currentCSSZoom ?? 1;
+    const scaled = zoom !== 1 || Math.abs(rect.width - element.offsetWidth) > 1 || Math.abs(rect.height - element.offsetHeight) > 1;
     const key = [box.left, box.top, box.right, box.bottom, element.scrollLeft, element.scrollTop, shows ? 1 : 0, scaled ? 1 : 0, ...(visible === undefined ? [] : [visible.left, visible.top, visible.right, visible.bottom])];
     if (samePlace(mirror.placed, key)) return;
     mirror.placed = key;
@@ -282,6 +283,17 @@ function copyStyle(from: HTMLInputElement | HTMLTextAreaElement, to: HTMLElement
     to.style.setProperty("overflow-wrap", "normal");
     to.style.setProperty("word-break", "normal");
   }
+}
+
+/**
+ * Whether the page shows the field's text: not under `display: none`, not `visibility: hidden` (inherited, so the
+ * field's own computed value says), and no ancestor at `opacity: 0`. Spelled out rather than with `checkVisibility`'s
+ * options, whose names changed after the oldest browsers the extension supports.
+ */
+function showsText(element: Element): boolean {
+  if (!element.checkVisibility() || getComputedStyle(element).visibility !== "visible") return false;
+  for (let node: Element | undefined = element; node !== undefined; node = parentOf(node)) if (getComputedStyle(node).opacity === "0") return false;
+  return true;
 }
 
 /** The ancestors (through shadow roots) whose overflow cuts what the field shows. */

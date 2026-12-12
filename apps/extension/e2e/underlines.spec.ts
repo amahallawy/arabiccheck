@@ -207,7 +207,7 @@ test("draws no marks over a field the page hides or scales, and none once it is 
   const mirrors = (): Promise<number> => withDom(page, async (root) => findAll(root, hasClass("mirror")).length);
   const set = (style: string): Promise<void> => page.locator("#textarea").evaluate((element: HTMLElement, value) => element.setAttribute("style", value), style);
 
-  for (const style of ["visibility: hidden", "opacity: 0", "transform: scale(0.9)", "transform: rotate(3deg)"]) {
+  for (const style of ["visibility: hidden", "opacity: 0", "transform: scale(0.9)", "transform: rotate(3deg)", "zoom: 1.2"]) {
     await set(style);
     await expect.poll(() => marks(page, "#textarea"), { message: style }).toEqual([]);
     await set("");

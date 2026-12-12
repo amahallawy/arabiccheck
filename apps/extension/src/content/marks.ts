@@ -121,7 +121,6 @@ export const MIRROR_PROPERTIES = [
   "line-break",
   "text-align-last",
   "text-justify",
-  "text-overflow",
   "text-autospace",
   "text-spacing-trim",
   "font-synthesis",
