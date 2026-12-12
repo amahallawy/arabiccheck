@@ -69,7 +69,27 @@ interface BrowserApi {
   };
   /** Background. */
   readonly tabs: {
-    query(query: Record<string, never>): Promise<readonly ExtensionTab[]>;
+    /** No properties: every tab. */
+    query(query: { readonly active?: boolean; readonly currentWindow?: boolean }): Promise<readonly ExtensionTab[]>;
+    /** To every frame of the tab; rejects when no frame listens (a page extensions can't run on). */
+    sendMessage(tabId: number, message: unknown): Promise<unknown>;
+  };
+  /** With the `storage` permission. */
+  readonly storage: {
+    /** Background, popup, options and content scripts (Chrome's default access level for `local`). */
+    readonly local: {
+      get(keys: string | readonly string[]): Promise<Record<string, unknown>>;
+      /** Written only by the background, popup and options (AgDR-0025). */
+      set(items: Record<string, unknown>): Promise<void>;
+    };
+    /** Any context that can read `local`. */
+    readonly onChanged: ExtensionEvent<
+      (changes: Readonly<Record<string, { readonly oldValue?: unknown; readonly newValue?: unknown }>>, areaName: string) => void
+    >;
+  };
+  /** Background: a shortcut from the manifest's `commands` (AgDR-0025). Firefox and Chrome both pass the active tab. */
+  readonly commands: {
+    readonly onCommand: ExtensionEvent<(command: string, tab?: ExtensionTab) => void>;
   };
   /** Background, with the `scripting` permission: runs `content.js` in tabs open before an install or update (AgDR-0024). */
   readonly scripting: {

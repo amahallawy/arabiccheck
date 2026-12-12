@@ -1,14 +1,32 @@
 // The settings in storage.local, validated on every read (design, "Settings, popup and options").
-// Part B has the on/off switches; Parts G and H add `words` and `mode`.
+// Part B has the on/off switches, Part E the word list (AgDR-0025); Part H adds `mode`.
 
 export interface Settings {
   /** Checking on everywhere (spec Story 5 scenario 2). */
   readonly enabled: boolean;
   /** Host names where checking is off, normalized, such as "mail.example.com" (Story 5 scenario 1). */
   readonly disabledHosts: readonly string[];
+  /** Words the writer chose to always ignore, exactly as typed, oldest first (spec FR-009, AgDR-0025). */
+  readonly words: readonly string[];
 }
 
-export const DEFAULT_SETTINGS: Settings = { enabled: true, disabledHosts: [] };
+export const DEFAULT_SETTINGS: Settings = { enabled: true, disabledHosts: [], words: [] };
+
+/** The longest word the list takes, in UTF-16 code units. */
+export const MAX_WORD_LENGTH = 64;
+/** The most words the list holds; once full, no more are added. */
+export const MAX_WORDS = 5000;
+
+/** Whether a string can go on the word list: 1 to 64 code units, no line break or other control character. */
+export function isListWord(word: unknown): word is string {
+  return typeof word === "string" && word.length > 0 && word.length <= MAX_WORD_LENGTH && !/\p{Cc}/u.test(word);
+}
+
+/** The list with `word` added, or undefined when it is already there, isn't a word, or the list is full. */
+export function addWord(words: readonly string[], word: string): readonly string[] | undefined {
+  if (!isListWord(word) || words.includes(word) || words.length >= MAX_WORDS) return undefined;
+  return [...words, word];
+}
 
 // Letters, digits and hyphens, plus `_`, which DNS allows and some sites' host names use.
 const LABEL = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/;
@@ -34,7 +52,9 @@ export function parseSettings(stored: unknown): Settings {
   const disabledHosts = [
     ...new Set(hosts.flatMap((host) => (typeof host === "string" ? (normalizeHost(host) ?? []) : []))),
   ];
-  return { enabled, disabledHosts };
+  const listed = Array.isArray(raw["words"]) ? raw["words"] : DEFAULT_SETTINGS.words;
+  const words = [...new Set(listed.filter(isListWord))].slice(0, MAX_WORDS);
+  return { enabled, disabledHosts, words };
 }
 
 /** Whether boxes on a page with this host name are checked. A page without one (a local file) is off only when everything is. */

@@ -7,7 +7,8 @@ suggestions are drawn), AgDR-0020 (how an accepted fix reaches the field),
 AgDR-0021 (build, browser APIs and packaging), AgDR-0022 (Part B: the
 skeleton's layout, ids and tests), AgDR-0023 (Part C: the host, sessions
 and verified fetches), AgDR-0024 (Part D: fields, text maps,
-long text and open tabs)
+long text and open tabs), AgDR-0025 (Part E: the card, applying fixes and
+the word list)
 
 The work is split into Parts A to I (end of this document), so that "Story"
 always means a story of the spec.
@@ -244,13 +245,20 @@ the package.
 - **Accepting**:
   1. Check that the field's text still has the typed word at the span (spec
      FR-004) and remember the whole text as `before`.
-  2. Focus the field and select the span (`setSelectionRange` in a text
-     box, the mapped `Range` in a `contenteditable`). If the character right
-     after the span is a space or a no-break space, even at the start of the
-     next text node, the selection takes it too and the replacement ends
-     with that same character: Firefox otherwise can delete it (AgDR-0020).
-  3. `document.execCommand("insertText", false, replacement)`. The caret
-     ends after the replacement, as when typing.
+  2. Focus the field and select only the part of the span that differs
+     from the replacement: the characters both share at the start and the
+     end stay, so `الى` → `إلى` selects `ا` alone. Each end moves out to a
+     whole grapheme cluster, so a letter is never split from its diacritics
+     (`setSelectionRange` in a text box, the mapped `Range` in a
+     `contenteditable`). If that part ends where the span does and the
+     character right after it is a space or a no-break space in the same
+     run of text (the same text node, or the next one with no element ending
+     in between), the selection takes it too and the inserted text ends with
+     that same character: Firefox otherwise can delete it (AgDR-0020). Across
+     the end of an element the space is left alone, as taking it drops a link
+     or moves the space into a bold word (AgDR-0025, Part E results).
+  3. `document.execCommand("insertText", false, text)` with that part's
+     replacement. The caret ends after it, as when typing.
   4. Read the field at once (`after`), then again once the editor has had
      time to re-render (two animation frames, then a task), watching for
      trusted `input` events and, in a `contenteditable`, DOM changes in
@@ -357,7 +365,7 @@ SC-004 is now **under 50 MB unpacked**, which the owner accepted on PR #49. The 
 | Risk | Mitigation |
 |---|---|
 | A rich editor ignores or reverts `execCommand("insertText")` (Chrome fires no `beforeinput` for it) | Part A: works in Gmail and the WordPress block editor on Chrome and Firefox; the read-back still turns a failure elsewhere into an unsupported field |
-| The browser changes text next to the fix (Firefox deleted a space in Gmail) | Part A: the selection takes a following space and puts it back; the read-back compares every character outside the span (AgDR-0020) |
+| The browser changes text next to the fix (Firefox deleted a space in Gmail, and after a bold word or link whose whole text was replaced) | Part A: the selection takes a following space in the same run of text and puts it back (AgDR-0020). Part E: only the characters that differ are replaced, so a bold word or link keeps its own text node and the space after it (AgDR-0025). The read-back compares every character outside the span |
 | Tabs already open when the extension is installed or updated have no content script on Chrome (Gmail needed a reload in Part A) | Part D injects the content script into every frame of open tabs on install and update, with the `scripting` permission; a copy orphaned by an update steps aside (AgDR-0024). A tab a browser won't let extensions script still needs a reload, which Part G's popup says. Firefox, with the page open before install: checked without a reload |
 | Firefox draws highlights without the underline | The faint background, which Firefox does draw |
 | The overlay drifts from a text box's text | The mirror copies every layout property; the test page has styled RTL fields; drift is a bug with a test |
@@ -394,10 +402,12 @@ to inject into tabs already open at install.
 **Part E — Card and applying fixes.** The card in Arabic and English, accept
 with the read-back, ignore, always ignore through the background; e2e for
 accept and undo. Opened from a plain list of suggestions until Part F draws
-underlines.
+underlines, and by the keyboard command, moved here from Part F so the card
+can be tested from the keyboard (AgDR-0025).
 
 **Part F — Underlines.** Highlights, the overlay, clipping and following,
-RTL and mixed lines, opening the card by click and by the keyboard command.
+RTL and mixed lines, opening the card by click; the keyboard command, from
+Part E, keeps working.
 
 **Part G — Popup and options.** Per-site and global switch, status, pages
 extensions can't run on, site access, the word list, the mode control.

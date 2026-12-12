@@ -28,6 +28,8 @@ export class FieldChecks {
   #text: string;
   #shown: readonly Suggestion[] = [];
   readonly #ignored = new Set<string>();
+  /** The writer's word list, ignored in every field (AgDR-0025). */
+  #words: ReadonlySet<string> = new Set();
   /** Stretches whose latest check answered with no edit to them since: the sweep owes no paragraph one of these equals. */
   #checked: readonly Spanned[] = [];
   #log: Logged[] = [];
@@ -119,7 +121,7 @@ export class FieldChecks {
     this.#prune();
     if (sent.background && edited) return false;
 
-    const fresh = items.filter((s) => !this.#ignored.has(s.typed) && this.#text.slice(s.start, s.end) === s.typed);
+    const fresh = items.filter((s) => !this.#ignored.has(s.typed) && !this.#words.has(s.typed) && this.#text.slice(s.start, s.end) === s.typed);
     const outside = this.#shown.filter((s) => s.end <= zone.start || s.start >= zone.end);
     this.#shown = [...outside, ...fresh].sort((a, b) => a.start - b.start);
     if (!edited) this.#checked = [...this.#checked.filter((c) => c.end <= zone.start || c.start >= zone.end), zone];
@@ -130,6 +132,12 @@ export class FieldChecks {
   ignore(word: string): void {
     this.#ignored.add(word);
     this.#shown = this.#shown.filter((s) => s.typed !== word);
+  }
+
+  /** The word list changed: its words are no longer shown, and every later check carries them in `ignored`. */
+  words(words: Iterable<string>): void {
+    this.#words = new Set(words);
+    this.#shown = this.#shown.filter((s) => !this.#words.has(s.typed));
   }
 
   /** The connection to the host was lost: checks in flight won't answer, so none is waited for. */
@@ -147,7 +155,7 @@ export class FieldChecks {
       field: this.field,
       version: this.#version,
       text: this.#text.slice(range.start, range.end),
-      ignored: [...this.#ignored],
+      ignored: [...new Set([...this.#ignored, ...this.#words])],
       ...(background ? { background: true } : {}),
     };
   }

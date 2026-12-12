@@ -31,6 +31,8 @@ export default defineConfig({
         "apps/extension/src/background/{background,chrome,firefox}.ts",
         "apps/extension/src/host/{host,checker.worker,verify-fetches}.ts",
         "apps/extension/src/content/content.ts",
+        // The card's DOM layer; card-model.ts (tested) decides what it shows and where (AgDR-0025).
+        "apps/extension/src/content/card.ts",
         "apps/extension/src/{popup,options}/*.ts",
         "apps/extension/src/shared/api.ts",
         "apps/extension/src/shared/browser.d.ts",
