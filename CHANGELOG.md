@@ -9,6 +9,18 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Mistakes are underlined where you type them
+
+Words the checker flags now get a wavy red underline and a faint red
+background, right on the word, in text boxes and in rich editors, in Arabic,
+English and mixed lines. The marks stay on their words when you scroll the
+box or the page, resize it, or zoom, and are cut off where the box or the
+page cuts the text. Click a marked word to open its card; the caret still
+goes where you clicked. The list under the box from the previous part is
+gone. Nothing is added inside the boxes you type in: pages and editors see
+the same text and the same elements as before. Boxes inside a dialog that
+covers the page get no marks yet. (#55)
+
 ### Fix a mistake from a card: accept, ignore, or always ignore
 
 While a box you type in has suggestions, a short list of them sits under it,

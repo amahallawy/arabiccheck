@@ -20,10 +20,6 @@
     "description": "The settings page before its settings exist."
   },
   "cardTitle": { "message": "Suggestion", "description": "The suggestion card's name for screen readers." },
-  "cardListTitle": {
-    "message": "ArabicCheck suggestions",
-    "description": "The list of suggestions under a box, for screen readers."
-  },
   "cardAccept": { "message": "Accept", "description": "Button: replace the word with the suggestion." },
   "cardIgnore": { "message": "Ignore", "description": "Button: stop showing this word's suggestion in this box." },
   "cardAlwaysIgnore": {

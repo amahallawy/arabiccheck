@@ -64,7 +64,27 @@ I got a letter from the bank and received it.</textarea>
           <textarea id="ignore" lang="ar" dir="rtl" rows="2">ذهبت الى البيت ثم الى المدرسه</textarea>
         </div>
 
+<div class="field">
+          <label for="styled-rtl">Styled RTL textarea: another font, size, line height, word spacing, padding and border; it scrolls (FR-002)</label>
+          <textarea id="styled-rtl" class="styled" lang="ar" dir="rtl" rows="3">ذهبت الى المدرسه في الرياظ مع اصدقائي
+وكان الجو جميل جدا ذلك اليوم
+ثم رجعنا الى البيت بعد الظهر
+وقرأت كتاب عن تاريخ المدرسه
+وكتبت رساله الى صديقي في الرياظ</textarea>
+        </div>
+
         <div class="field">
+          <label for="styled-input">Styled RTL input, longer than its box (FR-002)</label>
+          <input id="styled-input" class="styled" type="text" lang="ar" dir="rtl" value="ذهبت الى المدرسه في الرياظ ثم رجعت الى البيت وكتبت رساله الى صديقي في المدرسه" />
+        </div>
+
+        <div class="field">
+          <label for="clipped">Textarea in a box that scrolls: its marks are cut where the box cuts it</label>
+          <div class="scroller"><textarea id="clipped" lang="ar" dir="rtl" rows="5">ذهبت الى المدرسه في الرياظ
+وكتبت رساله الى صديقي في المدرسه</textarea></div>
+        </div>
+
+                <div class="field">
           <span class="label" id="long-label">Long text, over 2,000 characters: the paragraph being edited first, the rest swept after (design, Long text)</span>
           <div id="long" class="editable" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="long-label" lang="ar" dir="rtl">
             <p>ذهبت الى المدرسه في الصباح الباكر مع اخي الصغير، وكان الجو جميلا والشمس مشرقة فوق المدينة كلها.</p>
