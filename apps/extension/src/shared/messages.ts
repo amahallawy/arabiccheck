@@ -7,9 +7,10 @@ export interface PingMessage {
   readonly type: "ping";
 }
 
-/** Content script → popup: the answer to a ping. */
+/** Content script → popup: the answer to a ping, with the frame's host name (empty for a page without one). */
 export interface PongMessage {
   readonly type: "pong";
+  readonly host: string;
 }
 
 /**
@@ -23,10 +24,37 @@ export interface EnsureHostMessage {
 /** Background → content script: the answer to `ensure-host`. */
 export type EnsureHostReply = { readonly type: "host-ready" } | { readonly type: "host-error"; readonly message: string };
 
-/** Content script → background: always ignore this word, everywhere (spec FR-009, AgDR-0025). */
+/** Content script or options page → background: always ignore this word, everywhere (spec FR-009, AgDR-0025). */
 export interface AddWordMessage {
   readonly type: "add-word";
   readonly word: string;
+}
+
+/** Options page → background: take this word off the word list, so it is flagged again (AgDR-0027). */
+export interface RemoveWordMessage {
+  readonly type: "remove-word";
+  readonly word: string;
+}
+
+/** Popup → background: checking on or off everywhere (spec Story 5 scenario 2). */
+export interface SetEnabledMessage {
+  readonly type: "set-enabled";
+  readonly enabled: boolean;
+}
+
+/** Popup → background: checking on or off for one host name (spec Story 5 scenario 1). */
+export interface SetSiteMessage {
+  readonly type: "set-site";
+  readonly host: string;
+  readonly enabled: boolean;
+}
+
+/** A change to the settings, applied by the background in one queue (AgDR-0027). */
+export type SettingsWrite = AddWordMessage | RemoveWordMessage | SetEnabledMessage | SetSiteMessage;
+
+/** Background → writer: whether the write changed the stored settings. */
+export interface SettingsWriteReply {
+  readonly changed: boolean;
 }
 
 /**
@@ -112,8 +140,38 @@ export function isEnsureHost(value: unknown): value is EnsureHostMessage {
   return typeOf(value) === "ensure-host";
 }
 
-export function isAddWord(value: unknown): value is AddWordMessage {
-  return typeOf(value) === "add-word" && typeof (value as Record<string, unknown>)["word"] === "string";
+export function isPong(value: unknown): value is PongMessage {
+  return typeOf(value) === "pong" && typeof (value as Record<string, unknown>)["host"] === "string";
+}
+
+/** True for a well-formed settings write; anything else is ignored. */
+export function isSettingsWrite(value: unknown): value is SettingsWrite {
+  if (!isObject(value)) return false;
+  switch (value["type"]) {
+    case "add-word":
+    case "remove-word":
+      return typeof value["word"] === "string";
+    case "set-enabled":
+      return typeof value["enabled"] === "boolean";
+    case "set-site":
+      return typeof value["host"] === "string" && typeof value["enabled"] === "boolean";
+    default:
+      return false;
+  }
+}
+
+/** True for the background's answer to a settings write. */
+export function isSettingsWriteReply(value: unknown): value is SettingsWriteReply {
+  return isObject(value) && typeof value["changed"] === "boolean";
+}
+
+/** True for the checker host's answer to `status`. */
+export function isStatusReply(value: unknown): value is StatusReply {
+  return (
+    typeOf(value) === "status" &&
+    typeof (value as Record<string, unknown>)["started"] === "boolean" &&
+    Array.isArray((value as Record<string, unknown>)["statuses"])
+  );
 }
 
 export function isOpenCard(value: unknown): value is OpenCardMessage {

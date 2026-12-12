@@ -1,5 +1,5 @@
 // The settings in storage.local, validated on every read (design, "Settings, popup and options").
-// Part B has the on/off switches, Part E the word list (AgDR-0025); Part H adds `mode`.
+// Part B has the on/off switches, Part E the word list (AgDR-0025), Part G their writes (AgDR-0027); Part H adds `mode`.
 
 export interface Settings {
   /** Checking on everywhere (spec Story 5 scenario 2). */
@@ -26,6 +26,21 @@ export function isListWord(word: unknown): word is string {
 export function addWord(words: readonly string[], word: string): readonly string[] | undefined {
   if (!isListWord(word) || words.includes(word) || words.length >= MAX_WORDS) return undefined;
   return [...words, word];
+}
+
+/** The list without `word`, or undefined when it isn't there. */
+export function removeWord(words: readonly string[], word: string): readonly string[] | undefined {
+  return words.includes(word) ? words.filter((listed) => listed !== word) : undefined;
+}
+
+/**
+ * The off-list with `host` switched on (removed) or off (added), or undefined when it is already so or `host` can't
+ * be a host name.
+ */
+export function withSite(disabledHosts: readonly string[], host: string, on: boolean): readonly string[] | undefined {
+  const name = normalizeHost(host);
+  if (name === undefined || disabledHosts.includes(name) !== on) return undefined;
+  return on ? disabledHosts.filter((listed) => listed !== name) : [...disabledHosts, name];
 }
 
 // Letters, digits and hyphens, plus `_`, which DNS allows and some sites' host names use.

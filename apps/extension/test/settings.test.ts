@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { addWord, DEFAULT_SETTINGS, isCheckedOn, isListWord, MAX_WORD_LENGTH, MAX_WORDS, normalizeHost, parseSettings } from "../src/shared/settings.ts";
+import {
+  addWord,
+  DEFAULT_SETTINGS,
+  isCheckedOn,
+  isListWord,
+  MAX_WORD_LENGTH,
+  MAX_WORDS,
+  normalizeHost,
+  parseSettings,
+  removeWord,
+  withSite,
+} from "../src/shared/settings.ts";
 
 describe("parseSettings", () => {
   it("gives the defaults for empty storage: on everywhere", () => {
@@ -61,6 +72,29 @@ describe("the word list", () => {
     expect(addWord(["teh"], "teh")).toBeUndefined();
     expect(addWord([], "")).toBeUndefined();
     expect(addWord(Array.from({ length: MAX_WORDS }, (_, i) => `w${i}`), "new")).toBeUndefined();
+  });
+
+  it("removes a listed word, keeping the others' order, and nothing for one that isn't listed", () => {
+    expect(removeWord(["teh", "الى", "x"], "الى")).toEqual(["teh", "x"]);
+    expect(removeWord(["teh"], "الى")).toBeUndefined();
+    expect(removeWord(["إلى"], "الى")).toBeUndefined(); // exactly as typed, not normalized
+  });
+});
+
+describe("withSite (AgDR-0027)", () => {
+  it("adds a host switched off, normalized, at the end", () => {
+    expect(withSite(["a.com"], "Mail.Example.COM.", false)).toEqual(["a.com", "mail.example.com"]);
+  });
+
+  it("removes a host switched back on", () => {
+    expect(withSite(["a.com", "mail.example.com"], "MAIL.example.com", true)).toEqual(["a.com"]);
+  });
+
+  it("changes nothing when the host is already so, or can't be a host name", () => {
+    expect(withSite(["a.com"], "a.com", false)).toBeUndefined();
+    expect(withSite(["a.com"], "b.com", true)).toBeUndefined();
+    expect(withSite([], "not a host", false)).toBeUndefined();
+    expect(withSite([], "", false)).toBeUndefined();
   });
 });
 

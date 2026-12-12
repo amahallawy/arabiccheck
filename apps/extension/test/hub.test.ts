@@ -243,6 +243,13 @@ describe("createHub", () => {
     port.send({ type: "check", field: 1 });
     expect(hub.status().checks).toBe(2);
   });
+
+  it("sends no site when the tab's URL isn't shown, so a frame there stays paused (AgDR-0027)", () => {
+    const { hub } = setup();
+    const port = fakePort("check");
+    hub.connect(port);
+    expect(port.sites).toEqual([]);
+  });
 });
 
 describe("siteOf", () => {

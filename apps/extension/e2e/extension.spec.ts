@@ -8,7 +8,7 @@ declare const chrome: {
   runtime: { getManifest(): { version: string; manifest_version: number } };
   tabs: {
     query(info: object): Promise<{ id?: number; url?: string }[]>;
-    sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    sendMessage(tabId: number, message: unknown, options?: { frameId?: number }): Promise<unknown>;
   };
 };
 
@@ -27,12 +27,13 @@ test("runs its content script on the test page, which answers a ping", async ({ 
       const tab = (await chrome.tabs.query({})).find((each) => each.url === url);
       if (tab?.id === undefined) return "no tab";
       try {
-        return await chrome.tabs.sendMessage(tab.id, { type: "ping" });
+        return await chrome.tabs.sendMessage(tab.id, { type: "ping" }, { frameId: 0 });
       } catch (error) {
         return `no answer: ${String(error)}`;
       }
     }, url);
-  await expect.poll(() => ping(testPage)).toEqual({ type: "pong" });
+  // The top frame answers with its host name, for the popup's site switch (AgDR-0027).
+  await expect.poll(() => ping(testPage)).toEqual({ type: "pong", host: new URL(testPage).hostname });
   expect(errors).toEqual([]);
 });
 
@@ -84,7 +85,7 @@ test.describe("in a browser whose UI is Arabic", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await page.goto(`chrome-extension://${extensionId}/popup/popup.html`);
-    await expect(page.locator("p")).toHaveText("يدقّق العربية والإنجليزية على هذا الجهاز، ولا يغادره شيء مما تكتب.");
+    await expect(page.locator("p.note")).toHaveText("يدقّق العربية والإنجليزية على هذا الجهاز، ولا يغادره شيء مما تكتب.");
     expect(errors).toEqual([]);
   });
 });

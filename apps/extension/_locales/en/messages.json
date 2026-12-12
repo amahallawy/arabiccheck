@@ -14,11 +14,91 @@
     "message": "Checks Arabic and English on this device. Nothing you type leaves it.",
     "description": "The toolbar popup's line under the name."
   },
-  "optionsTitle": { "message": "ArabicCheck settings", "description": "The settings page's title and heading." },
-  "optionsLater": {
-    "message": "Your word list and the choice between strict MSA and relaxed will appear here.",
-    "description": "The settings page before its settings exist."
+  "popupNoAccess": {
+    "message": "ArabicCheck doesn't have access to this site, so it can't check here.",
+    "description": "The popup when the browser withholds site access."
   },
+  "popupAllowAccess": {
+    "message": "Allow on all sites",
+    "description": "Button: ask the browser for access to every site."
+  },
+  "popupCantRun": {
+    "message": "ArabicCheck can't run on this page. If it's a web page, reload it.",
+    "description": "The popup on a page extensions can't run on, or one open since before the extension."
+  },
+  "popupOffEverywhere": {
+    "message": "Checking is off everywhere.",
+    "description": "The popup when checking is off everywhere."
+  },
+  "popupOffHere": {
+    "message": "Checking is off on $1.",
+    "description": "The popup when checking is off on this site. $1 is the site's host name."
+  },
+  "popupOn": {
+    "message": "Checking this page.",
+    "description": "The popup on a page without a host name, such as a local file, that is checked."
+  },
+  "popupOnHere": {
+    "message": "Checking on $1.",
+    "description": "The popup when this site is checked. $1 is the site's host name."
+  },
+  "popupSiteSwitch": {
+    "message": "Check on $1",
+    "description": "Switch: checking on or off for this site. $1 is the site's host name."
+  },
+  "popupEverywhere": { "message": "Check everywhere", "description": "Switch: checking on or off everywhere." },
+  "popupCheckers": { "message": "Checkers", "description": "Heading over each language's checker status." },
+  "popupNotStarted": {
+    "message": "The checkers start the first time you type in a box.",
+    "description": "The checkers' status before anything started them."
+  },
+  "popupReady": { "message": "$1: ready", "description": "A language's checker is ready. $1 is the language's name." },
+  "popupLoading": {
+    "message": "$1: loading…",
+    "description": "A language's checker is still loading. $1 is the language's name."
+  },
+  "popupFailed": {
+    "message": "$1: couldn't load, so it isn't checked. $2",
+    "description": "A language's checker failed to load. $1 is the language's name, $2 the reason (in English)."
+  },
+  "popupDeepFailed": {
+    "message": "$1: the deeper check couldn't load; the quick check still works. $2",
+    "description": "A language's deep check failed to load. $1 is the language's name, $2 the reason (in English)."
+  },
+  "popupArabic": { "message": "Arabic", "description": "The language's name in the checkers' status." },
+  "popupEnglish": { "message": "English", "description": "The language's name in the checkers' status." },
+  "popupWordList": { "message": "Your word list", "description": "Link: opens the settings page with the word list." },
+  "optionsTitle": { "message": "ArabicCheck settings", "description": "The settings page's title and heading." },
+  "optionsWordsTitle": { "message": "Your word list", "description": "The word list's heading on the settings page." },
+  "optionsWordsHelp": {
+    "message": "Words on this list are never flagged. “Always ignore” on a suggestion adds its word here.",
+    "description": "The word list's explanation."
+  },
+  "optionsAddLabel": { "message": "Word", "description": "Label of the field for a word to add." },
+  "optionsAdd": { "message": "Add", "description": "Button: add the typed word to the list." },
+  "optionsRemove": { "message": "Remove", "description": "Button: take this word off the list." },
+  "optionsRemoveWord": {
+    "message": "Remove $1",
+    "description": "The Remove button's name for screen readers. $1 is the word."
+  },
+  "optionsEmpty": { "message": "No words yet.", "description": "The word list when it is empty." },
+  "optionsTooLong": {
+    "message": "That's too long for a word: 64 characters at most.",
+    "description": "The typed word is longer than the list takes."
+  },
+  "optionsNotAWord": {
+    "message": "That can't go on the list.",
+    "description": "The typed text has characters a word can't have."
+  },
+  "optionsListed": {
+    "message": "That word is already on the list.",
+    "description": "The typed word is already listed."
+  },
+  "optionsFull": {
+    "message": "The list is full: 5,000 words at most. Remove some to add more.",
+    "description": "The list holds as many words as it can."
+  },
+  "optionsNotSaved": { "message": "The word couldn't be saved. Try again.", "description": "Saving the word failed." },
   "cardTitle": { "message": "Suggestion", "description": "The suggestion card's name for screen readers." },
   "cardAccept": { "message": "Accept", "description": "Button: replace the word with the suggestion." },
   "cardIgnore": { "message": "Ignore", "description": "Button: stop showing this word's suggestion in this box." },

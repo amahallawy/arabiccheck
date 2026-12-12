@@ -13,6 +13,8 @@ interface Sent {
   readonly background: boolean;
   readonly seq: number;
   readonly range: Spanned;
+  /** How many times a word had left the word list when it was sent. */
+  readonly removals: number;
 }
 
 /** An edit, numbered, with the text it left, kept while a check sent before it may still answer. */
@@ -38,6 +40,8 @@ export class FieldChecks {
   readonly #sent = new Map<number, Sent>();
   /** The version of the sweep check in flight; the next waits for its final answer. */
   #sweeping: number | undefined;
+  /** How many times a word left the word list: a check sent before the latest still ignored it. */
+  #removals = 0;
   /** Where the latest edit left the caret, for a long text's paragraph when the caret isn't known. */
   #lastEdit = 0;
 
@@ -124,7 +128,8 @@ export class FieldChecks {
     const fresh = items.filter((s) => !this.#ignored.has(s.typed) && !this.#words.has(s.typed) && this.#text.slice(s.start, s.end) === s.typed);
     const outside = this.#shown.filter((s) => s.end <= zone.start || s.start >= zone.end);
     this.#shown = [...outside, ...fresh].sort((a, b) => a.start - b.start);
-    if (!edited) this.#checked = [...this.#checked.filter((c) => c.end <= zone.start || c.start >= zone.end), zone];
+    // A check sent before a word left the list ignored that word: its stretch is still owed a check.
+    if (!edited && sent.removals === this.#removals) this.#checked = [...this.#checked.filter((c) => c.end <= zone.start || c.start >= zone.end), zone];
     return true;
   }
 
@@ -134,10 +139,21 @@ export class FieldChecks {
     this.#shown = this.#shown.filter((s) => s.typed !== word);
   }
 
-  /** The word list changed: its words are no longer shown, and every later check carries them in `ignored`. */
-  words(words: Iterable<string>): void {
+  /**
+   * The word list changed: its words are no longer shown, and every later check carries them in `ignored`. True when
+   * a word left the list: the field's text is owed a check again, every stretch of it, so that word is flagged again
+   * (AgDR-0027).
+   */
+  words(words: Iterable<string>): boolean {
+    const before = this.#words;
     this.#words = new Set(words);
     this.#shown = this.#shown.filter((s) => !this.#words.has(s.typed));
+    const removed = [...before].some((word) => !this.#words.has(word));
+    if (removed) {
+      this.#checked = [];
+      this.#removals += 1;
+    }
+    return removed;
   }
 
   /** The connection to the host was lost: checks in flight won't answer, so none is waited for. */
@@ -149,7 +165,7 @@ export class FieldChecks {
 
   #send(range: Spanned, background: boolean): PortCheck {
     this.#version += 1;
-    this.#sent.set(this.#version, { version: this.#version, background, seq: this.#seq, range });
+    this.#sent.set(this.#version, { version: this.#version, background, seq: this.#seq, range, removals: this.#removals });
     return {
       type: "check",
       field: this.field,

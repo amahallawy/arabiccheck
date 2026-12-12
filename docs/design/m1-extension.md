@@ -9,7 +9,8 @@ skeleton's layout, ids and tests), AgDR-0023 (Part C: the host, sessions
 and verified fetches), AgDR-0024 (Part D: fields, text maps,
 long text and open tabs), AgDR-0025 (Part E: the card, applying fixes and
 the word list), AgDR-0026 (Part F: drawing,
-following and clicking the underlines)
+following and clicking the underlines), AgDR-0027 (Part G: pausing on a
+switched-off site, the settings writer, the popup and options page)
 
 The work is split into Parts A to I (end of this document), so that "Story"
 always means a story of the spec.
@@ -287,10 +288,18 @@ the package.
   scripts read it and listen to `storage.onChanged`, so turning a site off
   removes its underlines at once (spec Story 5 scenario 1); they send `mode`
   and the word list with each check. Writes go through the background.
+  Part G (AgDR-0027): a content script on a switched-off site stays loaded
+  but paused (nothing read or sent, nothing drawn) and answers the popup;
+  a frame learns its site from the host's `site` message before it checks;
+  every write (`add-word`, `remove-word`, `set-enabled`, `set-site`) is
+  applied by the background in one queue, and only `add-word` is taken from
+  a content script; a word taken off the list re-checks every field. `mode`
+  comes with Part H.
 - **Popup**: on or off for this host name, on or off everywhere, the host's
   status, and:
   - **pages extensions can't run on**: the popup pings the active tab's
-    content script with `tabs.sendMessage`; no answer means the page is one
+    top frame with `tabs.sendMessage` (`frameId: 0`), whose answer carries
+    its host name for the site switch; no answer means the page is one
     extensions can't run on, or was open before the extension was
     installed, and the popup says so (reload the page, if it is a web page);
   - **site access** (spec Story 8 scenario 1): `permissions.contains` for all
@@ -415,11 +424,13 @@ RTL and mixed lines, opening the card by click; the keyboard command, from
 Part E, keeps working. Part E's list is removed (AgDR-0026).
 
 **Part G — Popup and options.** Per-site and global switch, status, pages
-extensions can't run on, site access, the word list, the mode control.
+extensions can't run on, site access, the word list. The mode control moves
+to Part H with `mode` itself (AgDR-0027).
 
 **Part H — Strict MSA or relaxed** (spec Story 6, P2, needs the owner's
 relaxed list). The rules, the worker's relaxed drop, `npm run eval --
---relaxed`.
+--relaxed`, and `mode` with its control on the options page (moved from
+Part G, AgDR-0027).
 
 **Part I — Release.** Both builds zipped by the release workflow, the manual
 QA pass, Firefox signing by the owner.

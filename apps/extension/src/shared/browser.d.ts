@@ -66,20 +66,31 @@ interface BrowserApi {
     readonly onConnect: ExtensionEvent<(port: ExtensionPort) => void>;
     /** Chrome / Edge only (116+), background. */
     getContexts?(filter: ContextFilter): Promise<readonly unknown[]>;
+    /** Popup: opens the options page in a tab, or brings its open tab forward (AgDR-0027). */
+    openOptionsPage(): Promise<void>;
   };
-  /** Background. */
+  /** Background and popup. */
   readonly tabs: {
-    /** No properties: every tab. */
+    /** No properties: every tab. The popup asks for the active tab of its window (AgDR-0027). */
     query(query: { readonly active?: boolean; readonly currentWindow?: boolean }): Promise<readonly ExtensionTab[]>;
-    /** To every frame of the tab; rejects when no frame listens (a page extensions can't run on). */
-    sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    /**
+     * To every frame of the tab, or only `frameId`'s (0 is the top frame); rejects when no frame listens (a page
+     * extensions can't run on).
+     */
+    sendMessage(tabId: number, message: unknown, options?: { readonly frameId?: number }): Promise<unknown>;
+  };
+  /** Popup: the site access the browser has granted, and asking for it (spec Story 8 scenario 1, AgDR-0027). */
+  readonly permissions: {
+    contains(permissions: { readonly origins: readonly string[] }): Promise<boolean>;
+    /** Only inside a click's handler, before any `await`: Firefox refuses it after. */
+    request(permissions: { readonly origins: readonly string[] }): Promise<boolean>;
   };
   /** With the `storage` permission. */
   readonly storage: {
-    /** Background, popup, options and content scripts (Chrome's default access level for `local`). */
+    /** Background, popup, options and content scripts (Chrome's default access level for `local`). Never `sync` (FR-009). */
     readonly local: {
       get(keys: string | readonly string[]): Promise<Record<string, unknown>>;
-      /** Written only by the background, popup and options (AgDR-0025). */
+      /** Written only by the background, whose settings writer takes every change in one queue (AgDR-0027). */
       set(items: Record<string, unknown>): Promise<void>;
     };
     /** Any context that can read `local`. */
@@ -103,8 +114,8 @@ interface BrowserApi {
     createDocument(parameters: { readonly url: string; readonly reasons: readonly "WORKERS"[]; readonly justification: string }): Promise<void>;
   };
   readonly i18n: {
-    /** Background, popup, options and content scripts; never the offscreen host. */
-    getMessage(name: string): string;
+    /** Background, popup, options and content scripts; never the offscreen host. `$1`… take the substitutions. */
+    getMessage(name: string, substitutions?: string | readonly string[]): string;
   };
 }
 
