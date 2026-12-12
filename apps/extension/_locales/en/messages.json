@@ -81,7 +81,7 @@
   },
   "optionsRelaxed": { "message": "Relaxed", "description": "Choice: leave alone the forms on the relaxed list." },
   "optionsRelaxedHint": {
-    "message": "Leaves alone ي or ى at the end of a word, a plain ا for a hamza at the start of a word, other hamza seats inside a word (مسئول and مسؤول), and ه for ة at the end of a word.",
+    "message": "Leaves alone ي or ى at the end of a word, a plain ا for a hamza at the start of a word or after a prefix (الى, والى, الاسلام), other hamza seats inside a word (مسئول and مسؤول), a final hamza in another form (شئ), and ه for ة at the end of a word.",
     "description": "What relaxed leaves alone: the owner's relaxed list."
   },
   "optionsWordsTitle": { "message": "Your word list", "description": "The word list's heading on the settings page." },

@@ -45,11 +45,11 @@ describe("isRelaxed: what isn't listed", () => {
     expect(isRelaxed("الرياظ", "الرياض")).toBe(false);
   });
 
-  it("a hamza after a prefix, a missing hamza inside a word, and a final hamza", () => {
-    expect(isRelaxed("والى", "وإلى")).toBe(false);
-    expect(isRelaxed("الاسلام", "الإسلام")).toBe(false);
+  it("a missing hamza inside or at the end of a word, and a bare alef for a hamza after letters that aren't a prefix", () => {
     expect(isRelaxed("مسول", "مسؤول")).toBe(false);
-    expect(isRelaxed("شئ", "شيء")).toBe(false);
+    expect(isRelaxed("يقرا", "يقرأ")).toBe(false);
+    expect(isRelaxed("شي", "شيء")).toBe(false);
+    expect(isRelaxed("مسالة", "مسألة")).toBe(false);
   });
 
   it("ي / ى and ة anywhere but the end of a word", () => {
@@ -65,6 +65,39 @@ describe("isRelaxed: what isn't listed", () => {
   it("no change at all, or a change of diacritics only", () => {
     expect(isRelaxed("على", "على")).toBe(false);
     expect(isRelaxed("عَلى", "على")).toBe(false);
+  });
+});
+
+describe("isRelaxed: added by the owner on 2026-12-13 (AgDR-0028)", () => {
+  it("a bare alef for a hamza at the start of a stem, after a prefix", () => {
+    expect(isRelaxed("والى", "وإلى")).toBe(true);
+    expect(isRelaxed("الاسلام", "الإسلام")).toBe(true);
+    expect(isRelaxed("بالامس", "بالأمس")).toBe(true);
+    expect(isRelaxed("للاسلام", "للإسلام")).toBe(true);
+    expect(isRelaxed("فالانسان", "فالإنسان")).toBe(true);
+    expect(isRelaxed("ساكتب", "سأكتب")).toBe(true);
+    expect(isRelaxed("والإسلام", "والاسلام")).toBe(false); // the other way
+    expect(isRelaxed("وأذا", "وإذا")).toBe(false); // one hamza form for another
+  });
+
+  it("a final hamza in another form, seated or on the line", () => {
+    expect(isRelaxed("شئ", "شيء")).toBe(true);
+    expect(isRelaxed("بطئ", "بطء")).toBe(true);
+    expect(isRelaxed("شيئ", "شيء")).toBe(true);
+    expect(isRelaxed("هدوؤ", "هدوء")).toBe(true);
+    expect(isRelaxed("الشئ.", "الشيء.")).toBe(true);
+  });
+
+  it("a seated final hamza lines up only with that same letter typed", () => {
+    expect(isRelaxed("شء", "شيء")).toBe(false); // the ي is missing
+    expect(isRelaxed("شأ", "شيء")).toBe(false);
+    expect(isRelaxed("سأ", "سوء")).toBe(false);
+    expect(isRelaxed("سؤ", "سوء")).toBe(true);
+  });
+
+  it("a prefix is matched by its letters alone, so a stem starting with one reads as prefix and stem", () => {
+    expect(isRelaxed("كاس", "كأس")).toBe(true);
+    expect(isRelaxed("سال", "سأل")).toBe(true);
   });
 });
 
@@ -94,8 +127,9 @@ describe("isRelaxed: each form in its own direction (AgDR-0028)", () => {
     expect(isRelaxed("سئل", "سأل")).toBe(true);
   });
 
-  it("a different length is never relaxed", () => {
+  it("a different length is never relaxed, but for a final seated hamza", () => {
     expect(isRelaxed("مسول", "مسؤول")).toBe(false);
     expect(isRelaxed("على", "علىى")).toBe(false);
+    expect(isRelaxed("شيءء", "شيء")).toBe(false);
   });
 });

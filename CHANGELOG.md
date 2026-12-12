@@ -14,9 +14,10 @@ when that version ships.
 The settings page now has a choice between **strict MSA**, which suggests
 every correction as before and stays the default, and **relaxed**, which
 leaves alone forms many people write on purpose: `ي` or `ى` at the end of a
-word, a plain `ا` for a hamza at the start of a word (`الى`, `انا`), other
-hamza seats inside a word (`مسئول` as well as `مسؤول`), and `ه` for `ة` at
-the end of a word (`المدرسه`). A word with one of these and another mistake
+word, a plain `ا` for a hamza at the start of a word or after a prefix
+(`الى`, `انا`, `والى`, `الاسلام`), other hamza seats inside a word (`مسئول`
+as well as `مسؤول`), a final hamza in another form (`شئ` for `شيء`), and `ه`
+for `ة` at the end of a word (`المدرسه`). A word with one of these and another mistake
 is still flagged. Switching takes effect at once in every open box. The list
 is in `docs/relaxed-list.md`. (#57)
 

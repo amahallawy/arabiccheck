@@ -20,6 +20,14 @@ The owner approved four forms on 2026-12-13, all the candidates offered:
    `شؤون`);
 4. final `ه` for `ة` (`المدرسه` for `المدرسة`).
 
+On the PR (#66) the same day, the owner added two more, which the first
+version left out as the approval named only the start of a word and seats
+inside it:
+
+5. a bare alef for a hamza at the start of a stem after a prefix (`والى`
+   for `وإلى`, `الاسلام` for `الإسلام`);
+6. a final hamza in another form (`شئ` for `شيء`).
+
 The owner's ruling that `أنتي` and `ذهبتي` are correct (#44, #46) holds in
 both settings and isn't part of this list.
 
@@ -35,7 +43,8 @@ evaluation scores relaxed.
 | Where a letter is | Positions in the whitespace token (punctuation would hide a word's end); **positions in each run of Arabic letters: its first letter is the start of a word, its last the end, the rest inside** | Letter runs |
 | Diacritics and tatweel | Part of the comparison; **ignored when comparing** (normalization is for matching only, CLAUDE.md), so a suggestion that only moves a listed letter under the writer's diacritics is still listed | Ignored |
 | A bare letter for a hamza inside a word (`مسول` for `مسؤول`) | Listed with the seats; **not listed**: the owner approved other *seats*, and a missing hamza is a different mistake | Not listed |
-| A hamza after a prefix (`والى` for `وإلى`, `الاسلام` for `الإسلام`) or at the end of a word (`شئ` for `شيء`) | Listed; **not listed**: the approval names the start of a word and seats inside it. Asked of the owner in the PR | Not listed, asked |
+| A hamza after a prefix (`والى` for `وإلى`, `الاسلام` for `الإسلام`) or at the end of a word (`شئ` for `شيء`) | Not listed (the first version: the approval named the start of a word and seats inside it); **listed, as the owner added on the PR**. A prefix is a conjunction (`و` `ف`), then a preposition (`ب` `ك` `ل`), then the article `ال`, any left out (`ل` with `ال` is `لل`), or `س` after an optional conjunction; a final hamza is any hamza form for another at the end of a word, a seated `ئ` `ؤ` lining up with a final `يء` `وء` | Listed |
+| A bare letter for a hamza at the end of a word (`يقرا` for `يقرأ`) | Listed with the final hamza; **not listed**: like a missing hamza inside a word, it is a missing hamza, not another form of one | Not listed |
 | Where suggestions are dropped | In the content script after the answer (the merge has already let a listed suggestion knock out an overlapping one); **in the worker's handler before `merge`**, as the design says, for the fast and the deep check alike | Worker |
 | How the setting reaches the worker | A message per session; **a field on each `check`, `mode: "relaxed"`, left out for strict**, so a check without it is strict as in M0 | Per check |
 | The extension's setting | **`mode` in `storage.local`, `"strict"` by default; a `set-mode` write from the extension's pages only (AgDR-0027's writer); a choice of two on the options page; a change re-checks every field**, as a word leaving the list does | As Part G's settings |
@@ -48,9 +57,11 @@ evaluation scores relaxed.
    examples and what isn't on it. `packages/core/src/relaxed.ts` implements
    it: `isRelaxed(typed, replacement)`, with diacritics and tatweel removed,
    is true when the two have the same length and every letter that differs
-   is a typed `ا` for a suggested `أ` `إ` `آ` at the start of a word, `ي`
-   and `ى` either way at its end, a typed `ه` for a suggested `ة` at its
-   end, or one hamza seat for another inside it.
+   is a typed `ا` for a suggested `أ` `إ` `آ` at the start of a word or
+   right after a prefix, `ي` and `ى` either way at its end, a typed `ه` for
+   a suggested `ة` at its end, or one hamza form for another inside it or
+   at its end (a suggestion's final `يء` or `وء` lines up with a typed `ئ`
+   or `ؤ`).
 2. **The worker** takes `mode` on `check` and, in relaxed, drops every
    suggestion for which `isRelaxed` is true before `merge`, in the fast and
    deep checks.
@@ -71,7 +82,7 @@ evaluation scores relaxed.
 
 | Set | Strict precision | Relaxed precision | Strict errors | Relaxed errors | FA/1000 (both) |
 |---|---|---|---|---|---|
-| ar-errors | 97.7% | 96.3% | 209 | 103 | 0.00 |
+| ar-errors | 97.7% | 95.4% | 209 | 85 | 0.00 |
 | ar-owner-text | 97.7% | 97.5% | 676 | 630 | 0.00 |
 | ar-owner-1000 | 99.1% | 99.1% | 325 | 325 | 0.00 |
 | en-errors | 99.2% | 99.2% | 151 | 151 | 0.00 |
@@ -91,13 +102,19 @@ Firefox 162 (by hand over WebDriver BiDi): the same in the plain region.
 
 ## Left for later
 
-- **A hamza after a prefix** (`والى`, `الاسلام`) and **a final hamza**
-  (`شئ`) aren't on the list; whether they should be is the owner's call.
 - The playground (M0) has no relaxed setting.
 
 ## Review fixes
 
-Claude's code-reviewer agent found one blocking issue, fixed before the PR:
+A re-review of the owner's two additions found nothing blocking; fixed: a
+suggestion's final `يء` collapsed to `ئ` also let `شء` and `شأ` pass (a
+missing letter), so a collapsed letter now lines up only with that letter
+typed. Noted rather than changed: a prefix is matched by its letters alone
+(`كاس` for `كأس` reads as `ك` and a stem), which the list says; and a
+suggestion's final `يء` and `وء` are seated all or none, which can only
+leave a multi-word suggestion flagged.
+
+Before the PR, the first review found one blocking issue:
 the first version folded `أ` `إ` `آ` to `ا` at the start of a word, which
 also made one hamza form equal to another, so relaxed hid real mistakes
 such as `أذا` for `إذا` and `إن` for `أن`. The rules now compare letter by
