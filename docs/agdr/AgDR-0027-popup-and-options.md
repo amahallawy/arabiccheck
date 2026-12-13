@@ -117,3 +117,16 @@ left to the manual QA (Part I), since a test can't withhold site access.
 - **A popup opened before anything checked** says the checkers start with
   the first check and doesn't update until it is opened again.
 - **Private windows** are in the manual QA before release (Part I).
+
+## Later fix (#70, 2026-12-13)
+
+Waiting for the settings (and, in a frame, for the site) left a gap: a box
+focused and left before then wasn't checked until it got focus again, and
+the e2e suite was flaky because of it. The content script now remembers the
+elements that got focus while it waited, and checks them once the settings
+and site are known and checking is on; when checking is off they are
+forgotten. A frame asks for its site for those elements too, not only for
+the one with focus; and nothing is remembered while checking is switched
+off everywhere. The e2e helper that focuses boxes quickly also waits until the
+page's content script answers a ping, since `page.goto` can return before
+the content script runs.

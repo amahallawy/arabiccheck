@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorsOf, expect, EXTENSION, test } from "./fixtures.ts";
-import { marked } from "./ui.ts";
+import { contentReady, marked } from "./ui.ts";
 
 declare const chrome: {
   runtime: { sendMessage(message: unknown): Promise<unknown> };
@@ -99,6 +99,28 @@ test("checks a region inside a frame as a field of its own", async ({ context, b
   await page.keyboard.press("End");
   await page.keyboard.type(" اليوم");
   await expect.poll(() => checks(background)).toBeGreaterThan(0);
+});
+
+test("checks a box in a frame that was focused and left before the frame knew its site (#70)", async ({ context, background, testPage }) => {
+  const page = await context.newPage();
+  await page.goto(testPage);
+  await contentReady(background, page);
+  await contentReady(background, page, "about:srcdoc");
+  const frame = page.frame({ url: "about:srcdoc" });
+  if (frame === null) throw new Error("no srcdoc frame");
+  // The frame learns its site from the checker host only after its first focused box asks; focus leaves at once.
+  await frame.locator("#in-frame").focus();
+  await page.locator("#correct").focus();
+  await expect
+    .poll(
+      () =>
+        frame.evaluate(() => {
+          const highlight = CSS.highlights.get("arabiccheck") as unknown as Set<Range> | undefined;
+          return [...(highlight ?? [])].map((range) => range.toString());
+        }),
+      { timeout: 60_000 },
+    )
+    .toContain("الرياظ");
 });
 
 test("checks long text by paragraph, the edited one first and the rest swept after it", async ({ context, background, testPage }) => {
