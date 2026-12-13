@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "test-page": "node scripts/serve-test-page.ts",
+    "measure": "node scripts/measure.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json"
   },
   "dependencies": {

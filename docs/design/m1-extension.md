@@ -12,7 +12,8 @@ the word list), AgDR-0026 (Part F: drawing,
 following and clicking the underlines), AgDR-0027 (Part G: pausing on a
 switched-off site, the settings writer, the popup and options page),
 AgDR-0028 (Part H: the relaxed list's rules, the relaxed drop, scoring both
-settings)
+settings), AgDR-0029 (Part I: the release workflow, the measuring script and
+the QA record)
 
 The work is split into Parts A to I (end of this document), so that "Story"
 always means a story of the spec.
@@ -439,7 +440,9 @@ relaxed list). The rules, the worker's relaxed drop, `npm run eval --
 Part G, AgDR-0027).
 
 **Part I — Release.** Both builds zipped by the release workflow, the manual
-QA pass, Firefox signing by the owner.
+QA pass, Firefox signing by the owner. The workflow (`release.yml`) runs on a
+pushed tag and drafts the release; the QA pass is recorded in
+`docs/qa/m1-release.md` (AgDR-0029).
 
 Order: A → B → C → D → E → F, with G after C, H after C once the owner's
 list exists, I last. About 18 working days remain to 2026-12-31 and these
