@@ -36,20 +36,22 @@ On each browser, from the build: install, then on the test page
 
 | Check | Chrome | Edge | Firefox | Note |
 |---|---|---|---|---|
-| Installs with no step beyond the browser's own (and developer mode for unpacked) | | | | |
-| Runs on all sites; if the browser asks to allow all sites once, the popup says so and its button works | | | | |
-| If site access was taken away in the browser's settings, "Allow on all sites" in the popup gives it back (left open in Part G) | | | | |
-| Story 1: Arabic in the textarea, input and search box is underlined; the card opens by click and by Ctrl+Shift+. | | | | |
-| Story 1 and Story 2 on the test page's rich text boxes (plain and formatted `contenteditable`, the long text, the box in a frame): underlined; accept keeps the bold and the link; Ctrl+Z undoes | | | | |
-| Story 3: English and mixed lines are underlined in the right places | | | | |
-| Story 4: accept (and Ctrl+Z), ignore, always ignore | | | | |
-| Story 5: the popup's site and everywhere switches remove the underlines at once and checking resumes | | | | |
-| Story 6: relaxed on the options page leaves `الى` and `المدرسه` alone and keeps `الرياظ`; strict marks them again | | | | |
-| The popup on a browser page says the extension can't run there | | | | |
+| Installs with no step beyond the browser's own (and developer mode for unpacked) | 2026-12-13, Chromium 158: **pass**, unpacked | | 2026-12-13, Firefox 162: **pass**, as a temporary add-on from `dist/firefox` | The signed `.xpi` install is section A |
+| Runs on all sites; if the browser asks to allow all sites once, the popup says so and its button works | **pass**: access granted at install, no button | | **pass**: access granted at install, no button | Both popups read "Checking on 127.0.0.1." |
+| If site access was taken away in the browser's settings, "Allow on all sites" in the popup gives it back (left open in Part G) | partly: with access set to "On click" (as chrome://extensions sets it), the popup says it has no access to the site and shows the button; the button opens Chrome's own permission dialog, which a script can't accept. **Owner**: click the button and accept | | **pass**: after `permissions.remove`, the popup shows the button; a real click gives access back (Firefox's prompt turned off by a test preference) | |
+| Story 1: Arabic in the textarea, input and search box is underlined; the card opens by click and by Ctrl+Shift+. | **pass** (e2e) | | **pass**: underlines in all three; the card opens from the shortcut's message (a script can't press a browser shortcut) | |
+| Story 1 and Story 2 on the test page's rich text boxes (plain and formatted `contenteditable`, the long text, the box in a frame): underlined; accept keeps the bold and the link; Ctrl+Z undoes | **pass** (e2e) | | **pass**: the bold and the link words, the markup otherwise exactly the original, and Ctrl+Z restores it; the long text and the box in the frame underlined | |
+| Story 3: English and mixed lines are underlined in the right places | **pass** (e2e) | | **pass**: `form` and `recieve` in the English input, `المدرسه` in the mixed search box | |
+| Story 4: accept (and Ctrl+Z), ignore, always ignore | **pass** (e2e) | | **pass**: accept and Ctrl+Z in the textarea; ignore clears both `الى` in its box and keeps `المدرسه` (seen on a screenshot); always ignore stores `المدرسه` | |
+| Story 5: the popup's site and everywhere switches remove the underlines at once and checking resumes | **pass** (e2e) | | **pass**: gone within 3 s, the frame's too, and back when switched on | Through the background's settings messages, as the popup sends them |
+| Story 6: relaxed on the options page leaves `الى` and `المدرسه` alone and keeps `الرياظ`; strict marks them again | **pass** (e2e) | | **pass** | Through the set-mode message, as the options page sends it |
+| The popup on a browser page says the extension can't run there | **pass** (e2e) | | **pass**: on about:support, "ArabicCheck can't run on this page. If it's a web page, reload it." | With site access withheld, Chrome's popup says "doesn't have access" on a browser page too: it can't tell the two apart without the tab's address, by design (AgDR-0027) |
 
 The Chromium e2e suite covers every row of this table but the first three
 on each commit (SC-006); this pass is for Edge and Firefox and the real
-install.
+install. The e2e results above are the full run on `main` at c782e6c
+(4 + 43 passed). The Firefox column is a headless Firefox 162 driven over
+WebDriver BiDi on a build of that commit.
 
 ## C. Must-pass sites (SC-007)
 
@@ -71,8 +73,8 @@ and the saved text has the change when read back.
 
 | Check | Chrome | Edge | Firefox | Note |
 |---|---|---|---|---|
-| Installed with the network off, the test page is checked | | | | |
-| SC-005: no request leaves the browser while starting and checking | pass | | | Chromium, e2e on every commit (recording proxy) |
+| Installed with the network off, the test page is checked | 2026-12-13, Chromium 158: **pass**, first underline 1.1–1.5 s | | 2026-12-13, Firefox 162: **pass** | Every address but loopback sent to a proxy nobody listens on, from before the install |
+| SC-005: no request leaves the browser while starting and checking | pass | | **pass**: every request recorded over BiDi; none from the extension | Chromium, e2e on every commit (recording proxy). On this machine the only outside requests were the antivirus's own script (Kaspersky), which it writes into every page it serves, in both browsers |
 | Private window: with the extension allowed there, the test page is checked and the word list is the same one | | | | owner |
 
 ## E. Speed after a start (SC-003)
@@ -81,15 +83,15 @@ The first underlines within 3 seconds of the first keystroke.
 
 | Check | Chrome | Edge | Firefox | Note |
 |---|---|---|---|---|
-| After the browser starts, with the extension installed | measured: 1,097 / 872 / 860 ms | | | Playwright's Chromium, Windows, main at 2b849b1, from focusing the box (before the first keystroke) |
-| After the background part stopped (Chrome: the checker host closed; Firefox: the event page unloaded after 30 s idle) | measured: 838 / 789 / 802 ms | | | as above |
+| After the browser starts, with the extension installed | measured: 1,097 / 872 / 860 ms at 2b849b1; at c782e6c 1,783 / 1,606 / 1,457 ms, then 1,530 / 1,135 / 929 / 1,178 / 986 ms (**pass**, worst 1.8 s) | | 2026-12-13, Firefox 162: 908 / 772 / 661 / 793 ms (**pass**), each a new profile, the models loading | Playwright's Chromium, Windows, from focusing the box (before the first keystroke). The first run at c782e6c was slower on a busy machine; the second, with five runs, is back near the first figures |
+| After the background part stopped (Chrome: the checker host closed; Firefox: the event page unloaded after 30 s idle) | measured: 838 / 789 / 802 ms at 2b849b1; at c782e6c 2,426 / 1,518 / 1,094 ms, then 992 / 1,077 / 1,047 / 916 / 875 ms (**pass**, worst 2.4 s) | | 683 / 562 / 684 ms (**pass**), after 40 s idle with the event page reported `stopped` | as above |
 | No main-thread task over 50 ms while typing | pass | | | Chromium, e2e on every commit |
 
 ## F. Size and memory (SC-004)
 
 | Check | Result | Note |
 |---|---|---|
-| Unpacked size under 50 MB | measured: 46.5 MB (Chrome and Firefox builds) | main at 2b849b1 |
+| Unpacked size under 50 MB | measured: 46.5 MB (Chrome and Firefox builds) | main at 2b849b1, and again at c782e6c (**pass**) |
 | The background part under 300 MB with both languages and the deep check loaded, as the browser's task manager shows | measured: 297 / 297 / 307 MB private memory, at the target and once over it; **accepted by the owner for 0.2.0 (2026-12-13)** | Playwright's Chromium, Windows, main at 2b849b1: the extension process holding the checker host, after checking every field on the test page (the long text and the deep check included), read from Windows' process counters as in Part C, which read 264 MB with fewer fields (AgDR-0023). The 300 MB target stays for later releases; read again in the task manager on the release build |
 
 ## G. The release
