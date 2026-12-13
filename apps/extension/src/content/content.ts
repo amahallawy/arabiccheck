@@ -94,6 +94,11 @@ function start(): Running {
   let settings: Settings | undefined;
   /** Checking on here: settings read, site known, and neither it nor everything switched off. */
   let checking = false;
+  /**
+   * Elements that got focus before the settings were read and the site known (#70): checked once they are, if checking
+   * is on, even when focus has left them.
+   */
+  let earlyFocus: WeakRef<HTMLElement>[] = [];
   let warned = false;
   let stopped = false;
   let composing = false;
@@ -356,17 +361,32 @@ function start(): Running {
   /** Pauses or resumes checking when the settings or the site change (AgDR-0027). */
   function apply(): void {
     const on = settings !== undefined && site !== undefined && isCheckedOn(settings, site);
+    // Once both are known the early focuses are settled: checked below when checking is on, forgotten when it is off.
+    // Switched off everywhere, they are forgotten at once: a frame then never asks for its site.
+    const settled = settings !== undefined && (site !== undefined || !settings.enabled);
+    const waiting = settled && site !== undefined ? earlyFocus : [];
+    if (settled) earlyFocus = [];
     if (!on && site === undefined) {
-      // A frame whose field had focus before the settings were read, or while everything was off, asks for its site now.
+      // A frame whose field had focus before the settings were read, or while everything was off, asks for its site
+      // now: for the focused element, or one it remembers from before.
       const active = deepActiveElement();
-      if (active instanceof HTMLElement) askSite(active);
+      for (const element of [active, ...earlyFocus.map((ref) => ref.deref())]) {
+        if (element instanceof HTMLElement && element.isConnected) askSite(element);
+      }
     }
     if (on === checking || stopped) return;
     checking = on;
     if (on) {
-      // The focused field is checked at once; the others on their next focus or edit.
+      // The focused field is checked at once, and fields focused before checking could start; the others on their
+      // next focus or edit.
       const active = deepActiveElement();
       if (active instanceof HTMLElement) focus(fieldFor(active));
+      for (const ref of waiting) {
+        const element = ref.deref();
+        if (element === undefined || element === active || !element.isConnected) continue;
+        const field = fieldFor(element);
+        if (field !== undefined && field.sentOn !== connection) send(field);
+      }
       return;
     }
     // Off: nothing of the page is read or sent, and everything the extension drew goes.
@@ -662,7 +682,14 @@ function start(): Running {
     if (isUi(target)) return;
     if (card !== undefined && target !== card.field.element) closeCard();
     if (target instanceof HTMLElement) refused.delete(target);
-    if (!checking && target instanceof HTMLElement) askSite(target);
+    if (!checking && target instanceof HTMLElement) {
+      askSite(target);
+      // Before the settings are read or the site is known, remembered for when they are (#70); not while switched off
+      // everywhere. Elements the page discarded are dropped as others are added.
+      if ((settings === undefined || (site === undefined && settings.enabled)) && !earlyFocus.some((ref) => ref.deref() === target)) {
+        earlyFocus = [...earlyFocus.filter((ref) => ref.deref()?.isConnected === true), new WeakRef(target)];
+      }
+    }
     focus(target instanceof HTMLElement && checking ? fieldFor(target) : undefined);
   });
   listen("focusout", (event) => {

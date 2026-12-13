@@ -2,16 +2,17 @@
 // suggestions are marked, on the right characters, and stay there when the field scrolls, resizes or moves and when the
 // page is zoomed; a click on a mark opens the card; nothing is added inside a field. "On the right characters" is
 // checked in pixels: a text box's own text against its mirror's text in the same ink.
-import type { Page } from "@playwright/test";
+import type { Page, Worker } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { activeId, attr, clickMark, findAll, hasClass, marked, marks, mirrorFor, ui, withDom, type DomNode, type Send } from "./ui.ts";
+import { activeId, attr, clickMark, contentReady, findAll, hasClass, marked, marks, mirrorFor, ui, withDom, type DomNode, type Send } from "./ui.ts";
 
 const TEXT_BOXES = ["#textarea", "#input", "#search", "#styled-rtl", "#styled-input"];
 /** The share of a text's dark pixels that may differ between the field's text and its mirror's (see expectAligned). */
 const LIMIT = 0.1;
 
-/** Focuses each field in turn, so each is checked, then leaves focus on none of them. */
-async function checkAll(page: Page, selectors: readonly string[]): Promise<void> {
+/** Focuses each field in turn, once the content script listens, so each is checked; then leaves focus on none of them. */
+async function checkAll(background: Worker, page: Page, selectors: readonly string[]): Promise<void> {
+  await contentReady(background, page);
   for (const selector of selectors) await page.locator(selector).focus();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
@@ -125,10 +126,10 @@ async function expectAligned(page: Page, selector: string): Promise<void> {
   expect(last.differ / last.ink, `${selector}: ${last.differ} of ${last.ink} text pixels moved`).toBeLessThan(LIMIT);
 }
 
-test("marks each checked field's suggestions, and nothing in correct text (FR-002, Story 1 scenario 3)", async ({ context, testPage }) => {
+test("marks each checked field's suggestions, and nothing in correct text (FR-002, Story 1 scenario 3)", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
-  await checkAll(page, ["#correct", "#textarea", "#input", "#plain", "#formatted"]);
+  await checkAll(background, page, ["#correct", "#textarea", "#input", "#plain", "#formatted"]);
   await marked(page, "#textarea", "الرياظ");
   await marked(page, "#input", "recieve");
   await marked(page, "#formatted", "recieve");
@@ -139,10 +140,10 @@ test("marks each checked field's suggestions, and nothing in correct text (FR-00
   expect(await marks(page, "#correct")).toEqual([]);
 });
 
-test("draws each text box's marks on the glyphs of its own text, in RTL, LTR and mixed lines and styled fields (FR-002)", async ({ context, testPage }) => {
+test("draws each text box's marks on the glyphs of its own text, in RTL, LTR and mixed lines and styled fields (FR-002)", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
-  await checkAll(page, TEXT_BOXES);
+  await checkAll(background, page, TEXT_BOXES);
   for (const selector of TEXT_BOXES) {
     // A mirror is drawn only while its field shows in the window.
     await page.locator(selector).scrollIntoViewIfNeeded();
@@ -151,12 +152,12 @@ test("draws each text box's marks on the glyphs of its own text, in RTL, LTR and
   }
 });
 
-test("keeps them there when the field scrolls, resizes or moves, and when the page is zoomed (FR-002)", async ({ context, testPage }) => {
+test("keeps them there when the field scrolls, resizes or moves, and when the page is zoomed (FR-002)", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
   // A short window, so the styled fields and the first textarea show together.
   await page.setViewportSize({ width: 1000, height: 1800 });
-  await checkAll(page, ["#styled-rtl", "#styled-input", "#textarea", "#input"]);
+  await checkAll(background, page, ["#styled-rtl", "#styled-input", "#textarea", "#input"]);
   for (const selector of ["#styled-rtl", "#styled-input", "#textarea"]) await expect.poll(async () => (await marks(page, selector)).length, { timeout: 60_000 }).toBeGreaterThan(0);
 
   // The field scrolls: down to its last line, and an RTL input to the end of its text (negative offsets in RTL).
@@ -188,21 +189,21 @@ test("keeps them there when the field scrolls, resizes or moves, and when the pa
   }
 });
 
-test("breaks lines as the field does when the page changes how text wraps (FR-002)", async ({ context, testPage }) => {
+test("breaks lines as the field does when the page changes how text wraps (FR-002)", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
   // Inherited from the page: the mirror sits in the extension's own shadow root and must copy them.
   await page.addStyleTag({ content: "body { text-wrap: pretty; line-break: strict } #styled-rtl { text-wrap: balance; inline-size: 55% }" });
   await page.locator("#styled-rtl").scrollIntoViewIfNeeded();
-  await checkAll(page, ["#styled-rtl"]);
+  await checkAll(background, page, ["#styled-rtl"]);
   await expect.poll(async () => (await marks(page, "#styled-rtl")).length, { timeout: 60_000 }).toBeGreaterThan(0);
   await expectAligned(page, "#styled-rtl");
 });
 
-test("draws no marks over a field the page hides or scales, and none once it is removed", async ({ context, testPage }) => {
+test("draws no marks over a field the page hides or scales, and none once it is removed", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
-  await checkAll(page, ["#textarea"]);
+  await checkAll(background, page, ["#textarea"]);
   await marked(page, "#textarea", "الرياظ");
   const mirrors = (): Promise<number> => withDom(page, async (root) => findAll(root, hasClass("mirror")).length);
   const set = (style: string): Promise<void> => page.locator("#textarea").evaluate((element: HTMLElement, value) => element.setAttribute("style", value), style);
@@ -217,11 +218,11 @@ test("draws no marks over a field the page hides or scales, and none once it is 
   await expect.poll(mirrors).toBe(0);
 });
 
-test("cuts a text box's marks where a box that scrolls cuts the field", async ({ context, testPage }) => {
+test("cuts a text box's marks where a box that scrolls cuts the field", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
   await page.locator(".scroller").scrollIntoViewIfNeeded();
-  await checkAll(page, ["#clipped"]);
+  await checkAll(background, page, ["#clipped"]);
   await marked(page, "#clipped", "الرياظ");
   // The mirror's `clip-path: inset(top right bottom left)`, as numbers (the browser shortens equal sides).
   const clipOf = (): Promise<number[] | undefined> =>
@@ -241,7 +242,7 @@ test("cuts a text box's marks where a box that scrolls cuts the field", async ({
   expect((await clipOf())?.[2]).toBeGreaterThan(0);
 });
 
-test("opens the card from a click on a mark in a text box, without taking focus; a click beside it closes it (FR-003)", async ({ context, testPage }) => {
+test("opens the card from a click on a mark in a text box, without taking focus; a click beside it closes it (FR-003)", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
   await page.locator("#textarea").focus();
@@ -259,7 +260,7 @@ test("opens the card from a click on a mark in a text box, without taking focus;
   expect(await activeId(page)).toBe("textarea");
 });
 
-test("adds nothing inside fields: the page finds one element of the extension, and no style element", async ({ context, testPage }) => {
+test("adds nothing inside fields: the page finds one element of the extension, and no style element", async ({ context, background, testPage }) => {
   const page = await context.newPage();
   await page.goto(testPage);
   const snapshot = (): Promise<{ readonly fields: string[]; readonly elements: string[] }> =>
@@ -268,7 +269,7 @@ test("adds nothing inside fields: the page finds one element of the extension, a
       elements: [...document.querySelectorAll("*")].map((element) => element.tagName),
     }));
   const before = await snapshot();
-  await checkAll(page, ["#textarea", "#input", "#plain", "#formatted"]);
+  await checkAll(background, page, ["#textarea", "#input", "#plain", "#formatted"]);
   await marked(page, "#textarea", "الرياظ");
   await marked(page, "#formatted", "recieve");
 

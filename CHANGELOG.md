@@ -9,6 +9,13 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### A box you clicked into while a page was still loading gets checked
+
+If you clicked into a box and out again in the moment before the extension
+had read its settings, or before a box inside a frame knew which site it was
+on, that box wasn't checked until you clicked back into it. Now it is
+checked as soon as the extension is ready. (#70)
+
 ### Release builds for Chrome, Edge and Firefox
 
 Each release now comes with a zip to install on Chrome and Edge, and one for

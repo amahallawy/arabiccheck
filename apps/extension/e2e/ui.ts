@@ -5,7 +5,16 @@ import type { Page, Worker } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 
 declare const chrome: {
-  tabs: { query(query: object): Promise<{ id?: number; url?: string }[]>; sendMessage(tabId: number, message: unknown): Promise<unknown> };
+  tabs: {
+    query(query: object): Promise<{ id?: number; url?: string }[]>;
+    sendMessage(tabId: number, message: unknown, options?: { frameId?: number }): Promise<unknown>;
+  };
+  scripting: {
+    executeScript(injection: {
+      target: { tabId: number; allFrames: boolean };
+      func: () => string;
+    }): Promise<{ frameId: number; result?: unknown }[]>;
+  };
 };
 
 /** A node of `DOM.getDocument` with `pierce`, which includes closed shadow roots. */
@@ -190,6 +199,34 @@ export async function shortcut(background: Worker, page: Page): Promise<unknown>
     if (tab?.id === undefined) throw new Error(`no tab at ${url}`);
     return chrome.tabs.sendMessage(tab.id, { type: "open-card" });
   }, page.url());
+}
+
+/**
+ * Waits until a frame of the page has its content script, listening: it answers the popup's ping. `page.goto` can
+ * return before the content script runs, and focus before then is never seen (#70). The top frame by default, or the
+ * frame whose address is `frameUrl` (found with `scripting.executeScript`, which reports each frame's id).
+ */
+export async function contentReady(background: Worker, page: Page, frameUrl?: string): Promise<void> {
+  const ping = (url: string) =>
+    background.evaluate(
+      async ({ url, frameUrl }) => {
+        const tab = (await chrome.tabs.query({})).find((each) => each.url === url);
+        if (tab?.id === undefined) return false;
+        let frameId = 0;
+        if (frameUrl !== undefined) {
+          const frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => location.href });
+          const found = frames.find((frame) => frame.result === frameUrl);
+          if (found === undefined) return false;
+          frameId = found.frameId;
+        }
+        return chrome.tabs.sendMessage(tab.id, { type: "ping" }, { frameId }).then(
+          (reply) => typeof reply === "object" && reply !== null && (reply as { type?: unknown }).type === "pong",
+          () => false,
+        );
+      },
+      { url, frameUrl },
+    );
+  await expect.poll(() => ping(page.url())).toBe(true);
 }
 
 /** Focuses a text box with the caret at `caret`. */
