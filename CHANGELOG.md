@@ -16,6 +16,12 @@ had read its settings, or before a box inside a frame knew which site it was
 on, that box wasn't checked until you clicked back into it. Now it is
 checked as soon as the extension is ready. (#70)
 
+### Release builds for Chrome, Edge and Firefox
+
+Each release now comes with a zip to install on Chrome and Edge, and one for
+Firefox (signed before the release is published), with their checksums.
+(#58)
+
 ### Choose strict MSA or relaxed
 
 The settings page now has a choice between **strict MSA**, which suggests

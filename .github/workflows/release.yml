@@ -1,0 +1,82 @@
+name: Release
+
+# A pushed tag vX.Y.Z builds the extension from that commit and drafts a GitHub release with
+# the Chrome/Edge zip, the unsigned Firefox zip and their checksums (AgDR-0029). The owner
+# signs the Firefox zip on addons.mozilla.org, attaches the signed .xpi and publishes the draft.
+# Push the tag only after the release PR merged and CI passed on main.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and draft the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the draft release and upload its files
+      checks: read # see that CI passed on the tagged commit
+    # The token is given only to the two steps that call gh, never to npm ci or the build.
+    env:
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # main's history, to check the tag is on it
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      # Only merged code is released: a PR's head has a passing CI check too.
+      - name: The tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$TAG points at $SHA, which isn't on main. Tag the release PR's merged commit."
+            exit 1
+          fi
+      # CI ran typecheck, unit tests, build and e2e on this commit when it reached main.
+      - name: CI passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(gh api -X GET "repos/$REPO/commits/$SHA/check-runs" -f check_name="Typecheck, test, build" \
+            --jq '[.check_runs[] | select(.status == "completed")] | sort_by(.completed_at) | last | .conclusion // "none"')
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::CI's \"Typecheck, test, build\" hasn't passed on $SHA (latest: $conclusion). Wait for it, then re-run this workflow."
+            exit 1
+          fi
+      # Fails unless the tag is package.json's version and CHANGELOG.md has its section.
+      - name: Version and release notes
+        run: node scripts/release-notes.ts "$TAG" > "$RUNNER_TEMP/notes.md"
+      - run: npm ci
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/playground/public/models
+          key: models-${{ hashFiles('models.lock.json') }}
+      - run: npm run fetch-models
+      - run: npm run build
+      - name: Zip both builds
+        run: |
+          version="${TAG#v}"
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          for browser in chrome firefox; do
+            (cd "apps/extension/dist/$browser" && zip -q -r -X "$out/arabiccheck-$browser-$version.zip" .)
+          done
+          (cd "$out" && sha256sum arabiccheck-*.zip > SHA256SUMS && cat SHA256SUMS)
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag \
+            --title "ArabicCheck ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP"/out/*.zip "$RUNNER_TEMP/out/SHA256SUMS"
