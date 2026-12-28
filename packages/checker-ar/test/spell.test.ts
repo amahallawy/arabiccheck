@@ -187,6 +187,24 @@ describe("spell", () => {
     expect(spell("جدتةا", list("جدة", "جدتها"))).toMatchObject({ replacement: "جدتها", detail: "taa_marbuta" });
   });
 
+  it("never suggests a ة or ى before another letter, where Arabic writes ت or ا (#73)", () => {
+    expect(spell("أولويتها", list("أولوية"))).toBeUndefined(); // not أولويةها
+    expect(spell("شريعتنا", list("شريعة"))).toBeUndefined();
+    expect(spell("ومرونتهم", list("مرونة"))).toBeUndefined();
+    expect(spell("مستشفيه", list("مستشفى"))).toBeUndefined(); // not مستشفىه
+    expect(spell("بالمدرسه", list("مدرسة"))).toMatchObject({ replacement: "بالمدرسة", detail: "taa_marbuta" });
+  });
+
+  it("still counts a string with a ة inside as a rival, so a worse candidate doesn't win in its place (#73)", () => {
+    // ذروةهم (from ذروة) and ذروتهك (from ذروته) are too close to call, so the correct word is left alone.
+    expect(spell("ذروتهم", list("ذروة", "ذروته"))).toBeUndefined();
+    expect(spell("ذروتهم", at({ ذروة: 1, ذروته: 100 }))).toBeUndefined(); // ذروةهم wins, and is no word
+  });
+
+  it("offers the model no listed string with a ة inside it either (#73)", () => {
+    expect(contextCandidates("الأخبارتأبرز", list("الأخبارةأبرز"))).toEqual([]);
+  });
+
   it("pairs a hamza only with its own seat: أ is never و or ي", () => {
     expect(spell("أتواب", list("تواب", "أبواب"))).toMatchObject({ replacement: "أبواب", detail: "dots" });
     expect(spell("لتقري", list("قري", "تقرأ"))).toBeUndefined(); // ي for أ isn't a hamza slip

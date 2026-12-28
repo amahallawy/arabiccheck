@@ -175,6 +175,14 @@ export function reading(word: string, words: WordList): Reading {
 }
 
 /**
+ * A ة or ى before another letter. Both only end a word: before a pronoun Arabic writes ت for ة (أولوية + ها is
+ * أولويتها) and ا or ي for ى (مستشفاه, عليه), so a string with one inside is never suggested (#73). It still
+ * ranks as a rival: it usually means the typed word is that stem written correctly, and without it a worse
+ * candidate would win (ذروتهم → ذروتهك).
+ */
+const FINAL_LETTER_INSIDE = /[ةى]./;
+
+/**
  * How a candidate correction stands in the list: as a whole word, or, more strictly than `isKnown`, as
  * proclitics + a stem of three letters or more + a pronoun. Its rank is the best of its own and its stem's:
  * clitics spread a word over many forms, so والحديقة (line 57,149) is as common as حديقة (line 2,922).
@@ -319,8 +327,9 @@ function twoDotCandidates(word: string, words: WordList): Candidate[] {
   return [...best.values()].sort((a, b) => a.rank - b.rank);
 }
 
-/** The best candidate when it clearly wins over the runner-up in its tier, as a suggestion. */
+/** The best candidate when it is a possible word and clearly wins over the runner-up in its tier, as a suggestion. */
 function clearWinner(first: Candidate, second: Candidate | undefined): SpellFix | undefined {
+  if (FINAL_LETTER_INSIDE.test(first.word)) return undefined;
   if (!second || tier(second) > tier(first)) return { replacement: first.word, detail: first.detail, score: MAX_SCORE };
   const ratio = second.rank / first.rank;
   if (ratio < MIN_RANK_RATIO) return undefined;
@@ -378,7 +387,7 @@ export function contextCandidates(word: string, words: WordList, seen: (word: st
   const two = word.length >= TWO_EDIT_MIN_LENGTH && word.length <= TWO_EDIT_MAX_LENGTH ? twoDotCandidates(word, words) : [];
   const out = new Map<string, ContextCandidate>();
   for (const c of [...candidates(word, words), ...two]) {
-    if (!c.whole || out.has(c.word)) continue;
+    if (!c.whole || FINAL_LETTER_INSIDE.test(c.word) || out.has(c.word)) continue;
     const used = seen(c.word);
     if (c.rank <= MAX_RARE_RANK || used > 0) out.set(c.word, { word: c.word, detail: c.detail, rank: c.rank, seen: used });
   }
