@@ -13,8 +13,7 @@ when that version ships.
 
 A correct word such as `أولويتها` or `شريعتنا` could be underlined, with
 `أولويةها` or `شريعةنا` offered instead, which aren't words. The Arabic
-checker no longer suggests a word with `ة` or `ى` anywhere but at its end.
-(#73)
+spelling check no longer makes such suggestions. (#73)
 
 ### A box you clicked into while a page was still loading gets checked
 

@@ -195,6 +195,12 @@ describe("spell", () => {
     expect(spell("بالمدرسه", list("مدرسة"))).toMatchObject({ replacement: "بالمدرسة", detail: "taa_marbuta" });
   });
 
+  it("still counts a string with a ة inside as a rival, so a worse candidate doesn't win in its place (#73)", () => {
+    // ذروةهم (from ذروة) and ذروتهك (from ذروته) are too close to call, so the correct word is left alone.
+    expect(spell("ذروتهم", list("ذروة", "ذروته"))).toBeUndefined();
+    expect(spell("ذروتهم", at({ ذروة: 1, ذروته: 100 }))).toBeUndefined(); // ذروةهم wins, and is no word
+  });
+
   it("offers the model no listed string with a ة inside it either (#73)", () => {
     expect(contextCandidates("الأخبارتأبرز", list("الأخبارةأبرز"))).toEqual([]);
   });
