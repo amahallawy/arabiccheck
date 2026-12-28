@@ -1,11 +1,11 @@
 ArabicCheck
 Copyright (c) 2026 amahallawy. Licensed under the MIT License (see LICENSE).
 
-ArabicCheck ships the third-party files below. None of them is committed to
-this repository: `npm run fetch-models` downloads the model files from the
-pinned commits in `models.lock.json` and checks each against its recorded
-size and SHA-256; the runtime files are copied from the installed npm package
-at build time.
+ArabicCheck ships the third-party files below. Only the notices for ONNX Runtime
+are committed to this repository (in `third-party/`): `npm run fetch-models`
+downloads the model files from the pinned commits in `models.lock.json` and
+checks each against its recorded size and SHA-256; the runtime files are copied
+from the installed npm package at build time.
 
 --------------------------------------------------------------------------------
 tinyfix: English spelling list and real-word model
@@ -60,8 +60,43 @@ ONNX Runtime Web: WebAssembly inference runtime
 --------------------------------------------------------------------------------
 Source:    https://github.com/microsoft/onnxruntime (npm package onnxruntime-web 1.31.1)
 Licence:   MIT, Copyright (c) Microsoft Corporation
-Files:     ort-wasm-simd-threaded.wasm, ort-wasm-simd-threaded.mjs
-Served at: /ort/
+Files:     ort-wasm-simd-threaded.wasm, ort-wasm-simd-threaded.mjs,
+           ThirdPartyNotices.txt
+Contains:  code from other projects, compiled into the .wasm, among them Abseil,
+           Eigen, FlatBuffers, nlohmann/json, Protocol Buffers, RE2 and SafeInt.
+           Their copyright notices and licences are in ThirdPartyNotices.txt,
+           Microsoft's own list for ONNX Runtime 1.31.1, shipped unchanged. It
+           covers all of ONNX Runtime, so it also names projects that are not in
+           these files. The sections after this one add notices it leaves out
+Eigen:     under the Mozilla Public License 2.0. Its source code, at the revision
+           ONNX Runtime 1.31.1 is built from, is at
+           https://github.com/eigen-mirror/eigen/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33
+           with the patches at
+           https://github.com/microsoft/onnxruntime/tree/v1.31.1/cmake/patches/eigen
+Served at: /ort/ (the notices at /ort/ThirdPartyNotices.txt)
+
+--------------------------------------------------------------------------------
+musl: the C library inside the ONNX Runtime .wasm
+--------------------------------------------------------------------------------
+Source:    https://musl.libc.org/, in the version that comes with Emscripten
+           (https://github.com/emscripten-core/emscripten), which compiles the .wasm
+Licence:   MIT, Copyright (c) 2005-2020 Rich Felker, et al.
+Files:     part of ort-wasm-simd-threaded.wasm
+
+--------------------------------------------------------------------------------
+utf8_range: the UTF-8 check inside Protocol Buffers, in the ONNX Runtime .wasm
+--------------------------------------------------------------------------------
+Source:    https://github.com/protocolbuffers/protobuf/tree/v33.6/third_party/utf8_range
+Licence:   MIT, Copyright (c) 2019 Yibo Cai, Copyright 2022 Google LLC
+Files:     part of ort-wasm-simd-threaded.wasm
+
+--------------------------------------------------------------------------------
+UTF-8 decoder and Grisu2 inside nlohmann/json, in the ONNX Runtime .wasm
+--------------------------------------------------------------------------------
+Source:    https://github.com/nlohmann/json/tree/v3.11.3
+Licence:   MIT, Copyright (c) 2008-2009 Björn Hoehrmann (the UTF-8 decoder),
+           Copyright (c) 2009 Florian Loitsch (Grisu2)
+Files:     part of ort-wasm-simd-threaded.wasm
 
 --------------------------------------------------------------------------------
 MIT License (applies to each component above, with its own copyright line)
@@ -88,6 +123,25 @@ SOFTWARE.
 ================================================================================
 Not under the MIT License
 ================================================================================
+
+--------------------------------------------------------------------------------
+UTF-8 functions (rune.cc) inside RE2, in the ONNX Runtime .wasm
+--------------------------------------------------------------------------------
+Source:    https://github.com/google/re2/blob/2024-07-02/util/rune.cc
+Files:     part of ort-wasm-simd-threaded.wasm
+Licence:   the notice in that file:
+
+The authors of this software are Rob Pike and Ken Thompson.
+             Copyright (c) 2002 by Lucent Technologies.
+Permission to use, copy, modify, and distribute this software for any
+purpose without fee is hereby granted, provided that this entire notice
+is included in all copies of any software which is or includes a copy
+or modification of this software and in all copies of the supporting
+documentation for such software.
+THIS SOFTWARE IS BEING PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED
+WARRANTY.  IN PARTICULAR, NEITHER THE AUTHORS NOR LUCENT TECHNOLOGIES MAKE ANY
+REPRESENTATION OR WARRANTY OF ANY KIND CONCERNING THE MERCHANTABILITY
+OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 
 --------------------------------------------------------------------------------
 Arabic Wikipedia known-words list: words the deep check leaves alone

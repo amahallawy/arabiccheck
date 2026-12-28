@@ -9,6 +9,13 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### The licences of the code inside the model runtime now come with it
+
+The part that runs the models has other open-source projects' code built into
+it. Their copyright notices and licences now ship with the extension and the
+playground, in `ort/ThirdPartyNotices.txt` and `NOTICE`. The playground also has
+the `NOTICE` and `LICENSE` files that only the extension had before. (#75)
+
 ### No more suggestions with ة in the middle of a word
 
 A correct word such as `أولويتها` or `شريعتنا` could be underlined, with

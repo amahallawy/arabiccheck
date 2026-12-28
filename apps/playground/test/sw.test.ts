@@ -73,9 +73,9 @@ describe("precacheUrls", () => {
 });
 
 describe("cacheVersion", () => {
-  const base = { lock: '{"schema":1}', files: ["a.js", "b.js"], runtime: "1.31.1", code: "self.x=1" };
+  const base = { lock: '{"schema":1}', files: ["a.js", "b.js"], runtime: "1.31.1", code: "self.x=1", licences: ["NOTICE v1"] };
 
-  it("is 16 hex characters that change with the lock, the files, the runtime or the worker's code", async () => {
+  it("is 16 hex characters that change with the lock, the files, the runtime, the worker's code or the licence files", async () => {
     const version = await cacheVersion(base);
     expect(version).toMatch(/^[0-9a-f]{16}$/);
     expect(await cacheVersion({ ...base, files: ["b.js", "a.js"] })).toBe(version);
@@ -83,6 +83,7 @@ describe("cacheVersion", () => {
     expect(await cacheVersion({ ...base, files: ["a.js", "c.js"] })).not.toBe(version);
     expect(await cacheVersion({ ...base, runtime: "1.32.0" })).not.toBe(version);
     expect(await cacheVersion({ ...base, code: "self.x=2" })).not.toBe(version);
+    expect(await cacheVersion({ ...base, licences: ["NOTICE v2"] })).not.toBe(version);
   });
 });
 

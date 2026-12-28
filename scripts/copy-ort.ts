@@ -1,4 +1,4 @@
-// Copies the onnxruntime-web WebAssembly runtime into apps/playground/public/ort/,
+// Copies the onnxruntime-web WebAssembly runtime and its notices into apps/playground/public/ort/,
 // so the page loads it from its own origin and never from a CDN (AgDR-0003, AgDR-0005).
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
