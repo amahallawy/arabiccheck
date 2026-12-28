@@ -38,6 +38,7 @@ export default defineConfig(({ command }) => ({
       lockFile: path("../../models.lock.json"),
       publicDir: path("public"),
       runtimeVersion: ortVersion,
+      licenceFiles: [path("../../NOTICE"), path("../../LICENSE")],
     }),
   ],
 }));

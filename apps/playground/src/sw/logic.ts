@@ -23,11 +23,13 @@ export interface VersionInput {
   readonly runtime: string;
   /** The service worker's own code, so a change to it makes a new cache too. */
   readonly code: string;
+  /** The licence files' texts; their names don't change with what they say. */
+  readonly licences: readonly string[];
 }
 
 /** The cache's version: 16 hex characters of a SHA-256 over everything that decides what it holds. */
-export async function cacheVersion({ lock, files, runtime, code }: VersionInput): Promise<string> {
-  const input = JSON.stringify({ lock, files: [...files].sort(), runtime, code });
+export async function cacheVersion({ lock, files, runtime, code, licences }: VersionInput): Promise<string> {
+  const input = JSON.stringify({ lock, files: [...files].sort(), runtime, code, licences });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
   return [...new Uint8Array(digest)]
     .slice(0, 8)

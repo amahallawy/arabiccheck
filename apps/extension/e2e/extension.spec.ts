@@ -98,7 +98,7 @@ test("the checker host's page is cross-origin isolated, so the models can use th
   expect(errors).toEqual([]);
 });
 
-test("the package holds every locked model byte for byte, the runtime, and a NOTICE naming each source", async ({
+test("the package holds every locked model byte for byte, the runtime with its notices, and a NOTICE naming each source", async ({
   context,
   extensionId,
 }) => {
@@ -125,9 +125,11 @@ test("the package holds every locked model byte for byte, the runtime, and a NOT
     const runtime = await Promise.all(
       ["/ort/ort-wasm-simd-threaded.wasm", "/ort/ort-wasm-simd-threaded.mjs"].map(async (path) => (await fetch(path)).ok),
     );
+    const runtimeNotices = await (await fetch("/ort/ThirdPartyNotices.txt")).text();
     return {
       files: files.length,
       mismatched,
+      runtimeNotices: runtimeNotices.startsWith("THIRD PARTY SOFTWARE NOTICES"),
       unnamedSources: lock.sets.filter((set) => !notice.includes(set.source)).map((set) => set.id),
       runtime,
     };
@@ -136,4 +138,5 @@ test("the package holds every locked model byte for byte, the runtime, and a NOT
   expect(report.mismatched).toEqual([]);
   expect(report.unnamedSources).toEqual([]);
   expect(report.runtime).toEqual([true, true]);
+  expect(report.runtimeNotices).toBe(true);
 });

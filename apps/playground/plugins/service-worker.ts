@@ -1,7 +1,9 @@
 // Vite plugin (AgDR-0008): emits src/sw/sw.ts as sw.js at the site root, with the list of
-// files to cache and the cache version filled in. Runs in `vite build` only.
+// files to cache and the cache version filled in. Also emits the licence files at the site
+// root, so the page is never published or cached without them (AgDR-0030).
+// Runs in `vite build` only.
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { Plugin } from "vite";
 import { cacheVersion, precacheUrls } from "../src/sw/logic.ts";
 
@@ -16,6 +18,8 @@ export interface ServiceWorkerOptions {
   readonly publicDir: string;
   /** onnxruntime-web's version, part of the cache version. */
   readonly runtimeVersion: string;
+  /** The repository's NOTICE and LICENSE. */
+  readonly licenceFiles: readonly string[];
 }
 
 function filesUnder(dir: string): string[] {
@@ -32,6 +36,9 @@ export function serviceWorker(options: ServiceWorkerOptions): Plugin {
     enforce: "post",
     buildStart() {
       this.emitFile({ type: "chunk", id: options.entry, fileName: "sw.js" });
+      for (const file of options.licenceFiles) {
+        this.emitFile({ type: "asset", fileName: basename(file), source: readFileSync(file, "utf8") });
+      }
     },
     async generateBundle(_output, bundle) {
       const urls = precacheUrls([...Object.keys(bundle), ...filesUnder(options.publicDir)]);
@@ -47,6 +54,7 @@ export function serviceWorker(options: ServiceWorkerOptions): Plugin {
         files: urls,
         runtime: options.runtimeVersion,
         code: sw.code,
+        licences: options.licenceFiles.map((file) => readFileSync(file, "utf8")),
       });
       sw.code = `self.${GLOBAL} = ${JSON.stringify({ version, urls })};\n${sw.code}`;
       this.info(`service worker: ${urls.length} files, cache ${version}`);

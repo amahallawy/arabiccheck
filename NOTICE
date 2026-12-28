@@ -1,11 +1,11 @@
 ArabicCheck
 Copyright (c) 2026 amahallawy. Licensed under the MIT License (see LICENSE).
 
-ArabicCheck ships the third-party files below. None of them is committed to
-this repository: `npm run fetch-models` downloads the model files from the
-pinned commits in `models.lock.json` and checks each against its recorded
-size and SHA-256; the runtime files are copied from the installed npm package
-at build time.
+ArabicCheck ships the third-party files below. Only the notices for ONNX Runtime
+are committed to this repository (in `third-party/`): `npm run fetch-models`
+downloads the model files from the pinned commits in `models.lock.json` and
+checks each against its recorded size and SHA-256; the runtime files are copied
+from the installed npm package at build time.
 
 --------------------------------------------------------------------------------
 tinyfix: English spelling list and real-word model
@@ -60,8 +60,26 @@ ONNX Runtime Web: WebAssembly inference runtime
 --------------------------------------------------------------------------------
 Source:    https://github.com/microsoft/onnxruntime (npm package onnxruntime-web 1.31.1)
 Licence:   MIT, Copyright (c) Microsoft Corporation
-Files:     ort-wasm-simd-threaded.wasm, ort-wasm-simd-threaded.mjs
-Served at: /ort/
+Files:     ort-wasm-simd-threaded.wasm, ort-wasm-simd-threaded.mjs,
+           ThirdPartyNotices.txt
+Contains:  code from other projects, compiled into the .wasm, among them Abseil,
+           Eigen, FlatBuffers, nlohmann/json, Protocol Buffers, RE2 and SafeInt.
+           Their copyright notices and licences are in ThirdPartyNotices.txt,
+           Microsoft's own list for ONNX Runtime 1.31.1, shipped unchanged. It
+           covers all of ONNX Runtime, so it also names projects that are not in
+           these files
+Eigen:     under the Mozilla Public License 2.0. Its source code, at the revision
+           ONNX Runtime 1.31.1 is built from, is at
+           https://github.com/eigen-mirror/eigen/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33
+Served at: /ort/ (the notices at /ort/ThirdPartyNotices.txt)
+
+--------------------------------------------------------------------------------
+musl: the C library inside the ONNX Runtime .wasm
+--------------------------------------------------------------------------------
+Source:    https://musl.libc.org/, in the version that comes with Emscripten
+           (https://github.com/emscripten-core/emscripten), which compiles the .wasm
+Licence:   MIT, Copyright (c) 2005-2020 Rich Felker, et al.
+Files:     part of ort-wasm-simd-threaded.wasm
 
 --------------------------------------------------------------------------------
 MIT License (applies to each component above, with its own copyright line)
