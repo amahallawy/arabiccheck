@@ -30,8 +30,13 @@ files at all.
 - A shorter list would mean working out, for each version, exactly what ends up
   in the `.wasm`. Leaving one out is the mistake this fixes; naming a few that
   aren't there does no harm, and `NOTICE` says so.
-- `NOTICE` adds what Microsoft's file doesn't have: the Eigen revision (from
-  ONNX Runtime's `cmake/deps.txt`) and musl, the C library Emscripten links in.
+- Microsoft's file isn't complete, so `NOTICE` adds what we found missing: the
+  Eigen revision and patches (from ONNX Runtime's `cmake/`); musl, the C library
+  Emscripten links in; and code with its own notice inside listed libraries:
+  `utf8_range` in Protocol Buffers, the UTF-8 decoder and Grisu2 in
+  nlohmann/json, and `rune.cc` in RE2. The `.wasm` has no symbols, so this comes
+  from its strings and the upstream sources, not from a full list of what was
+  linked.
   Emscripten's LLVM libraries (libc++, compiler-rt) need no notice: their
   licence has an exception for compiled code.
 - The playground's cache version includes the licence texts, so a changed
@@ -41,6 +46,7 @@ files at all.
 
 - 338 KB more in each package and in the playground's cache.
 - Updating `onnxruntime-web` means adding that version's file, removing the old
-  one, and updating the version and the Eigen revision in `NOTICE`. The build
-  and a test stop on a missing file or an old version in `NOTICE`; nothing
-  checks the Eigen revision.
+  one, updating its hash in `scripts/test/ort.test.ts`, and checking the versions
+  and sections in `NOTICE`. The build and a test stop on a missing or changed
+  file or an old ONNX Runtime version in `NOTICE`; nothing checks the Eigen
+  revision or the added sections.

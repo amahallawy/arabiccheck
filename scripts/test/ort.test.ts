@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -56,16 +57,23 @@ describe("copyOrt", () => {
     const dist = ortDistDir(resolve("apps/playground/package.json"));
     const dest = join(dir, "ort");
     await copyOrt(dist, dest);
-    const shipped = await readFile(join(dest, ORT_NOTICES), "utf8");
+    const shipped = await readFile(join(dest, ORT_NOTICES));
     for (const library of ["abseil-cpp", "Eigen", "protobuf", "flatbuffers", "re2", "nlohmann/json", "SafeInt"]) {
-      expect(shipped).toContain(library);
+      expect(shipped.toString("utf8")).toContain(library);
     }
+    // Microsoft's file at tag v1.31.1, unchanged. A new runtime version needs its own file and hash.
+    expect(createHash("sha256").update(shipped).digest("hex")).toBe(
+      "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3",
+    );
     const { version } = JSON.parse(await readFile(join(dist, "..", "package.json"), "utf8")) as { version: string };
     const notice = await readFile(resolve("NOTICE"), "utf8");
     expect(notice).toContain(`onnxruntime-web ${version}`);
     expect(notice).toContain(`/ort/${ORT_NOTICES}`);
     expect(notice).toContain("https://github.com/eigen-mirror/eigen/");
-    expect(notice).toContain("Rich Felker");
+    // Notices Microsoft's file leaves out: musl, utf8_range, two parts of nlohmann/json, RE2's rune.cc.
+    for (const holder of ["Rich Felker", "Yibo Cai", "Björn Hoehrmann", "Florian Loitsch", "Lucent Technologies"]) {
+      expect(notice).toContain(holder);
+    }
   });
 });
 
