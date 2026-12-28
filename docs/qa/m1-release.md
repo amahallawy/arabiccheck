@@ -105,6 +105,7 @@ The first underlines within 3 seconds of the first keystroke.
 
 | Check | Result | Note |
 |---|---|---|
+| False alarms on news text | estimated a little over 1 per 1,000 words, just over the target; **accepted by the owner for 0.2.0 (2026-12-28)** | About 70 clearly wrong suggestions in about 55,500 words of Arabic news and UN text, by Claude's reading, before #74 removed 7 of them. The project's own test sets show 0. The target stays for later releases |
 | Release PR merged: version bumped in `package.json`, `## [Unreleased]` renamed to `## [0.2.0] — date`, this checklist filled in | | |
 | CI passed on the merged commit, then the tag `v0.2.0` pushed (with the owner's OK) | | |
 | The release workflow's run drafted the release (section A) | | link to the run |

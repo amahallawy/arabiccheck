@@ -3,8 +3,9 @@
 **Arabic-first, offline spelling and grammar checking for the browser — Arabic and English.**
 Open source (MIT). Everything runs on your device: nothing you type is ever sent anywhere.
 
-> **Status: pre-alpha.** The project is just starting. The first milestone is a
-> playground page for trying the checkers; the browser extension comes after.
+> **Status: early release.** The browser extension for Chrome, Edge and Firefox
+> is on the [releases page](https://github.com/amahallawy/arabiccheck/releases);
+> what it does and its known limits are in the [changelog](CHANGELOG.md).
 
 ## Why
 
