@@ -187,6 +187,18 @@ describe("spell", () => {
     expect(spell("جدتةا", list("جدة", "جدتها"))).toMatchObject({ replacement: "جدتها", detail: "taa_marbuta" });
   });
 
+  it("never suggests a ة or ى before another letter, where Arabic writes ت or ا (#73)", () => {
+    expect(spell("أولويتها", list("أولوية"))).toBeUndefined(); // not أولويةها
+    expect(spell("شريعتنا", list("شريعة"))).toBeUndefined();
+    expect(spell("ومرونتهم", list("مرونة"))).toBeUndefined();
+    expect(spell("مستشفيه", list("مستشفى"))).toBeUndefined(); // not مستشفىه
+    expect(spell("بالمدرسه", list("مدرسة"))).toMatchObject({ replacement: "بالمدرسة", detail: "taa_marbuta" });
+  });
+
+  it("offers the model no listed string with a ة inside it either (#73)", () => {
+    expect(contextCandidates("الأخبارتأبرز", list("الأخبارةأبرز"))).toEqual([]);
+  });
+
   it("pairs a hamza only with its own seat: أ is never و or ي", () => {
     expect(spell("أتواب", list("تواب", "أبواب"))).toMatchObject({ replacement: "أبواب", detail: "dots" });
     expect(spell("لتقري", list("قري", "تقرأ"))).toBeUndefined(); // ي for أ isn't a hamza slip

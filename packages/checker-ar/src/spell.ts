@@ -175,11 +175,18 @@ export function reading(word: string, words: WordList): Reading {
 }
 
 /**
+ * A ة or ى before another letter. Both only end a word: before a pronoun Arabic writes ت or ا (أولوية + ها is
+ * أولويتها, مستشفى + ه is مستشفاه), so a string with one inside is never a word (#73).
+ */
+const FINAL_LETTER_INSIDE = /[ةى]./;
+
+/**
  * How a candidate correction stands in the list: as a whole word, or, more strictly than `isKnown`, as
  * proclitics + a stem of three letters or more + a pronoun. Its rank is the best of its own and its stem's:
  * clitics spread a word over many forms, so والحديقة (line 57,149) is as common as حديقة (line 2,922).
  */
 function candidateRank(word: string, words: WordList): { rank: number; whole: boolean } | undefined {
+  if (FINAL_LETTER_INSIDE.test(word)) return undefined;
   const own = words.rank(word);
   let best = own;
   for (const stem of splits(word, PRONOUNS, 3)) {

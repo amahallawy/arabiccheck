@@ -9,6 +9,13 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### No more suggestions with ة in the middle of a word
+
+A correct word such as `أولويتها` or `شريعتنا` could be underlined, with
+`أولويةها` or `شريعةنا` offered instead, which aren't words. The Arabic
+checker no longer suggests a word with `ة` or `ى` anywhere but at its end.
+(#73)
+
 ### A box you clicked into while a page was still loading gets checked
 
 If you clicked into a box and out again in the moment before the extension
