@@ -9,6 +9,12 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### A new Arabic model has been trained; nothing changes for you yet
+
+It is meant to catch many more typing slips, such as a letter with the wrong
+dots. It is not published or part of the extension or the playground, so what
+you see while writing is the same as before. (#79)
+
 ### The licences of the code inside the model runtime now come with it
 
 The part that runs the models has other open-source projects' code built into

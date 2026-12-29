@@ -26,6 +26,23 @@ accuracy:
 (The model's **lead** for a word is how much likelier it finds that word than
 the typed one.)
 
+**A later correction.** The quick int8 column was measured in Python's default
+int8 arithmetic on x64, which scores such a file worse than the browser runs
+it. Computed as the browser does (`session.x64quantprecision=1`), with the fast
+check, adding level 4, person level 4 and blocking level 6:
+
+| | Full size | Quick int8, default Python | Quick int8, as the browser |
+|---|---|---|---|
+| `ar-owner-1000` fixed / precision / false alarms | 68% / 97% / 1 | 66% / 95% / 2 | 68% / 96% / 1 |
+| `ar-owner-text` | 87% / 98% / 0 | 86% / 98% / 0 | 87% / 97% / 1 |
+| `ar-errors` | 79% / 98% / 1 | 80% / 96% / 3 | 79% / 98% / 1 |
+| `ar-clean` false alarms | 1 | 0 | 1 |
+| `ar-confusables` false alarms | 1 | 3 | 2 |
+
+These are not the same measurement as the table above (other levels, and with
+blocking). Computed this way the quick file is close to full size, but over the
+`ar-confusables` limit of 1 at these levels.
+
 ## Owner decisions (2026-12-29)
 
 - **Licence:** the model file is published under **CC BY-SA 4.0**, because it
@@ -99,22 +116,21 @@ smallest option.
   onnx 1.24.0 and onnxruntime 1.32.0.
 - **The design's word-level model.** It has 12.2 million parameters.
 - **Compression: A, then B, then C.** The next one is tried only if the one
-  before misses a goal. The order is cheapest first. If all three miss, work stops and the owner is asked.
+  before misses a goal. The order is cheapest first. If all three miss, work
+  stops and the owner is asked.
 - **The model file is CC BY-SA 4.0** (owner decision).
 - **`ar-confusables` has its own limit of 1 under SC-001, and `ar-errors` a
   lower bound of 78%** (owner decisions).
 
 ## Consequences
 
-- **Results are not known yet.** The last task of the step 1 plan fills in
-  which method passed, the file size, the chosen levels, the accuracy on each
-  set, and the memory and time in the browser.
+- **The results** are in "Results" below.
 - **The checkpoint comes before the extension changes.** The compressed model
   must pass on accuracy, memory, speed and file size. The file may be at most
   15.5 MB, since removing the old model and the known-words list frees
   12.9 MB.
 - **What the compression checkpoint must reach** (design, "Compression comes
-  first" and "Goals"):
+  first", "Goals" and "Decisions for the owner", item 2):
 
 | | Must reach |
 |---|---|
@@ -134,3 +150,82 @@ smallest option.
   code under `training/slips/`, with a fixed seed, a length set in steps, and
   a data card.
 - **Never used for training:** the owner's texts and QALB.
+- **The next training should include `ض`/`ظ` slips** (see below).
+
+## Results (2026-12-29)
+
+**Method A passed, so B and C were not needed.** Nothing is published yet, and
+the extension is unchanged. The data card is `training/slips/README.md`.
+
+Training: 63,000 steps, seed 1, 8,851 s on the owner's graphics card. On
+4,000 held-out Wikipedia sentences the full-size model fixes 80.7% of made
+slips at 0.5 false alarms per 1,000 words.
+
+### Two changes on the way
+
+**1. A compresses weights only.** It was first built with onnxruntime's dynamic
+int8, which also rounds the values passing through the model. Its answers moved
+with padding and with the other sentences in a batch (by up to 1.8 in
+log-probability, changing 110 best letters on 200 held-out sentences, measured
+on an early checkpoint). Now only the stored weights are int8, and they are
+turned back into 32-bit when the model is loaded. On the same checkpoint,
+padding moved nothing, and the answers were closer to full size. The cost is
+15 MB of browser memory after ten checks over the dynamic file.
+
+**2. A change that only swaps `ض` and `ظ` is never blocked** (owner decision,
+2026-12-29). Without this, A missed one goal: `ar-errors` 160 of 209 (77%, must
+reach 78%) at every level. Full size missed it equally, so B and C were not the
+remedy. The model had blocked nine correct fast-check fixes of `ض`/`ظ`, a swap
+that is not in the training slips. With the exception, `ar-errors` is 169 of
+209 (81%).
+
+The rule was found by looking at that set's misses, so 81% is somewhat
+flattering. The news, UN and owner texts contain no `ض`/`ظ` fast-check change,
+so they say nothing about its false alarms. A general version, never blocking
+any swap missing from the training, fixed 170 in `ar-errors` but added 6 false
+alarms on the news and UN text (1.00 per 1,000 words), so it was not chosen.
+
+### Levels
+
+Add 4.5, verb person 4.5, block 5.5. The lowest levels that met the limits were
+4, 4 and 6; each was moved 0.5 to the cautious side.
+
+### Accuracy
+
+At those levels, with the exception, simulated outside the extension. Full size
+and the compressed file give the same figures.
+
+| Set | Must reach | Compressed file |
+|---|---|---|
+| `ar-owner-1000` fixed | ≥ 60% | 213 of 325 (66%), precision 96%, 1 false alarm |
+| `ar-owner-text` fixed | ≥ 80% | 574 of 676 (85%), precision 98%, 0 false alarms |
+| `ar-errors` fixed | ≥ 78% | 169 of 209 (81%), precision 97%, 0 false alarms |
+| False alarms on the news and UN text, 55,533 words | ≤ 1 per 1,000 | 49, or 0.89 per 1,000 (361 fixes, 40 wrong fixes, precision 80%) |
+| False alarms on `ar-clean` | at most 1 | 0 |
+| False alarms on `ar-confusables` | at most 1 | 0 |
+| File size | at most 15.5 MB | 14,581,057 bytes |
+
+The news and UN changes (497 labels) were judged by Claude, not a native
+reader. The same text was used to choose the levels, so it is not a fresh test.
+The owner's fresh text is tried at the very end.
+
+The feminine forms in `training/slips/tests/feminine.json` get no lead above 0,
+at full size or compressed.
+
+### Memory and speed in the browser
+
+A bare test page in headless Chromium with 4 threads and the English and Arabic
+fast models. Medians of 3 alternating rounds on a quiet computer. Memory is the
+page's renderer process; a time is one deep check.
+
+| | Today's deep check | Compressed file (A) | Dynamic int8, for comparison |
+|---|---|---|---|
+| Memory with models loaded | 328 MB | 361 MB | 343 MB |
+| Memory after 10 checks | 402 MB | 376 MB | 361 MB |
+| Time on the owner text | 286 ms | 65 ms | 63 ms |
+| Time on correct text | 77 ms | 74 ms | 70 ms |
+
+**Loaded memory is 33 MB higher than today's**, though it is lower after ten
+checks. The test page is not the extension, and its new side leaves out
+blocking and the memory of recent sentences. Its megabytes can't be compared
+with the design's 300 MB target.
