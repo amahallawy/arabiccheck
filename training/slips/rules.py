@@ -102,7 +102,7 @@ def _changes_person(typed: str, other: str) -> bool:
     """True when an imperfect prefix (ي ت ن أ) is swapped for another right after an optional clitic."""
     return any(
         old != new and old in _PREFIX_LETTERS and new in _PREFIX_LETTERS and typed[:i] in _CLITICS
-        for i, (old, new) in enumerate(zip(typed, other))
+        for i, (old, new) in enumerate(zip(typed, other, strict=True))
     )
 
 
@@ -116,9 +116,9 @@ def adds(typed: str, other: str, lead: float, dictionary: set[str], levels: Leve
 def blocks(typed: str, replacement: str, logprobs: np.ndarray, levels: Levels) -> bool:
     """Whether to drop the fast check's change because the model much prefers the typed word.
 
-    Only same-length letter changes can be blocked, and never ones of hamza, ة/ه or ى/ي alone.
+    Only same-length letter changes to words of 2 to MAX_LETTERS letters can be blocked, and never ones of hamza, ة/ه or ى/ي alone.
     """
-    if len(typed) != len(replacement) or len(typed) > MAX_LETTERS:
+    if len(typed) != len(replacement) or not 2 <= len(typed) <= MAX_LETTERS:
         return False
     if not all(c in LETTER_ID for c in typed + replacement):
         return False

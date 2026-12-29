@@ -158,15 +158,15 @@ def test_long_text_is_split_without_losing_words(self):
     self.assertTrue(all(len(p) <= 60 for p in ps)); self.assertEqual(sum(ps, []), ts)
 
 def test_best_word_is_the_likeliest_dictionary_word(self):
-    self.assertEqual(best_word("يزاجع", probs(likely="يراجع"), {"يراجع", "تراجع"})[0], "يراجع")
-    self.assertEqual(best_word("يزاجع", probs(likely="يراجع"), set()), (None, -math.inf))
+    self.assertEqual(best_word("يزسم", probs(likely="يرسم"), {"يرسم", "ترسم"})[0], "يرسم")
+    self.assertEqual(best_word("يزسم", probs(likely="يرسم"), set()), (None, -math.inf))
 
 def test_adding(self):
-    D = {"تراجع", "يراجع", "كتابه", "كتابة", "مدرسة"}
-    self.assertTrue(adds("يزاجع", "يراجع", 4.0, D, levels))
-    self.assertFalse(adds("يزاجع", "يراجع", 3.9, D, levels))
-    self.assertFalse(adds("تراجع", "يراجع", 5.9, D, levels))   # person change: higher level
-    self.assertTrue(adds("تراجع", "يراجع", 6.0, D, levels))
+    D = {"ترسم", "يرسم", "كتابه", "كتابة", "مدرسة"}
+    self.assertTrue(adds("يزسم", "يرسم", 4.0, D, levels))
+    self.assertFalse(adds("يزسم", "يرسم", 3.9, D, levels))
+    self.assertFalse(adds("ترسم", "يرسم", 5.9, D, levels))   # person change: higher level
+    self.assertTrue(adds("ترسم", "يرسم", 6.0, D, levels))
     self.assertFalse(adds("كتابه", "كتابة", 20.0, D, levels))  # both are words
     self.assertTrue(adds("مدرسه", "مدرسة", 4.0, D, levels))    # the typed one isn't
 

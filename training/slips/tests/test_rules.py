@@ -25,6 +25,7 @@ class PartsTest(unittest.TestCase):
         ps = parts(ts)
         self.assertTrue(all(len(p) <= 60 for p in ps))
         self.assertEqual(sum(ps, []), ts)
+        self.assertEqual([len(p) for p in ps], [60, 60, 30])
 
     def test_a_part_ends_at_punctuation_after_12_tokens(self):
         for mark in ".!?؟؛":
@@ -41,29 +42,34 @@ class PartsTest(unittest.TestCase):
 
 class LeadTest(unittest.TestCase):
     def test_lead_sums_the_letters_that_differ(self):
-        self.assertEqual(lead("يزاجع", "يراجع", probs(likely="يراجع", by=3)), 3)
-        self.assertEqual(lead("يراجع", "يزاجع", probs(likely="يراجع", by=3)), -3)
-        self.assertEqual(lead("تزاجع", "يراجع", probs(likely="يراجع", by=3)), 6)
+        self.assertEqual(lead("يزسم", "يرسم", probs(likely="يرسم", by=3)), 3)
+        self.assertEqual(lead("يرسم", "يزسم", probs(likely="يرسم", by=3)), -3)
+        self.assertEqual(lead("تزسم", "يرسم", probs(likely="يرسم", by=3)), 6)
 
 
 class BestWordTest(unittest.TestCase):
     def test_best_word_is_the_likeliest_dictionary_word(self):
-        self.assertEqual(best_word("يزاجع", probs(likely="يراجع"), {"يراجع", "تراجع"}), ("يراجع", 10.0))
-        self.assertEqual(best_word("يزاجع", probs(likely="يراجع"), set()), (None, -math.inf))
+        self.assertEqual(best_word("يزسم", probs(likely="يرسم"), {"يرسم", "ترسم"}), ("يرسم", 10.0))
+        self.assertEqual(best_word("يزسم", probs(likely="يرسم"), set()), (None, -math.inf))
 
     def test_the_typed_word_and_other_lengths_are_not_offered(self):
-        found = best_word("يراجع", probs(likely="يراجع"), {"يراجع", "يراجعون", "راجع"})
+        found = best_word("يرسم", probs(likely="يرسم"), {"يرسم", "يرسمون", "رسم"})
         self.assertEqual(found, (None, -math.inf))
+
+    def test_column_0_is_never_a_letter(self):
+        scores = probs(likely="يرسم")
+        scores[:, 0] = 5.0
+        self.assertEqual(best_word("يزسم", scores, {"يرسم"}), ("يرسم", 10.0))
 
 
 class AddingTest(unittest.TestCase):
-    D = {"تراجع", "يراجع", "كتابه", "كتابة", "مدرسة"}
+    D = {"ترسم", "يرسم", "كتابه", "كتابة", "مدرسة"}
 
     def test_adding(self):
-        self.assertTrue(adds("يزاجع", "يراجع", 4.0, self.D, LEVELS))
-        self.assertFalse(adds("يزاجع", "يراجع", 3.9, self.D, LEVELS))
-        self.assertFalse(adds("تراجع", "يراجع", 5.9, self.D, LEVELS))  # person change: higher level
-        self.assertTrue(adds("تراجع", "يراجع", 6.0, self.D, LEVELS))
+        self.assertTrue(adds("يزسم", "يرسم", 4.0, self.D, LEVELS))
+        self.assertFalse(adds("يزسم", "يرسم", 3.9, self.D, LEVELS))
+        self.assertFalse(adds("ترسم", "يرسم", 5.9, self.D, LEVELS))  # person change: higher level
+        self.assertTrue(adds("ترسم", "يرسم", 6.0, self.D, LEVELS))
         self.assertFalse(adds("كتابه", "كتابة", 20.0, self.D, LEVELS))  # both are words
         self.assertTrue(adds("مدرسه", "مدرسة", 4.0, self.D, LEVELS))  # the typed one isn't
 
@@ -71,7 +77,7 @@ class AddingTest(unittest.TestCase):
         self.assertFalse(adds("علي", "على", 20.0, {"علي", "على"}, LEVELS))
 
     def test_a_person_change_after_a_clitic_needs_the_higher_level(self):
-        for typed, other in [("ونناشد", "وتناشد"), ("فيراجع", "فتراجع"), ("وسيكتب", "وسنكتب")]:
+        for typed, other in [("ونناشد", "وتناشد"), ("فيرسم", "فترسم"), ("وسيكتب", "وسنكتب")]:
             self.assertFalse(adds(typed, other, 5.9, set(), LEVELS), typed)
             self.assertTrue(adds(typed, other, 6.0, set(), LEVELS), typed)
 
@@ -103,6 +109,9 @@ class BlockingTest(unittest.TestCase):
         self.assertFalse(blocks("abc", "abd", scores, LEVELS))
         self.assertFalse(blocks("كتاب", "كتا1", scores, LEVELS))
         self.assertFalse(blocks("ب" * 17, "ت" * 17, scores, LEVELS))
+
+    def test_a_one_letter_word_is_never_blocked(self):
+        self.assertFalse(blocks("د", "ذ", probs(likely="د", by=22), LEVELS))
 
 
 if __name__ == "__main__":
