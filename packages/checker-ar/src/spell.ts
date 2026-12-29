@@ -23,6 +23,8 @@ export interface WordList {
   rank(word: string): number | undefined;
   /** Whether the word is in the vocabulary at all, valid or a known misspelling: the model's to judge. */
   inVocabulary(word: string): boolean;
+  /** Whether the word is a correct one the vocabulary is missing (AgDR-0034). It has no rank, and the model can't read it. */
+  isMore(word: string): boolean;
   /** The model's id for a vocabulary entry (its 0-based line in vocab.txt), or undefined if it has none. */
   id(word: string): number | undefined;
 }
@@ -69,7 +71,7 @@ export const CONTEXT_MIN_LENGTH = 3;
 /** Arabic letters only: hamza to ghain and faa to yaa, with no tatweel, diacritics or extended letters. */
 const ARABIC_WORD = /^[ء-غف-ي]+$/;
 
-export function readWordList(vocab: string, valid: Uint8Array): WordList {
+export function readWordList(vocab: string, valid: Uint8Array, isMore: (word: string) => boolean = () => false): WordList {
   const lines = vocab.split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
   if (valid.length !== lines.length) {
@@ -81,7 +83,7 @@ export function readWordList(vocab: string, valid: Uint8Array): WordList {
     ids.set(word, i); // the last line of a repeated entry, as tinyfix-ar's Lexicon keeps it
     if (valid[i] === 1 && ARABIC_WORD.test(word) && !ranks.has(word)) ranks.set(word, i + 1);
   });
-  return { rank: (word) => ranks.get(word), inVocabulary: (word) => ids.has(word), id: (word) => ids.get(word) };
+  return { rank: (word) => ranks.get(word), inVocabulary: (word) => ids.has(word), isMore, id: (word) => ids.get(word) };
 }
 
 // --- Clitics and inflections -------------------------------------------------------------------
@@ -150,7 +152,8 @@ function* splits(word: string, suffixes: readonly string[], minStem: number): Ge
 /**
  * How a word is known to be correct:
  * - "strong": in the list, or a word in the list of three letters or more with clitics, an inflection
- *   and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is), or with the accusative alef;
+ *   and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is), or with the accusative alef; or one
+ *   of the words the list is missing, as it stands (AgDR-0034: with clitics too, fewer mistakes were fixed);
  * - "weak": only as clitics and endings around a two-letter stem in the list (وهت as و + هت), with the
  *   best such stem's rank;
  * - "unknown": neither.
@@ -168,7 +171,7 @@ export function reading(word: string, words: WordList): Reading {
     if (stem.length < 3 || !IMPERFECT.includes(stem[0]!)) return false;
     return IMPERFECT.some((other) => other !== stem[0] && words.rank(other + stem.slice(1)) !== undefined);
   };
-  if (strong(word)) return { kind: "strong" };
+  if (words.isMore(word) || strong(word)) return { kind: "strong" };
   for (const stem of splits(word, SUFFIXES, 2)) if (strong(stem)) return { kind: "strong" };
   if (isAccusative(word, words)) return { kind: "strong" };
   return weak === undefined ? { kind: "unknown" } : { kind: "weak", rank: weak };

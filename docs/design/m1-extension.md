@@ -149,7 +149,8 @@ the package.
   language isn't checked and nothing from it is underlined, while the other
   language works. This reads spec FR-016 ("nothing is underlined") per
   language, as the owner confirmed on PR #49 (2026-12-07). A failure in `ar-slips` or
-  `ar-pieces` turns off only the deep check, reported in the popup.
+  `ar-pieces` turns off only the deep check, reported in the popup. A failure in
+  `ar-words` turns off Arabic, like one in `ar` (AgDR-0034).
 - `client.ts` stays the playground's client. The extension has its own port
   client in the content script (no `init`, `runtime.Port` events, per-field
   versions); the host sends `init` to the worker once.

@@ -13,6 +13,7 @@ const hub = createHub({
     models: { en: url("models/en/"), ar: url("models/ar/") },
     deepModels: { ar: url("models/ar-slips/") },
     wordPieces: { ar: url("models/ar-pieces/") },
+    moreWords: { ar: url("models/ar-words/") },
     wasmPaths: url("ort/"),
   },
   startWorker(onMessage, onError) {

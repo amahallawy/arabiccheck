@@ -22,7 +22,7 @@ afterEach(() => {
 /** Connects a client to a served "worker" over a real MessageChannel; resolves once both languages reported. */
 async function connect(
   models: { en: string; ar: string },
-  extra: Partial<Pick<InitMessage, "deepModels" | "wordPieces">> = {},
+  extra: Partial<Pick<InitMessage, "deepModels" | "wordPieces" | "moreWords">> = {},
 ): Promise<{ client: CheckerClient; statuses: StatusMessage[] }> {
   const { port1, port2 } = new MessageChannel();
   ports.push(port1, port2);
@@ -60,12 +60,14 @@ describe("the worker with the real models", () => {
   });
 
   it("runs the deep check: fixes a dot typo, leaves a correct loanword alone (AgDR-0032)", async () => {
-    const { client } = await connect({ en: "en/", ar: "ar/" }, { deepModels: { ar: "ar-slips/" }, wordPieces: { ar: "ar-pieces/" } });
+    const { client } = await connect({ en: "en/", ar: "ar/" }, { deepModels: { ar: "ar-slips/" }, wordPieces: { ar: "ar-pieces/" }, moreWords: { ar: "ar-words/" } });
     const text = "يحمل رائجة الأوراق المثساقظة. ويتصل الجهاز بشبكة وإيثرنت سريعة.";
     const deep = await new Promise<CheckResult>((resolve) => void client.check(text, [], resolve));
     expect(deep.errors).toEqual([]);
     expect(deep.suggestions.map((s) => [s.typed, s.replacement])).toContainEqual(["المثساقظة", "المتساقطة"]);
     expect(deep.suggestions.some((s) => s.typed === "وإيثرنت")).toBe(false);
+    // Only the missing words' list has this word: without it, the fast check changes it (AgDR-0034).
+    expect((await client.check("تتزايد الأعداد المتناقصة ببطء."))?.suggestions).toEqual([]);
   }, 60_000);
 
   it("drops the reply to a check that a newer one superseded", async () => {

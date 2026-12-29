@@ -42,6 +42,7 @@ test("after the first load, a reload with the network off still checks text", as
       "/models/ar/model.onnx",
       "/models/ar-slips/slips-int8.onnx",
       "/models/ar-pieces/vocab.txt",
+      "/models/ar-words/words.gzip",
       "/models/en/wrong-word.onnx",
     ]),
   );

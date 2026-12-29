@@ -23,6 +23,15 @@ right. In our test on correct news and UN text about half as many words were
 underlined wrongly: fewer than 1 in 1,000. Such an underline can still show for a moment in
 the sentence you are typing. (#83)
 
+### Arabic: about 270,000 more words are known
+
+Ordinary words such as `عصفورا` (a sparrow), `نافذته` (his window) and `البصاق`
+(saliva) were missing from the Arabic dictionary. They are now left alone when
+you write them correctly, and offered when you mistype one. In our test on
+correct news and UN text this took away about a quarter of the wrong
+suggestions that were left, and in our 1,000-word test story the share of
+mistakes fixed went from 72% to 74%. (#85)
+
 ### Underlines no longer blink while you type
 
 A sentence you haven't changed keeps its Arabic underlines. Before, some of them

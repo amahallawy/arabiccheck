@@ -117,6 +117,22 @@
           "sha256": "793acd486c6b6621166cd1a061b5d70fd301f623b0e05fc834fe77ba444e02a0"
         }
       ]
+    },
+    {
+      "id": "ar-words",
+      "package": "@arabiccheck/checker-ar: the words tinyfix-ar's vocabulary is missing (AgDR-0034), built with training/words/",
+      "source": "https://github.com/amahallawy/arabiccheck",
+      "revision": "a989f846d77df693380cb78d62b11e1a7eee51a7",
+      "tag": "words-arwiki-20261201-1",
+      "license": "CC-BY-SA-4.0",
+      "files": [
+        {
+          "name": "words.gzip",
+          "url": "https://github.com/amahallawy/arabiccheck/releases/download/words-arwiki-20261201-1/words.gzip",
+          "size": 846690,
+          "sha256": "566a12724d57da85a0d5a2ef4f225f9a1fd200bc09d1ddf69c0857c5f8376e35"
+        }
+      ]
     }
   ]
 }
