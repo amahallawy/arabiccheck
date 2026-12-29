@@ -16,7 +16,8 @@
       worker.addEventListener("message", function answer({ data }) {
         if (data.bench !== message.bench) return;
         worker.removeEventListener("message", answer);
-        resolve(data);
+        if (data.error !== undefined) reject(new Error(data.error));
+        else resolve(data);
       });
       worker.postMessage(message);
     });

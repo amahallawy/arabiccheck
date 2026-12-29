@@ -1,11 +1,12 @@
 // Memory and time in the browser, with today's deep model or the slips model (the plan's Task 8).
 // A developer tool, not part of the build. Run from the repository's root:
 //
-//   node training/slips/bench/run.ts --deep old|new|both [--model <slips.onnx>] [--repeat 3]
+//   node training/slips/bench/run.ts --deep old|new|both [--model <slips.onnx>]... [--repeat 3]
 //   node training/slips/bench/run.ts --deep new --model <slips.onnx> --read "<text>"
 //
-// --model is needed for the new side. `both` alternates old and new. Each run is a fresh browser and
-// prints one line of JSON; a table follows. --read prints what the browser makes of a text (letter
+// --model is needed for the new side, and can be given more than once. `both` alternates old and each
+// new file. Each run is a fresh browser and prints one line of JSON, with the deep model's file name
+// and SHA-256; a table labelled by those names follows. --read prints what the browser makes of a text (letter
 // ids, pieces, likeliest other word and its lead), to compare with text.py and rules.py.
 //
 // Both sides build the same page and worker, with the English and Arabic fast models and 4 threads
@@ -13,10 +14,11 @@
 // two texts: a warm-up and 5 runs each. Memory is the private memory of the page's renderer process,
 // which the worker and its threads live in. slips.ts says what the new side's time includes.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { extname, join, resolve, sep } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, type Browser, type CDPSession, type Page } from "@playwright/test";
@@ -77,18 +79,31 @@ const HEADERS = {
   "Cache-Control": "no-store",
 };
 
+/** A deep model file. Its bytes are read once, so that what is measured is what the hash names. */
+interface Model {
+  readonly file: string;
+  readonly sha256: string;
+  readonly bytes: Buffer;
+}
+
+function readModel(file: string): Model {
+  const bytes = readFileSync(file);
+  return { file: basename(file), sha256: createHash("sha256").update(bytes).digest("hex"), bytes };
+}
+
 /** Serves the built page, the playground's models and runtime, and the slips model, to this computer only. */
-async function serve(model: string | undefined): Promise<{ url: string; close(): void }> {
+async function serve(model: Buffer | undefined): Promise<{ url: string; close(): void }> {
   const server = createServer((request, response) => {
     const name = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname).slice(1) || "index.html";
     const folder = resolve(/^(models|ort)\//.test(name) ? PUBLIC : DIST);
-    const file = name === "slips.onnx" ? model : resolve(folder, name);
-    if (file === undefined || (name !== "slips.onnx" && !file.startsWith(folder + sep)) || !existsSync(file)) {
+    const file = resolve(folder, name);
+    const body = name === "slips.onnx" ? model : file.startsWith(folder + sep) && existsSync(file) ? readFileSync(file) : undefined;
+    if (body === undefined) {
       response.writeHead(404, HEADERS).end();
       return;
     }
     response.writeHead(200, { ...HEADERS, "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
-    response.end(readFileSync(file));
+    response.end(body);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, close: () => void server.close() };
@@ -160,11 +175,12 @@ const median = (values: readonly number[]): number => {
 interface Run {
   readonly side: Side;
   readonly run: number;
+  readonly model: Omit<Model, "bytes">;
   readonly memoryBytes: { readonly beforeModels: number; readonly loaded: number; readonly afterChecks: number };
   readonly deep: Record<string, { readonly medianMs: number; readonly runsMs: number[]; readonly suggestions: number }>;
 }
 
-const measure = (url: string, side: Side, run: number): Promise<Run> =>
+const measure = (url: string, side: Side, run: number, { file, sha256 }: Model): Promise<Run> =>
   withPage(url, async (browser, page) => {
     const pid = await rendererOfPage(browser, page);
     const beforeModels = await privateBytes(pid);
@@ -180,7 +196,7 @@ const measure = (url: string, side: Side, run: number): Promise<Run> =>
       const runsMs = results.map((r) => Math.round(r.deepMs));
       deep[name] = { medianMs: median(runsMs), runsMs, suggestions: results[0]!.suggestions };
     }
-    return { side, run, memoryBytes: { beforeModels, loaded, afterChecks: await privateBytes(pid) }, deep };
+    return { side, run, model: { file, sha256 }, memoryBytes: { beforeModels, loaded, afterChecks: await privateBytes(pid) }, deep };
   });
 
 function table(runs: readonly Run[]): void {
@@ -190,28 +206,34 @@ function table(runs: readonly Run[]): void {
     r.memoryBytes.afterChecks / 1e6,
     ...Object.values(r.deep).map((d) => d.medianMs),
   ];
-  const line = (label: string, values: readonly (number | string)[]) =>
-    console.log(label.padEnd(12) + values.map((v) => String(typeof v === "number" ? Math.round(v) : v).padStart(14)).join(""));
+  const label = (r: Run): string => (r.side === "old" ? "old" : r.model.file);
+  const width = Math.max(...runs.map((r) => label(r).length)) + 8;
+  const line = (name: string, values: readonly (number | string)[]) =>
+    console.log(name.padEnd(width) + values.map((v) => String(typeof v === "number" ? Math.round(v) : v).padStart(14)).join(""));
   console.log("");
-  line("side, run", ["before MB", "loaded MB", "10 checks MB", ...Object.keys(runs[0]!.deep).map((name) => `${name.split(" ")[0]} ms`)]);
-  for (const r of runs) line(`${r.side} ${r.run}`, columns(r));
-  for (const side of ["old", "new"] as const) {
-    const own = runs.filter((r) => r.side === side).map(columns);
-    if (own.length > 1) line(`${side} median`, own[0]!.map((_, i) => median(own.map((values) => values[i]!))));
+  line("model, run", ["before MB", "loaded MB", "10 checks MB", ...Object.keys(runs[0]!.deep).map((name) => `${name.split(" ")[0]} ms`)]);
+  for (const r of runs) line(`${label(r)} ${r.run}`, columns(r));
+  for (const name of new Set(runs.map(label))) {
+    const own = runs.filter((r) => label(r) === name).map(columns);
+    if (own.length > 1) line(`${name} median`, own[0]!.map((_, i) => median(own.map((values) => values[i]!))));
   }
 }
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { deep: { type: "string" }, model: { type: "string" }, repeat: { type: "string", default: "1" }, read: { type: "string" } },
+    options: { deep: { type: "string" }, model: { type: "string", multiple: true }, repeat: { type: "string", default: "1" }, read: { type: "string" } },
   });
   const sides: readonly Side[] = values.deep === "both" ? ["old", "new"] : values.deep === "old" || values.deep === "new" ? [values.deep] : [];
   const repeat = Number(values.repeat);
   if (sides.length === 0 || !Number.isInteger(repeat) || repeat < 1) {
-    throw new Error("usage: run.ts --deep old|new|both [--model <slips.onnx>] [--repeat N] [--read <text>]");
+    throw new Error("usage: run.ts --deep old|new|both [--model <slips.onnx>]... [--repeat N] [--read <text>]");
   }
-  if (sides.includes("new") && !(values.model && existsSync(values.model))) throw new Error("the new side needs --model <slips.onnx>");
-  if (values.read !== undefined && values.deep !== "new") throw new Error("--read goes with --deep new");
+  const files = sides.includes("new") ? (values.model ?? []) : [];
+  if (sides.includes("new") && (files.length === 0 || !files.every((file) => existsSync(file)))) {
+    throw new Error("the new side needs --model <slips.onnx>, and every file given must exist");
+  }
+  if (new Set(files.map((file) => basename(file))).size < files.length) throw new Error("the --model files need different names");
+  if (values.read !== undefined && (values.deep !== "new" || files.length !== 1)) throw new Error("--read goes with --deep new and one --model");
   if (values.read === undefined && process.platform !== "win32") {
     throw new Error("memory is read through PowerShell's PrivateMemorySize64: run this on Windows");
   }
@@ -220,28 +242,39 @@ async function main(): Promise<void> {
   const missing = needed.filter((file) => !existsSync(join(PUBLIC, file)));
   if (missing.length > 0) throw new Error(`missing in ${PUBLIC}: ${missing.join(", ")} (npm run fetch-models; npm run build)`);
 
+  const models = files.map(readModel);
   await buildPage();
-  const server = await serve(values.model);
-  try {
-    if (values.read !== undefined) {
+  if (values.read !== undefined) {
+    const server = await serve(models[0]!.bytes);
+    try {
       const readings = await withPage(server.url, async (_, page) => {
         await page.evaluate(() => window.bench.load("new"));
         return page.evaluate((text) => window.bench.ask({ bench: "read", text }), values.read!);
       });
       console.log(JSON.stringify(readings.readings));
-      return;
+    } finally {
+      server.close();
     }
-    const runs: Run[] = [];
-    for (let run = 1; run <= repeat; run++) {
-      for (const side of sides) {
-        runs.push(await measure(server.url, side, run));
-        console.log(JSON.stringify(runs.at(-1)));
-      }
-    }
-    table(runs);
-  } finally {
-    server.close();
+    return;
   }
+  // One round: old, then each new file.
+  const round: { side: Side; model: Model }[] = [
+    ...(sides.includes("old") ? [{ side: "old" as const, model: readModel(join(PUBLIC, "models/ar-deep/mlm-int8.onnx")) }] : []),
+    ...models.map((model) => ({ side: "new" as const, model })),
+  ];
+  const runs: Run[] = [];
+  for (let run = 1; run <= repeat; run++) {
+    for (const { side, model } of round) {
+      const server = await serve(side === "new" ? model.bytes : undefined);
+      try {
+        runs.push(await measure(server.url, side, run, model));
+      } finally {
+        server.close();
+      }
+      console.log(JSON.stringify(runs.at(-1)));
+    }
+  }
+  table(runs);
 }
 
 await main();

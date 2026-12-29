@@ -22,10 +22,14 @@ serve(self, base, {
       return checker;
     }
     const models = new URL(init.models.ar, base);
-    const [checker, loaded] = await Promise.all([
-      loaders.ar(init),
-      loadSlips({ model: new URL("/slips.onnx", base), pieces: new URL("../ar-deep/vocab.txt", models), ar: models }),
-    ]);
+    // After the fast checker, as checker-ar loads today's deep model.
+    const checker = await loaders.ar(init);
+    const loaded = await loadSlips({
+      model: new URL("/slips.onnx", base),
+      pieces: new URL("../ar-deep/vocab.txt", models),
+      ar: models,
+      wasm: new URL(init.wasmPaths!, base),
+    });
     slips = loaded;
     return { ...checker, deepReady: Promise.resolve(), deepCheck: loaded.deepCheck };
   },
@@ -40,6 +44,13 @@ self.addEventListener("message", (event: MessageEvent<{ bench?: string; ms?: num
     while (performance.now() < until);
     self.postMessage({ bench });
   } else if (bench === "read") {
-    void slips?.read(text ?? "").then((readings) => self.postMessage({ bench, readings }));
+    const read = async () => {
+      if (slips === undefined) throw new Error("the slips model is not loaded");
+      return slips.read(text ?? "");
+    };
+    void read().then(
+      (readings) => self.postMessage({ bench, readings }),
+      (error: unknown) => self.postMessage({ bench, error: String(error) }),
+    );
   }
 });

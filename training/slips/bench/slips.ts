@@ -7,7 +7,7 @@
 // from the same run), the person and ة/ه rules, and the memory of recent sentences.
 // In the memory, over the real thing: the dictionary is a second copy of the fast check's valid words.
 import type { Suggestion } from "@arabiccheck/core";
-import { InferenceSession, Tensor } from "onnxruntime-web/wasm";
+import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import { readWordPiece } from "../../../packages/checker-ar/src/wordpiece.ts";
 
 const MAX_LETTERS = 16;
@@ -125,6 +125,8 @@ export interface SlipsUrls {
   readonly pieces: URL;
   /** The fast check's model folder, whose valid words are the dictionary. */
   readonly ar: URL;
+  /** onnxruntime-web's .wasm folder. */
+  readonly wasm: URL;
 }
 
 export async function loadSlips(urls: SlipsUrls) {
@@ -135,6 +137,7 @@ export async function loadSlips(urls: SlipsUrls) {
   const wordPiece = readWordPiece(decoder.decode(pieceVocab));
   const unknown = wordPiece.id("[UNK]")!;
   const dictionary = new Set(decoder.decode(vocab).split(/\r?\n/).filter((_, i) => valid![i] === 1));
+  env.wasm.wasmPaths = urls.wasm.href;
   const session = await InferenceSession.create(model!);
 
   const pieceIds = (word: string): number[] => {
@@ -161,7 +164,12 @@ export async function loadSlips(urls: SlipsUrls) {
       letters: new Tensor("int64", letters, [found.length, width, MAX_LETTERS]),
       pieces: new Tensor("int64", pieces, [found.length, width, MAX_PIECES]),
     });
-    const logprobs = outputs["logprobs"]!.data as Float32Array;
+    const output = outputs["logprobs"];
+    const expected = [found.length, width, MAX_LETTERS, COLUMNS];
+    if (!(output?.data instanceof Float32Array) || output.dims.join() !== expected.join()) {
+      throw new Error(`the slips model didn't return float logprobs of [${expected.join(", ")}], but [${output?.dims.join(", ") ?? "nothing"}]`);
+    }
+    const logprobs = output.data;
     return inputs.flatMap((part, row) =>
       part.map((token, j) => {
         if (!isCheckable(token) || skip(token)) return token;
