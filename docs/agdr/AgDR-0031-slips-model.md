@@ -54,7 +54,11 @@ effect.
 |---|---|---|
 | **PyTorch, for training only** | The trial was trained with it. It trains on the owner's graphics card | A large dependency. The ONNX export and compression are separate work |
 | ONNX Runtime training | Stays close to the format that ships | The trial's code would have to be rewritten for it |
-| JAX | Also trains on a graphics card | The trial's code would have to be rewritten for it |
+| JAX | A mature training library | No NVIDIA GPU support on native Windows, only experimental under WSL2, and training runs on Windows. The trial's code would have to be rewritten for it |
+
+PyTorch is chosen because the trial's code carries over. The pros and cons of
+options not tried, here and in the next two tables, are judgement, not
+measurements.
 
 AgDR-0017 recorded PyTorch as blocked on the owner's PC. The trial has since
 trained with it there.
@@ -71,9 +75,22 @@ trained with it there.
 
 | Method | What it does | For | Against |
 |---|---|---|---|
-| **A** | Word embeddings int8 with one scale per row; the four layers' matrices int8 per channel; the rest full precision | Simplest and smallest. No more training | May lose too much accuracy |
+| **A** | Word embeddings int8 with one scale per row; the four layers' matrices int8 per channel; the rest full precision | The cheapest. No more training | May lose too much accuracy |
 | **B** | As A, but the matrices that hurt most are kept in 16-bit | No more training | A bigger file. Finding those matrices takes extra runs |
-| **C** | 6,000 more training steps with int8 rounding simulated, then export as A | The model learns to live with the rounding | The most work: more training |
+| **C** | 6,000 more training steps with int8 rounding simulated, then export as A | The model should learn to live with the rounding | The most work: more training |
+
+The design says keeping sensitive parts at higher precision is the first thing
+to try. A already does this: everything outside the word embeddings and the
+four layers' matrices stays at full precision. B extends it to the layer
+matrices that hurt most.
+
+A differs from the quick int8 measured above. That one was onnxruntime's
+general dynamic conversion of every `MatMul`, `Gather` and `Gemm` step. A
+gives each word-embedding row its own scale and limits int8 to the embeddings
+and the four layers' matrices. It leaves out the word-prediction part, which
+the quick conversion's file didn't use either. A is expected to be about
+14.5 MB (step 1 plan). C is exported the same way, so A is not the only
+smallest option.
 
 ## Decision
 
@@ -82,7 +99,7 @@ trained with it there.
   onnx 1.24.0 and onnxruntime 1.32.0.
 - **The design's word-level model.** It has 12.2 million parameters.
 - **Compression: A, then B, then C.** The next one is tried only if the one
-  before misses a goal. If all three miss, work stops and the owner is asked.
+  before misses a goal. The order is cheapest first. If all three miss, work stops and the owner is asked.
 - **The model file is CC BY-SA 4.0** (owner decision).
 - **`ar-confusables` has its own limit of 1 under SC-001, and `ar-errors` a
   lower bound of 78%** (owner decisions).
@@ -93,10 +110,11 @@ trained with it there.
   which method passed, the file size, the chosen levels, the accuracy on each
   set, and the memory and time in the browser.
 - **The checkpoint comes before the extension changes.** The compressed model
-  must pass on accuracy, memory, speed and file size. The file may be up to
-  about 15.5 MB, since removing the old model and the known-words list frees
+  must pass on accuracy, memory, speed and file size. The file may be at most
+  15.5 MB, since removing the old model and the known-words list frees
   12.9 MB.
-- **The goals it must reach** (design, "Goals"):
+- **What the compression checkpoint must reach** (design, "Compression comes
+  first" and "Goals"):
 
 | | Must reach |
 |---|---|
@@ -105,8 +123,13 @@ trained with it there.
 | `ar-errors` fixed | ≥ 78% |
 | Precision on each error set | ≥ 95% |
 | False alarms on the calibration text | ≤ 1 per 1,000 words |
+| False alarms on `ar-clean` | at most 1 |
+| False alarms on `ar-confusables` | at most 1 |
 | Memory and speed in a bare browser test page | no more than today's deep check |
+| File size | at most 15.5 MB |
 
+- **Judged in later steps:** the false-alarm goal on fresh news and UN text,
+  the extension size, and the under-300 MB memory goal.
 - **The trial's weights don't ship.** The model is trained again from clean
   code under `training/slips/`, with a fixed seed, a length set in steps, and
   a data card.
