@@ -1,6 +1,6 @@
 """The words the Arabic dictionary is missing, from the typing-slips model's training text (AgDR-0034).
 
-    python training/words/build.py <half.txt.gz> <vocab.txt> <out.txt.gz>
+    python training/words/build.py <half.txt.gz> <vocab.txt> <out.gzip>
 
 Reads one plain sentence per line, as training/slips/extract.py writes them. Needs only Python's standard library.
 The output is the list itself, one word per line, sorted and gzipped. The same input gives the same text; the

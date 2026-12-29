@@ -63,7 +63,7 @@ test("loads the models once for every tab, and answers each field with its own l
   await connected(b, extensionId);
   await send(a, { type: "check", field: "1", version: 1, text: "I got a letter form the bank" });
   await send(a, { type: "check", field: "1", version: 2, text: "I got a letter form the bank and recieve it" });
-  await send(b, { type: "check", field: "1", version: 1, text: "ذهبت الى المدرسه" });
+  await send(b, { type: "check", field: "1", version: 1, text: "ذهبت الى المدرسه. تتزايد الأعداد المتناقصة ببطء." });
 
   await expect.poll(async () => (await answers(a, "result")).at(-1)?.version, { timeout: 30_000 }).toBe(2);
   await expect.poll(async () => (await answers(b, "deep-result")).length, { timeout: 30_000 }).toBe(1);
@@ -73,7 +73,8 @@ test("loads the models once for every tab, and answers each field with its own l
   expect(latest?.suggestions?.map((s) => s.replacement)).toEqual(expect.arrayContaining(["from", "receive"]));
   const [arabic] = await answers(b, "result");
   expect(arabic).toMatchObject({ field: "1", version: 1 });
-  expect(arabic?.suggestions?.map((s) => s.replacement)).toContain("إلى");
+  // Only the two mistakes: the list of missing words knows "المتناقصة" (AgDR-0034).
+  expect(arabic?.suggestions?.map((s) => s.replacement)).toEqual(["إلى", "المدرسة"]);
 
   // One load: each language reported ready once, to each page (live or replayed), by one offscreen document.
   expect(readyLanguages(await received(a))).toEqual(["ar", "en"]);

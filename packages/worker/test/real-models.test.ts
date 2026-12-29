@@ -66,6 +66,8 @@ describe("the worker with the real models", () => {
     expect(deep.errors).toEqual([]);
     expect(deep.suggestions.map((s) => [s.typed, s.replacement])).toContainEqual(["المثساقظة", "المتساقطة"]);
     expect(deep.suggestions.some((s) => s.typed === "وإيثرنت")).toBe(false);
+    // Only the missing words' list has this word: without it, the fast check changes it (AgDR-0034).
+    expect((await client.check("تتزايد الأعداد المتناقصة ببطء."))?.suggestions).toEqual([]);
   }, 60_000);
 
   it("drops the reply to a check that a newer one superseded", async () => {

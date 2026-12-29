@@ -34,9 +34,9 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  * The spelling pass for words the model doesn't know (AgDR-0010), with the model choosing among its candidates
  * in the sentence when it can't (AgDR-0014), and the word list and model it reads.
  */
-export const SPELLER_ID = `arabiccheck-spell@2+${CHECKER_ID}`;
+export const SPELLER_ID = `arabiccheck-spell@3+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
-export const DEEP_ID = "arabiccheck-slips@2+model-arabiccheck-slips-1";
+export const DEEP_ID = "arabiccheck-slips@3+model-arabiccheck-slips-1";
 /** The deep check's model, in its own folder. */
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */

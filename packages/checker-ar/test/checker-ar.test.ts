@@ -155,7 +155,7 @@ describe("spellSuggestions", () => {
   });
 
   it("names the speller and the word list it reads in its id", () => {
-    expect(SPELLER_ID).toBe(`arabiccheck-spell@2+${CHECKER_ID}`);
+    expect(SPELLER_ID).toBe(`arabiccheck-spell@3+${CHECKER_ID}`);
   });
 });
 

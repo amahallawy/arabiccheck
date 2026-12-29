@@ -39,6 +39,11 @@ data card is `training/words/README.md`.
 | The deep check may suggest a listed word | More fixes |
 | The deep check needs the valid-word lead (4, not 2) to change a listed word | Fewer wrong suggestions |
 
+The checks' ids become `arabiccheck-spell@3` and `arabiccheck-slips@3`, since their
+results change. AgDR-0032 turned down a stricter level for words from a Wikipedia
+list, as not worth 0.6 MB for that alone. Here the list is loaded for the other two
+uses anyway, so the level costs nothing more.
+
 A listed word gets no rank, so the speller never suggests one itself, and
 tinyfix-ar's model never sees them.
 
@@ -46,13 +51,15 @@ tinyfix-ar's model never sees them.
 
 Tried on #83's calibration text and its fresh sample, now used up as a test:
 109,364 words of news and UN text. "Gone" and "new" are changes against today.
+All rows but the last include two-letter words.
 
 | Least sentences | `ar-owner-1000` (235) | `ar-owner-text` (594) | `ar-errors` (168) | Gone | New |
 |---|---|---|---|---|---|
 | 50 | 236 | 592 | 168 | 2 | 1 |
 | 20 | 238 | 592 | 168 | 12 | 4 |
 | 10 | 238 | 594 | 168 | 20 | 5 |
-| **5** | **240** | **596** | **168** | **26** | **6** |
+| 5 | 240 | 596 | 168 | 26 | 6 |
+| **5, no two-letter words (shipped)** | **240** | **596** | **168** | **22** | **6** |
 
 - **Two-letter words are out.** With them, four more changes went, all of words
   cut in half by broken characters. `عة` or `تغ` is a slip far more often than a word.
@@ -60,8 +67,8 @@ Tried on #83's calibration text and its fresh sample, now used up as a test:
   times as common), at 2 fixes on `ar-owner-text`.
 - **Listed words with clitics** (`و`, `ب`, `ه` …) are not accepted by the
   speller: that lost 3 of the 168 fixes on `ar-errors`.
-- **A higher lead for suggesting listed words** was tried. It took away 1 to 5
-  new changes, some of them right, and 1 or 2 fixes. Not worth another level.
+- **A higher lead for suggesting listed words** was tried. It took away 2 to 5
+  new changes, some of them right, and 1 to 4 fixes. Not worth another level.
 
 ### How it is shipped
 
@@ -93,12 +100,13 @@ with no text used before. Run once:
 
 | 55,137 words | False alarms | Per 1,000 words |
 |---|---|---|
-| Without the list | 38 | 0.69 |
-| **With it** | **29** | **0.53** (limit 1) |
+| Without the list | 39 | 0.71 |
+| **With it** | **30** | **0.54** (limit 1) |
 
-Ten wrong suggestions went and no right one. One word, `تخمة`, was flagged
-before and still is, with another replacement. **Claude judged these changes, not
-a native reader.** Counting 8 doubtful ones as false alarms gives 37, or 0.67.
+Nine words are no longer wrongly flagged, and no right suggestion was lost. A
+tenth, `تخمة`, still is, with another replacement. **Claude judged these changes, and a
+second Claude reviewer checked them; no native reader has.** Counting every
+doubtful one as a false alarm gives 41, or 0.74.
 This sample is easier than #83's, so compare the two rows, not the two samples.
 
 | | Before | Now | Limit |
@@ -120,4 +128,6 @@ it near the 300 MB target, and the owner is asked about it before 0.3.0.
   by the speller.
 - The gain in fixes is small because most mistakes left are of another kind: of
   the 85 not fixed in `ar-owner-1000`, most need a word that was already known.
+- Mistakes with swapped, added or dropped letters can be in the list, such as
+  `كارولس` for `كارلوس`: the filters only look at look-alike letters and dots.
 - If `vocab.txt` changes, the list must be built again.
