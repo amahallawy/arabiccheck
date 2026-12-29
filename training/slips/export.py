@@ -10,17 +10,17 @@ Inputs: letters [rows, words, 16] and pieces [rows, words, 5] int64. Output: log
 
 - full: every weight in 32-bit, as trained.
 - A: the word embeddings int8 with one scale per row, the four layers' matrices int8 with one scale
-  per channel (activations are quantized as the model runs), everything else 32-bit.
+  per output channel, everything else 32-bit. Only weights are int8: they are turned back into 32-bit
+  in the graph, so padding and the other sentences in a batch change no answer.
 - B: as A, but the matrices named by --keep are stored in 16-bit and computed in 32-bit.
   --list prints the names.
+A compressed file over 15,500,000 bytes is written, and the command exits with an error.
 - C is not an export: it is a checkpoint trained with int8 rounding, exported with --method A.
 """
 
 import argparse
 import io
-import logging
 import sys
-import tempfile
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
@@ -29,7 +29,6 @@ import numpy as np
 import onnx
 import torch
 from onnx import TensorProto, helper, numpy_helper
-from onnxruntime.quantization import QuantType, quantize_dynamic
 
 from model import Slips
 from text import MAX_LETTERS, MAX_PIECES
@@ -59,11 +58,11 @@ def _matrix_names() -> list[str]:
 
 def _expand(keep: Sequence[str]) -> set[str]:
     """The matrices that the names stand for. A layer's name stands for all of its matrices."""
-    every = _matrix_names()
-    unknown = [k for k in keep if not any(name == k or name.startswith(f"{k}.") for name in every)]
+    listed = {name for name, _ in matrices()}
+    unknown = [k for k in keep if k not in listed]
     if unknown:
         sys.exit(f"--keep: unknown name {', '.join(unknown)} (python export.py --list shows the names)")
-    return {name for name in every for k in keep if name == k or name.startswith(f"{k}.")}
+    return {name for name in _matrix_names() for k in keep if name == k or name.startswith(f"{k}.")}
 
 
 def _load(path: Path) -> Slips:
@@ -102,43 +101,47 @@ def _initializer(graph: onnx.GraphProto, name: str) -> onnx.TensorProto:
     return found
 
 
-def _quantize_matrices(model: onnx.ModelProto, names: Sequence[str]) -> onnx.ModelProto:
-    """The named matrices in int8 with a scale per channel, their inputs quantized as the model runs."""
-    if not names:  # an empty list would quantize every MatMul
-        return model
-    root = logging.getLogger()
-    level = root.level
-    root.setLevel(logging.ERROR)  # it advises a pre-processing step that this graph doesn't need
-    try:
-        with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder) / "int8.onnx"
-            quantize_dynamic(
-                model, out, op_types_to_quantize=["MatMul"], per_channel=True, weight_type=QuantType.QInt8,
-                nodes_to_quantize=[_matmul(model.graph, name).name for name in names],
-            )
-            return onnx.load(out)
-    finally:
-        root.setLevel(level)
+def _scales(table: np.ndarray, axis: int) -> tuple[np.ndarray, np.ndarray]:
+    """The table in int8 and its scales, symmetric: each slice along `axis` has its largest absolute
+    value at 127. The scales keep `axis` as a dimension of 1."""
+    scale = (np.maximum(np.abs(table).max(axis=axis, keepdims=True), 1e-12) / 127).astype(np.float32)
+    return np.clip(np.round(table / scale), -127, 127).astype(np.int8), scale
 
 
-def _store_in_16_bit(graph: onnx.GraphProto, matrix: str) -> None:
-    """Stores a matrix in half precision and casts it back to 32-bit where it is used."""
+def _store_matrix(graph: onnx.GraphProto, matrix: str, bits: int) -> None:
+    """Stores a layer's matrix in int8 or in 16-bit and turns it back into 32-bit where it is used.
+
+    int8 is cast and multiplied by its scales, not read through DequantizeLinear: ONNX Runtime 1.32
+    fuses that with the MatMul into an operator that quantizes the activations too, and crashes
+    running it with session.x64quantprecision.
+    """
     node = _matmul(graph, matrix)
-    weight = _initializer(graph, node.input[1])
-    half = numpy_helper.to_array(weight).astype(np.float16)
-    weight.CopyFrom(numpy_helper.from_array(half, f"{matrix}.half"))
-    cast = helper.make_node("Cast", [weight.name], [f"{matrix}.float"], f"{matrix}/Cast", to=TensorProto.FLOAT)
-    node.input[1] = cast.output[0]
-    graph.node.insert(list(graph.node).index(node), cast)
+    weight = _initializer(graph, node.input[1])  # [inputs, outputs]
+    table = numpy_helper.to_array(weight)
+    output, cast = f"{matrix}.float", f"{matrix}/Cast"
+    if bits == 8:
+        int8, scale = _scales(table, axis=0)
+        stored = [numpy_helper.from_array(int8, f"{matrix}.int8"), numpy_helper.from_array(scale[0], f"{matrix}.scale")]
+        unfold = [
+            helper.make_node("Cast", [stored[0].name], [f"{matrix}.cast"], cast, to=TensorProto.FLOAT),
+            helper.make_node("Mul", [f"{matrix}.cast", stored[1].name], [output], f"{matrix}/Mul"),
+        ]
+    else:
+        stored = [numpy_helper.from_array(table.astype(np.float16), f"{matrix}.half")]
+        unfold = [helper.make_node("Cast", [stored[0].name], [output], cast, to=TensorProto.FLOAT)]
+    graph.initializer.remove(weight)
+    graph.initializer.extend(stored)
+    node.input[1] = output
+    at = list(graph.node).index(node)
+    for offset, new in enumerate(unfold):
+        graph.node.insert(at + offset, new)
 
 
 def _quantize_embedding(graph: onnx.GraphProto) -> None:
     """Stores the word embeddings as int8 with one scale per row, and reads only the rows looked up."""
     (lookup,) = [n for n in graph.node if n.op_type == "Gather" and n.input[0] == _EMBEDDING]
     weight = _initializer(graph, _EMBEDDING)
-    table = numpy_helper.to_array(weight)
-    scale = (np.maximum(np.abs(table).max(axis=1, keepdims=True), 1e-12) / 127).astype(np.float32)
-    int8 = np.clip(np.round(table / scale), -127, 127).astype(np.int8)
+    int8, scale = _scales(numpy_helper.to_array(weight), axis=1)
     graph.initializer.remove(weight)
     graph.initializer.extend(
         [numpy_helper.from_array(int8, f"{_EMBEDDING}.int8"), numpy_helper.from_array(scale, f"{_EMBEDDING}.scale")]
@@ -167,21 +170,17 @@ def export(checkpoint: Path, method: str, out: Path, keep: Sequence[str] = ()) -
     kept = _expand(keep)
     model = _trace(_load(checkpoint))
     if method != "full":
-        every = _matrix_names()
-        model = _quantize_matrices(model, [name for name in every if name not in kept])
-        for name in every:
-            if name in kept:
-                _store_in_16_bit(model.graph, name)
+        for name in _matrix_names():
+            _store_matrix(model.graph, name, 16 if name in kept else 8)
         _quantize_embedding(model.graph)
 
     model.ir_version = IR_VERSION
-    del model.opset_import[:]  # the quantizer declares domains that no node here uses
-    model.opset_import.append(helper.make_opsetid("", OPSET))
     onnx.checker.check_model(model, full_check=True)
     out.write_bytes(model.SerializeToString(deterministic=True))
     size = out.stat().st_size
-    over = f", over the limit of {MAX_BYTES:,}" if size > MAX_BYTES and method != "full" else ""
-    print(f"{out}: {size:,} bytes{over}")
+    print(f"{out}: {size:,} bytes")
+    if method != "full" and size > MAX_BYTES:
+        sys.exit(f"{out} is over the limit of {MAX_BYTES:,} bytes")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
