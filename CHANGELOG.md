@@ -9,7 +9,7 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
-## [0.2.0] — 2026-12-31
+## [0.2.0] — 2026-12-29
 
 M1: the first release of the browser extension, for Chrome, Edge and Firefox
 (#42). It underlines Arabic and English mistakes in the text boxes and rich
@@ -18,9 +18,10 @@ or always ignore the word. You can switch it off for a site or everywhere, keep
 your own word list, and choose strict or relaxed Arabic. Everything runs on your
 device: nothing you type is sent anywhere.
 
-To install on Chrome or Edge, unzip the Chrome zip, open `chrome://extensions`
-or `edge://extensions`, turn on developer mode and load the unzipped folder with
-"Load unpacked". On Firefox (140 or later), open the signed `.xpi` file.
+To install on Chrome or Edge (120 or later), unzip the Chrome zip, open
+`chrome://extensions` or `edge://extensions`, turn on developer mode and load
+the unzipped folder with "Load unpacked". Keep that folder; the extension runs
+from it. On Firefox (140 or later), open the signed `.xpi` file in Firefox.
 
 Known limits:
 
