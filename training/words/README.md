@@ -9,7 +9,7 @@ lacks. The choices and the measurements are in
 
 | | |
 |---|---|
-| File | `words.txt.gz`: 269,345 words, one per line, sorted by code point, UTF-8, gzipped |
+| File | `words.gzip`: 269,345 words, one per line, sorted by code point, UTF-8, gzipped |
 | Size | 846,690 bytes; 3,882,901 unpacked |
 | SHA-256 | `566a12724d57da85a0d5a2ef4f225f9a1fd200bc09d1ddf69c0857c5f8376e35`; unpacked `a8495ce1054319ebd93384f7782d65a674412ea5835f5cfa703741874378cf45` |
 | Licence | **CC BY-SA 4.0**, because it is taken from Arabic Wikipedia. The code in this folder is MIT |
@@ -41,7 +41,7 @@ From the repository's root, with Python 3.11 and after steps 2 and 3 of
 
 ```bash
 python training/words/build.py training/slips/.cache/wiki/half.txt.gz \
-  apps/playground/public/models/ar/vocab.txt words.txt.gz
+  apps/playground/public/models/ar/vocab.txt words.gzip
 (cd training/words && python -m unittest discover -s tests -t .)
 ```
 
