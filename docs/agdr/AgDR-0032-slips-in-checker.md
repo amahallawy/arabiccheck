@@ -112,8 +112,8 @@ Three of the nine wrong changes turn a leading `فلأ` into `للأ` (`فلأع
 sample is a test.
 
 The sample was checked with its few Latin words visible. In the product the
-worker masks them, and a trial on 66 news texts found the same number of
-suggestions either way.
+worker masks them. On 66 news texts that made no difference (4 suggestions
+either way); with made slips added, 247 masked against 248.
 
 The fast check is unchanged, so its own false alarms on news and UN text (80 on
 the calibration words, 1.44 per 1,000) remain until step 3.
