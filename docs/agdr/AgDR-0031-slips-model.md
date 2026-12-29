@@ -59,6 +59,10 @@ blocking). Computed this way the quick file is close to full size, but over the
 - **Memory:** the target stays under 300 MB. The new model must not use more
   than today's. If memory still reaches 300 MB, the owner is asked before
   0.3.0 is released.
+- **Loaded memory, after the measurements:** the trained model uses more than
+  today's with the models loaded (361 MB against 328 MB). The higher loaded
+  memory is accepted for this model. The owner is still asked before 0.3.0 if
+  the extension reaches 300 MB.
 
 The spec text itself changes in step 2 of the design, when the new limits take
 effect.
@@ -154,8 +158,12 @@ smallest option.
 
 ## Results (2026-12-29)
 
-**Method A passed, so B and C were not needed.** Nothing is published yet, and
-the extension is unchanged. The data card is `training/slips/README.md`.
+**Method A met every goal except loaded memory:** 361 MB against 328 MB for
+today's deep check (see "Memory and speed in the browser"). The owner accepted
+that for this model. B and C were not tried: they would not clearly help, since
+C is exported the same way as A and B keeps more bits, and the dynamic int8 file
+misses too, at 343 MB. Nothing is published yet, and the extension is unchanged.
+The data card is `training/slips/README.md`.
 
 Training: 63,000 steps, seed 1, 8,851 s on the owner's graphics card. On
 4,000 held-out Wikipedia sentences the full-size model fixes 80.7% of made
@@ -173,9 +181,9 @@ padding moved nothing, and the answers were closer to full size. The cost is
 15 MB of browser memory after ten checks over the dynamic file.
 
 **2. A change that only swaps `ض` and `ظ` is never blocked** (owner decision,
-2026-12-29). Without this, A missed one goal: `ar-errors` 160 of 209 (77%, must
-reach 78%) at every level. Full size missed it equally, so B and C were not the
-remedy. The model had blocked nine correct fast-check fixes of `ض`/`ظ`, a swap
+2026-12-29). Without this, A also missed an accuracy goal: `ar-errors` 160 of
+209 (77%, must reach 78%) at the chosen levels, and at most 161 (still 77%) at
+any level. Full size missed it equally, so B and C were not the remedy. The model had blocked nine correct fast-check fixes of `ض`/`ظ`, a swap
 that is not in the training slips. With the exception, `ar-errors` is 169 of
 209 (81%).
 
@@ -187,8 +195,8 @@ alarms on the news and UN text (1.00 per 1,000 words), so it was not chosen.
 
 ### Levels
 
-Add 4.5, verb person 4.5, block 5.5. The lowest levels that met the limits were
-4, 4 and 6; each was moved 0.5 to the cautious side.
+Add 4.5, verb person 4.5, block 5.5. The loosest whole levels that met every
+limit were 4, 4 and 6; each was moved 0.5 to the cautious side.
 
 ### Accuracy
 
@@ -225,7 +233,9 @@ page's renderer process; a time is one deep check.
 | Time on the owner text | 286 ms | 65 ms | 63 ms |
 | Time on correct text | 77 ms | 74 ms | 70 ms |
 
-**Loaded memory is 33 MB higher than today's**, though it is lower after ten
-checks. The test page is not the extension, and its new side leaves out
+**Loaded memory is 33 MB higher than today's, so that goal is missed**, though
+memory is lower after ten checks and both times are lower. All three runs of the
+compressed file were above all three of today's. The test page's new side holds a
+second copy of the dictionary, so its memory is slightly over-counted. The test page is not the extension, and its new side leaves out
 blocking and the memory of recent sentences. Its megabytes can't be compared
 with the design's 300 MB target.

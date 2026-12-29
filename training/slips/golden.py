@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 
 from rules import best_word, parts
-from simulate import DICTIONARY, VOCAB, OnnxModel, load_dictionary
+from simulate import DICTIONARY, THREADS, VOCAB, OnnxModel, load_dictionary
 from text import Pieces, is_checkable, tokens
 
 HERE = Path(__file__).resolve().parent
@@ -72,7 +72,9 @@ def main() -> None:
     import onnxruntime  # here, so that importing this file needs neither it nor a model
 
     data = args.model.read_bytes()
-    session = onnxruntime.InferenceSession(data, providers=["CPUExecutionProvider"])
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = THREADS
+    session = onnxruntime.InferenceSession(data, options, providers=["CPUExecutionProvider"])
     model = OnnxModel(session, Pieces(VOCAB))
     dictionary = load_dictionary(DICTIONARY)
     golden = {

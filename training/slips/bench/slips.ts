@@ -32,8 +32,8 @@ const PART_MIN_TOKENS = 12;
 const PART_MAX_TOKENS = 60;
 const BEAM_WIDTH = 60;
 const LETTERS_PER_POSITION = 6;
-/** The trial's adding level (the design's "about 4"). It doesn't change the time. */
-const ADD_LEVEL = 4;
+/** The chosen adding level (AgDR-0031). It changes only how many suggestions are counted, not the time. */
+const ADD_LEVEL = 4.5;
 
 interface Token {
   readonly start: number;

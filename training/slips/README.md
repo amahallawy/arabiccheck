@@ -45,7 +45,7 @@ chance drawn between 2% and 15%, and in 35% between 15% and 50%.
 | Batch | At most 6,000 words, padding included |
 | Optimiser | AdamW, weight decay 0.01, gradients clipped at 1.0. Peak rate 3e-4 for the pretrained weights, 1e-3 for the new ones |
 | Schedule | 1,000 steps of linear warm-up, then a cosine fall to no lower than 2% of the peak |
-| Loss | All slipped words and 30% of the correct ones, each slipped word weighing three times a correct one. A side task predicts the word's piece, at 0.1 of the weight; it is not in the file |
+| Loss | All slipped words and a random 30% of the correct ones. A slipped word weighs 3 and a sampled correct word 1/0.3, so on average a slipped word counts three times a correct one. A side task predicts the word's piece, at 0.1 of the weight; it is not in the file |
 | Time | 8,851 s on the owner's graphics card (GTX 1660 SUPER), 32-bit throughout |
 | Libraries | Python 3.11.9, PyTorch 2.16.0 (CUDA 13.2), numpy 2.4.6, safetensors 0.8.0; onnx 1.24.0 and onnxruntime 1.32.0 for the file (`requirements.txt`) |
 
@@ -65,8 +65,8 @@ likeliest one of the same length among tinyfix-ar's valid words.
 | Verb person | 4.5 | The same, when the change swaps a verb's person |
 | Block | 5.5 | A fast-check change is dropped, because the typed word is that much likelier |
 
-The lowest levels that met every false-alarm limit were 4, 4 and 6. Each was
-then moved 0.5 to the cautious side.
+The loosest whole levels that met every limit were 4, 4 and 6. Each was then
+moved 0.5 to the cautious side.
 
 A fast-check change that only changes hamza, `ة`/`ه` or `ى`/`ي`, or only swaps
 `ض` and `ظ`, is never blocked. A change of `ة`/`ه` or `ى`/`ي` alone is added
@@ -91,6 +91,17 @@ owner is tried at the very end of the design's work.
 
 The feminine forms in `tests/feminine.json` (such as `أنتي` and `ذهبتي`) get no
 lead above 0, at full size or compressed.
+
+## Memory: one goal missed
+
+The model had to use no more memory than today's deep check. **With the models
+loaded it uses more: 361 MB against 328 MB**, in a bare browser test page
+(medians of 3 rounds; all three runs with this model above all three of today's).
+After 10 checks it uses less (376 against 402 MB), and both times measured are
+lower. The test page holds a second copy of the dictionary for the new model, so
+its figure is slightly too high. The owner accepted the higher loaded memory for
+this model (2026-12-29), and is still asked before 0.3.0 is released if the
+extension reaches 300 MB.
 
 ## Known limits
 
@@ -117,6 +128,19 @@ Run from the repository's root in Git Bash, with `python` meaning Python 3.11
 in a virtual environment that has `requirements.txt` (install PyTorch from its
 CUDA index first, as that file says). The fast check and the dictionary also
 need `npm ci`, `npm run build` and `npm run fetch-models`.
+
+Steps 1 to 5 work from a clone. Step 6 also reads news and UN text and hand
+labels that are not committed. Without them, make empty ones first (this keeps
+any files already there):
+
+```bash
+mkdir -p training/slips/.cache/calibration
+for f in training/slips/.cache/calibration/{news,un}.json; do [ -e "$f" ] || echo '[]' > "$f"; done
+[ -e training/slips/.cache/labels.json ] || echo '{}' > training/slips/.cache/labels.json
+```
+
+Step 6 then gives the figures for the five `ar-` sets, and none for news and UN
+text.
 
 ```bash
 # 1. The starting weights and vocabulary
@@ -157,16 +181,15 @@ python -m unittest discover -s training/slips/tests -t training/slips
 What a rebuild does not give back:
 
 - **A resumed run.** `--resume` carries on a stopped run, but draws new batches
-  after the checkpoint. Only an uninterrupted run with the same seed can be
-  reproduced, as the released one was.
+  after the checkpoint. Only an uninterrupted run can be repeated closely; the
+  measured model came from one.
 - **The same bytes of weights.** The seed fixes the first weights, the batches
   and the slips, but even two uninterrupted runs on a graphics card differ a
   little, so the file's SHA-256 and `tests/golden.json` change.
 - **The same `half.txt.gz` bytes** on another zlib build. Compare the SHA-256
   of the unpacked text, which `extract.py` prints.
-- **Step 6's news and UN figures from a clone alone.** `news.json`, `un.json`
-  (in `.cache/calibration`) and the hand labels are not committed. The text is
-  55,500 words of `Helsinki-NLP/news_commentary` and `Helsinki-NLP/un_pc`
+- **Step 6's news and UN figures.** Their text and the hand labels are not
+  committed. The text is 55,500 words of `Helsinki-NLP/news_commentary` and `Helsinki-NLP/un_pc`
   (`ar-en`), for evaluation only.
 
 `tests/golden.json` holds, for 20 made-up sentences, each word's likeliest
