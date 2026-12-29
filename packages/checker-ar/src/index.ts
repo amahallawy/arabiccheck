@@ -35,13 +35,13 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  */
 export const SPELLER_ID = `arabiccheck-spell@2+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
-export const DEEP_ID = "arabiccheck-slips@1+model-arabiccheck-slips-1";
+export const DEEP_ID = "arabiccheck-slips@2+model-arabiccheck-slips-1";
 /** The deep check's model, in its own folder. */
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */
 export const PIECES_FILE = "vocab.txt";
-/** The leads the typing-slips model suggests at (AgDR-0032). */
-export const SLIPS_LEVELS: SlipsLevels = { realWord: 4, nonWord: 2, person: 4.5 };
+/** The leads the typing-slips model suggests at (AgDR-0032), and drops a fast-check change at (AgDR-0033). */
+export const SLIPS_LEVELS: SlipsLevels = { realWord: 4, nonWord: 2, person: 4.5, block: 3 };
 
 /** Reads one file of the model's folder, such as "vocab.txt". */
 export type ReadFile = (file: string) => Promise<Uint8Array>;
@@ -322,6 +322,8 @@ export async function loadArabicChecker(
     levels: options.slipsLevels ?? SLIPS_LEVELS,
     id: DEEP_ID,
   });
+  /** What the fast check itself found, for each list `check` returned: that list may leave some of it out already. */
+  const fastOf = new WeakMap<readonly Suggestion[], readonly Suggestion[]>();
 
   const checkSentence = async (sentence: string): Promise<Suggestion[]> => {
     const { changes } = await model.fix(sentence);
@@ -370,22 +372,23 @@ export async function loadArabicChecker(
         return [...list, ...(chosen[i] ?? [])].map((s) => ({ ...s, start: s.start + offset, end: s.end + offset }));
       });
       // An unchanged sentence keeps what the deep check last said of it, so its underlines don't blink (AgDR-0032).
-      return [...fast, ...slips.remembered(text, fast)].sort((a, b) => a.start - b.start);
+      const list = slips.remembered(text, fast);
+      fastOf.set(list, fast);
+      return list;
     },
     ...(deepModel === undefined || deepReady === undefined
       ? {}
       : {
           deepReady,
           /**
-           * The deep check (AgDR-0032): the typing-slips model reads the whole text once and adds to what the fast
-           * check found. Suggestions remembered from an earlier deep check are made again, not kept.
+           * The deep check (AgDR-0032): the typing-slips model reads the whole text once, adds to what the fast check
+           * found and drops the changes it finds wrong (AgDR-0033). What was remembered from an earlier deep check is
+           * decided again, so `found` should be the very list `check` returned.
            */
           deepCheck: async (text: string, found: readonly Suggestion[], stale: () => boolean = () => false) => {
             const loaded = await unlessStale(deepModel, stale);
             if (loaded === undefined) return undefined;
-            const fast = found.filter((s) => s.checker !== DEEP_ID);
-            const added = await slips.check(loaded, text, fast, stale);
-            return added === undefined ? undefined : [...fast, ...added].sort((a, b) => a.start - b.start);
+            return slips.check(loaded, text, fastOf.get(found) ?? found.filter((s) => s.checker !== DEEP_ID), stale);
           },
         }),
     dispose: async () => {

@@ -16,6 +16,13 @@ above all letters of the same shape with the wrong dots. In our 1,000-word test
 story it now fixes 73% of the mistakes, up from 36%. In correct news and UN
 text it adds about one wrong suggestion per 10,000 words. (#79, #81)
 
+### Fewer wrong suggestions in correct Arabic
+
+The new model now also takes back a suggestion when it is sure your own word was
+right. In correct news and UN text about half as many words are underlined
+wrongly: fewer than 1 in 1,000. Such an underline can still show for a moment in
+the sentence you are typing. (#83)
+
 ### Underlines no longer blink while you type
 
 A sentence you haven't changed keeps its Arabic underlines. Before, some of them

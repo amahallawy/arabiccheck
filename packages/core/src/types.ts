@@ -47,8 +47,9 @@ export interface Checker {
   check(text: string): Promise<readonly Suggestion[]>;
   /**
    * A slower second pass after `check` (AgDR-0016): this checker's full list for the same `text`, given what
-   * `check` found there. It replaces that list, so it can also leave out something `check` found. Resolves with `undefined` when `stale()` turns true before it finishes; the caller then
-   * wants none.
+   * `check` found there. It replaces that list, so it can also leave out something `check` found.
+   * Pass the very list `check` returned: a checker may know more about it. Resolves with `undefined` when `stale()`
+   * turns true before it finishes; the caller then wants none.
    */
   deepCheck?(text: string, found: readonly Suggestion[], stale?: () => boolean): Promise<readonly Suggestion[] | undefined>;
   /**

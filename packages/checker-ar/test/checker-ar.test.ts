@@ -505,6 +505,24 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(all.filter((s) => s.typed === "البيث")).toHaveLength(1);
   }, 60_000);
 
+  it("drops the fast check's wrong changes, and keeps them dropped in an unchanged sentence (AgDR-0033)", async () => {
+    const sentence = "اشترينا الخبز من متجر كارفور القريب.";
+    const plain = await loadArabicChecker({ baseUrl: `${server.baseUrl}ar/` });
+    try {
+      expect((await plain.check(sentence)).map((s) => s.typed)).toContain("كارفور");
+    } finally {
+      await plain.dispose();
+    }
+    const typed = (list: readonly Suggestion[]) => list.map((s) => s.typed);
+    expect(typed(await deepOf(sentence))).not.toContain("كارفور");
+    const longer = `عاد أبي. ${sentence} ثم أكل`;
+    const fast = await checker.check(longer);
+    expect(typed(fast)).not.toContain("كارفور");
+    // Its deep check knows what the fast check had found, so the word stays without a suggestion.
+    expect(typed((await checker.deepCheck!(longer, fast))!)).not.toContain("كارفور");
+    expect(typed(await checker.check(longer))).not.toContain("كارفور");
+  }, 60_000);
+
   it("returns undefined when a newer check has made it stale", async () => {
     expect(await checker.deepCheck!("جلسنا تحت البيث.", [], () => true)).toBeUndefined();
   }, 60_000);
