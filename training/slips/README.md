@@ -5,10 +5,9 @@ should be there. It is trained on correct Arabic with made-up slips. The design
 is `docs/design/arabic-slips.md`; the choices and the measurements are in
 `docs/agdr/AgDR-0031-slips-model.md`.
 
-**Status:** trained and measured. It is **not published and not in the
-extension**: ArabicCheck still uses its deep check. The file would be released
-as `slips-int8.onnx` under the tag `model-arabiccheck-slips-1`, and the owner
-is asked before that happens.
+**Status:** published as `slips-int8.onnx` in the release
+`model-arabiccheck-slips-1`, and used by the Arabic checker as its deep check
+since #81 (`docs/agdr/AgDR-0032-slips-in-checker.md`).
 
 ## Data card
 
@@ -23,7 +22,7 @@ is asked before that happens.
 | Pages read | 1,337,940 article pages (namespace 0, no redirects, without the excluded ones) |
 | Text | Half of the prose sentences, chosen with seed 1: 5,712,008 sentences, 122,061,161 space-separated words, 136,848,535 tokens with punctuation and numbers. Diacritics, tatweel and direction marks removed. SHA-256 of the unpacked text `ddd1e9b09b210a71bbf6f62369c3f6ec3cd631c7a93451d614586bc2150dac29` |
 | Held out | The last 4,000 sentences |
-| Output | `weights.onnx` (to be released as `slips-int8.onnx`), 14,581,057 bytes, SHA-256 `1f663979dd64b927bc7f995ecf35aa81487360c917cecb77a61cc781e2676ddb`. ONNX opset 17, standard operators only |
+| Output | `weights.onnx` (released as `slips-int8.onnx`), 14,581,057 bytes, SHA-256 `1f663979dd64b927bc7f995ecf35aa81487360c917cecb77a61cc781e2676ddb`. ONNX opset 17, standard operators only |
 | Compression | The word embeddings are int8 with one scale per row, and the four layers' matrices int8 with one scale per output channel. Both are turned back into 32-bit when the model is loaded. Everything else is 32-bit |
 
 ### Slips
@@ -54,6 +53,10 @@ of slips fixed and 5.2% changed to the wrong word at 0.5 false alarms per 1,000
 words. This is the model alone, with no dictionary and none of the rules below.
 
 ## Levels and results
+
+These are the levels and figures measured when the model was trained. The
+checker's own levels are lower for a word that is not in the dictionary; they
+and their results are in `docs/agdr/AgDR-0032-slips-in-checker.md`.
 
 A word's **lead** is how much likelier the model finds another word than the
 typed one (the difference of their log-probabilities). The other word is the
@@ -93,6 +96,10 @@ The feminine forms in `tests/feminine.json` (such as `أنتي` and `ذهبتي`
 lead above 0, at full size or compressed.
 
 ## Memory: one goal missed
+
+Measured at training time with a browser bench that is in Git at `41be0cb`. In
+the extension itself the new model uses less memory than the old one
+(AgDR-0032).
 
 The model had to use no more memory than today's deep check. **With the models
 loaded it uses more: 361 MB against 328 MB**, in a bare browser test page
@@ -171,10 +178,7 @@ python training/slips/simulate.py training/slips/.cache/final/weights.onnx \
   training/slips/.cache/fast-calibration.json training/slips/.cache/labels.json \
   --add 4.5 --person 4.5 --block 5.5      # --sweep tries the levels
 
-# 7. Memory and time in the browser (Windows, on a quiet computer)
-node training/slips/bench/run.ts --deep both --repeat 3 --model training/slips/.cache/final/weights.onnx
-
-# 8. Tests
+# 7. Tests
 python -m unittest discover -s training/slips/tests -t training/slips
 ```
 
@@ -193,5 +197,5 @@ What a rebuild does not give back:
   (`ar-en`), for evaluation only.
 
 `tests/golden.json` holds, for 20 made-up sentences, each word's likeliest
-other word and its lead from the file above, so that the browser's model can be
-checked against it.
+other word and its lead from the file above.
+`packages/checker-ar/test/slips.test.ts` holds the browser's code to it.

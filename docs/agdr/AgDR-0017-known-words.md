@@ -1,6 +1,6 @@
 # AgDR-0017: The deep check leaves alone words that Arabic Wikipedia uses often
 
-**Status**: Proposed · **Date**: 2026-12-06 · **Decided by**: Claude; the owner chose the setting and approved the Wikipedia download (#35, 2026-12-06) · **Issue**: #35
+**Status**: Proposed (replaced by AgDR-0032) · **Date**: 2026-12-06 · **Decided by**: Claude; the owner chose the setting and approved the Wikipedia download (#35, 2026-12-06) · **Issue**: #35
 
 ## Context
 

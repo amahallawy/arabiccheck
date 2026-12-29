@@ -282,12 +282,13 @@ describe("createHandler", () => {
 });
 
 describe("createHandler, deep checks (AgDR-0016)", () => {
-  /** The Arabic fake, with a deep check that suggests `replacement` for `word` and waits on `gate` first. */
+  /** The Arabic fake, with a deep check that adds `replacement` for `word` to what was found, and waits on `gate` first. */
   function withDeep(word: string, replacement: string) {
     const ar = fakeChecker("ar", "الى", "إلى", 5);
     const calls: { text: string; found: readonly Suggestion[] }[] = [];
     let gate: Promise<void> = Promise.resolve();
     let fail: Error | undefined;
+    let retracting = false;
     const deep: Checker = {
       ...ar,
       check: (text) => ar.check(text),
@@ -296,9 +297,10 @@ describe("createHandler, deep checks (AgDR-0016)", () => {
         await gate;
         if (fail) throw fail;
         if (stale()) return undefined;
+        if (retracting) return [];
         const at = text.indexOf(word);
-        if (at < 0) return [];
-        return [{ start: at, end: at + word.length, typed: word, replacement, lang: "ar", kind: "spelling", score: 15, scoreKind: "margin", checker: "deep" }];
+        if (at < 0) return found;
+        return [...found, { start: at, end: at + word.length, typed: word, replacement, lang: "ar", kind: "spelling", score: 15, scoreKind: "margin", checker: "deep" }];
       },
     };
     const posted: FromWorker[] = [];
@@ -314,6 +316,9 @@ describe("createHandler, deep checks (AgDR-0016)", () => {
       },
       failWith(error: Error) {
         fail = error;
+      },
+      retract() {
+        retracting = true;
       },
     };
   }
@@ -331,6 +336,15 @@ describe("createHandler, deep checks (AgDR-0016)", () => {
     expect(deep?.errors).toEqual([]);
     expect(deep?.timings.byLang.ar).toBeTypeOf("number");
     expect(posted.indexOf(result!)).toBeLessThan(posted.indexOf(deep!));
+  });
+
+  it("lets the deep check take back a suggestion of its own language, and no other's (AgDR-0032)", async () => {
+    const { handler, posted, retract } = withDeep("التهار", "النهار");
+    retract();
+    await handler.handle(INIT);
+    await handler.handle({ type: "check", version: 1, text: "ذهبت الى في التهار the form" });
+    const deep = posted.find((m): m is DeepResultMessage => m.type === "deep-result");
+    expect(deep?.suggestions.map((s) => s.replacement)).toEqual(["from"]);
   });
 
   it("drops ignored words from the deep result too", async () => {

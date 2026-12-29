@@ -44,6 +44,13 @@ describe("verdict", () => {
     expect(verdict(run({ set: clean, counts: { ...counts, changes: 3, falseAlarms: 3 } }))).toMatchObject({ pass: false });
   });
 
+  it("holds a small clean set to its own limit, when it has one (AgDR-0032)", () => {
+    const small = info({ name: "ar-confusables", kind: "clean", maxFalseAlarms: 1 });
+    const counts = { ...ZERO, tokens: 237, correctTokens: 237, changes: 1, falseAlarms: 1 };
+    expect(verdict(run({ set: small, counts }))).toMatchObject({ target: "SC-001", pass: true });
+    expect(verdict(run({ set: small, counts: { ...counts, changes: 2, falseAlarms: 2 } }))).toMatchObject({ pass: false });
+  });
+
   it("doesn't count an Arabic set until the owner has reviewed it; external sets always count", () => {
     const arabic = info({ name: "ar-errors", lang: "ar" });
     expect(verdict(run({ set: arabic })).counted).toBe(false);

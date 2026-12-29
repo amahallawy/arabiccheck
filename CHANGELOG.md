@@ -9,11 +9,17 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
-### A new Arabic model has been trained; nothing changes for you yet
+### Arabic typing slips: about twice as many are caught
 
-It is meant to catch many more typing slips, such as a letter with the wrong
-dots. It is not published or part of the extension or the playground, so what
-you see while writing is the same as before. (#79)
+A new model reads each Arabic sentence and catches many more wrong letters,
+above all letters of the same shape with the wrong dots. In our 1,000-word test
+story it now fixes 73% of the mistakes, up from 36%. In correct news and UN
+text it adds about one wrong suggestion per 10,000 words. (#79, #81)
+
+### Underlines no longer blink while you type
+
+A sentence you haven't changed keeps its Arabic underlines. Before, some of them
+went away and came back after each pause. (#81)
 
 ## [0.2.0] — 2026-12-29
 

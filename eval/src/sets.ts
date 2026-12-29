@@ -22,6 +22,8 @@ export interface SetInfo {
   readonly lang: Lang;
   /** `errors`: sentences with marked mistakes. `clean`: correct text, for false alarms. */
   readonly kind: SetKind;
+  /** A clean set's own limit, in false alarms, where it is too small for SC-001's limit per 1,000 words. */
+  readonly maxFalseAlarms?: number;
   readonly source: string;
   readonly licence: string;
   /** Who reviewed the set, and when (`YYYY-MM-DD`). Arabic sets only count once the owner has. */
@@ -134,11 +136,16 @@ export function parseManifest(value: unknown): SetInfo[] {
     ) {
       throw new Error(`${where}: reviewed must be { "by": "<name>", "on": "YYYY-MM-DD" }`);
     }
+    const max = entry["maxFalseAlarms"];
+    if (max !== undefined && (kind !== "clean" || !Number.isInteger(max) || Number(max) < 0)) {
+      throw new Error(`${where}: maxFalseAlarms must be a whole number, on a clean set`);
+    }
     return {
       name,
       file,
       lang: lang(entry, where),
       kind,
+      ...(max === undefined ? {} : { maxFalseAlarms: Number(max) }),
       source: text(entry, "source", where),
       licence: text(entry, "licence", where),
       ...(reviewed === undefined ? {} : { reviewed: { by: String(reviewed["by"]), on: String(reviewed["on"]) } }),

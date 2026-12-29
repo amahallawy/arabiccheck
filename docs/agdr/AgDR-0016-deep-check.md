@@ -1,6 +1,6 @@
 # AgDR-0016: A deep check after the fast check: a small Arabic masked language model reads each sentence
 
-**Status**: Proposed · **Date**: 2026-12-04 · **Decided by**: Claude; the owner decided timing, size and hosting (#33, 2026-12-04) · **Issue**: #33
+**Status**: Proposed (replaced by AgDR-0032) · **Date**: 2026-12-04 · **Decided by**: Claude; the owner decided timing, size and hosting (#33, 2026-12-04) · **Issue**: #33
 
 ## Context
 

@@ -126,14 +126,14 @@ test.describe("with every request recorded, loopback included", () => {
   });
 });
 
-test.describe("with a changed English word list and a changed Arabic known-words list", () => {
+test.describe("with a changed English word list and changed Arabic word pieces", () => {
   const changed = join(tmpdir(), "arabiccheck-e2e-changed-models");
   test.use({ extensionPath: changed });
 
   test.beforeAll(async () => {
     await rm(changed, { recursive: true, force: true });
     await cp(EXTENSION, changed, { recursive: true });
-    for (const file of ["models/en/words.txt", "models/ar-known/known-words.txt"]) {
+    for (const file of ["models/en/words.txt", "models/ar-pieces/vocab.txt"]) {
       const bytes = await readFile(join(changed, file));
       bytes[0] = bytes[0] === 0x41 ? 0x42 : 0x41; // same size, different bytes: only the hash can tell
       await writeFile(join(changed, file), bytes);
@@ -148,7 +148,7 @@ test.describe("with a changed English word list and a changed Arabic known-words
     await expect.poll(async () => (await answers(page, "result")).length, { timeout: 30_000 }).toBe(1);
     await expect
       .poll(async () => (await received(page)).filter((m) => m.type === "load-error").map((m) => `${m.lang}${m.part ? `:${m.part}` : ""} ${m.file}`).sort())
-      .toEqual(["ar:deep known-words.txt", "en words.txt"]);
+      .toEqual(["ar:deep vocab.txt", "en words.txt"]);
     const errors = (await received(page)).filter((m) => m.type === "load-error");
     for (const error of errors) expect(error.message).toContain("SHA-256 doesn't match the lock file");
     expect(readyLanguages(await received(page))).toEqual(["ar"]);

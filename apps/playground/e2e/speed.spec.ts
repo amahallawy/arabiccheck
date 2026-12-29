@@ -86,7 +86,8 @@ test("reports how long the Arabic deep check takes on a 100-word paragraph", asy
   for (const [name, text] of Object.entries(PARAGRAPHS)) {
     await timedDeepCheck(page, text); // warms the model up
     const times: number[] = [];
-    for (let i = 0; i < 3; i++) times.push(await timedDeepCheck(page, i % 2 === 0 ? `${text} ` : text));
+    // Every sentence differs in each run: the checker remembers the ones it has read (AgDR-0032).
+    for (let i = 1; i <= 3; i++) times.push(await timedDeepCheck(page, `${i} ${text.replace(/[.؟!]\s+/g, (end) => `${end}${i} `)}`));
     const median = [...times].sort((a, b) => a - b)[1]!;
     test.info().annotations.push({ type: "deep check", description: `${name}: median ${median} ms (${times.join(", ")})` });
   }

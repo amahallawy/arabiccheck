@@ -12,7 +12,6 @@ import {
   contextSuggestion,
   documentWords,
   loadArabicChecker,
-  readKnownWords,
   spellSuggestions,
   toSuggestions,
   unlessStale,
@@ -456,14 +455,16 @@ describe("with the real model", () => {
   });
 });
 
-describe("the deep check, with the real models (AgDR-0016, AgDR-0017)", () => {
+describe("the deep check, with the real models (AgDR-0032)", () => {
   let server: ModelServer;
   let checker: ArabicChecker;
   const folders = () => ({
     baseUrl: `${server.baseUrl}ar/`,
-    deepBaseUrl: `${server.baseUrl}ar-deep/`,
-    knownWordsBaseUrl: `${server.baseUrl}ar-known/`,
+    deepBaseUrl: `${server.baseUrl}ar-slips/`,
+    piecesBaseUrl: `${server.baseUrl}ar-pieces/`,
   });
+  const deepOf = async (text: string) => (await checker.deepCheck!(text, await checker.check(text)))!;
+  const added = (list: readonly Suggestion[]) => list.filter((s) => s.checker === DEEP_ID);
   beforeAll(async () => {
     server = await startModelServer();
     checker = await loadArabicChecker(folders());
@@ -473,63 +474,53 @@ describe("the deep check, with the real models (AgDR-0016, AgDR-0017)", () => {
     await server?.close();
   });
 
-  it("fixes a dot typo the fast check leaves, and never a word the fast check took", async () => {
-    // From the owner's text (ar-owner-1000-01-02).
-    const text = "كات الهواء غلتلا والنسيم يحمل رائجة الأوراق المثساقظة غلى الرصيف الحجري.";
-    const found = await checker.check(text);
-    expect(found.some((s) => s.typed === "المثساقظة")).toBe(false);
-    const deep = (await checker.deepCheck!(text, found))!;
-    expect(deep).toContainEqual(
-      expect.objectContaining({ typed: "المثساقظة", replacement: "المتساقطة", start: text.indexOf("المثساقظة"), checker: DEEP_ID, kind: "spelling" }),
+  it("adds dot slips the fast check leaves, and keeps everything the fast check found", async () => {
+    const text = "ذهبت الى المدرسه. طار العصفور فوق البيث القديم.";
+    const fast = await checker.check(text);
+    expect(fast.some((s) => s.typed === "البيث")).toBe(false);
+    const all = (await checker.deepCheck!(text, fast))!;
+    expect(all).toEqual(expect.arrayContaining([...fast]));
+    expect(all).toContainEqual(
+      expect.objectContaining({ typed: "البيث", replacement: "البيت", start: text.indexOf("البيث"), checker: DEEP_ID, lang: "ar" }),
     );
-    for (const s of deep) expect(found.some((f) => f.start < s.end && s.start < f.end)).toBe(false);
-    for (const s of deep) expect(text.slice(s.start, s.end)).toBe(s.typed);
+    for (const s of all) expect(text.slice(s.start, s.end)).toBe(s.typed);
+    for (const s of added(all)) expect(fast.some((f) => f.start < s.end && s.start < f.end)).toBe(false);
   }, 60_000);
 
-  it("leaves a correct sentence that uses the rarer word of a pair alone", async () => {
-    const text = "غلى الماء في الإبريق فصنعت كوبا من الشاي.";
-    expect(await checker.deepCheck!(text, await checker.check(text))).toEqual([]);
-  }, 60_000);
-
-  it("leaves alone a word on the known-words list that it would change with an empty list (AgDR-0017)", async () => {
-    const text = "ويتصل الجهاز بشبكة وإيثرنت سريعة.";
-    expect(await checker.deepCheck!(text, await checker.check(text))).toEqual([]);
-    const empty = async (): Promise<Uint8Array> => new Uint8Array();
-    const unlisted = await loadArabicChecker(folders(), undefined, undefined, undefined, empty);
-    try {
-      expect(await unlisted.deepCheck!(text, await unlisted.check(text))).toContainEqual(
-        expect.objectContaining({ typed: "وإيثرنت", replacement: "وإنترنت" }),
-      );
-    } finally {
-      await unlisted.dispose();
+  it("leaves correct text and feminine forms with yaa alone", async () => {
+    const cases = JSON.parse(readFileSync("training/slips/tests/feminine.json", "utf8")) as { sentence: string; feminine: string[] }[];
+    for (const { sentence, feminine } of cases) {
+      for (const s of await deepOf(sentence)) expect(feminine).not.toContain(s.typed);
     }
+    expect(added(await deepOf("غلى الماء في الإبريق فصنعت كوبا من الشاي."))).toEqual([]);
+  }, 60_000);
+
+  it("gives an unchanged sentence its deep suggestions with the fast check, at its new place", async () => {
+    const sentence = "طار العصفور فوق البيث القديم.";
+    expect(added(await deepOf(sentence)).map((s) => s.replacement)).toEqual(["البيت"]);
+    const moved = `عاد أبي. ${sentence} ثم أكل`;
+    const fast = await checker.check(moved);
+    expect(added(fast).map((s) => [s.typed, s.start])).toEqual([["البيث", moved.indexOf("البيث")]]);
+    const all = (await checker.deepCheck!(moved, fast))!;
+    expect(all.filter((s) => s.typed === "البيث")).toHaveLength(1);
   }, 60_000);
 
   it("returns undefined when a newer check has made it stale", async () => {
-    const text = "يحمل رائجة الأوراق المثساقظة على الرصيف.";
-    expect(await checker.deepCheck!(text, [], () => true)).toBeUndefined();
+    expect(await checker.deepCheck!("جلسنا تحت البيث.", [], () => true)).toBeUndefined();
   }, 60_000);
 
-  it("names the model file when the deep model can't load, while the fast check still works", async () => {
+  it("names the file that can't load, or the missing folder, while the fast check still works", async () => {
+    const { piecesBaseUrl: _, ...noPieces } = folders();
     const broken = await loadArabicChecker({ ...folders(), deepBaseUrl: `${server.baseUrl}missing/` });
+    const withoutPieces = await loadArabicChecker(noPieces);
+    const missingPieces = await loadArabicChecker({ ...folders(), piecesBaseUrl: `${server.baseUrl}missing/` });
     try {
       expect(await broken.check("ذهبت الى المدرسه")).not.toEqual([]);
-      await expect(broken.deepCheck!("في التهار", [])).rejects.toThrow(/mlm-int8\.onnx: HTTP 404/);
+      await expect(broken.deepCheck!("في التهار", [])).rejects.toThrow(/slips-int8\.onnx: HTTP 404/);
+      await expect(withoutPieces.deepCheck!("في التهار", [])).rejects.toThrow(/set piecesBaseUrl/);
+      await expect(missingPieces.deepCheck!("في التهار", [])).rejects.toThrow(/vocab\.txt: HTTP 404/);
     } finally {
-      await broken.dispose();
-    }
-  }, 60_000);
-
-  it("fails the deep check without its known-words list, naming the file when it can't load", async () => {
-    const { knownWordsBaseUrl: _, ...noList } = folders();
-    const withoutList = await loadArabicChecker(noList);
-    const missing = await loadArabicChecker({ ...folders(), knownWordsBaseUrl: `${server.baseUrl}missing/` });
-    try {
-      await expect(withoutList.deepCheck!("في التهار", [])).rejects.toThrow(/known-words list: set knownWordsBaseUrl/);
-      await expect(missing.deepCheck!("في التهار", [])).rejects.toThrow(/known-words\.txt: HTTP 404/);
-    } finally {
-      await withoutList.dispose();
-      await missing.dispose();
+      await Promise.all([broken, withoutPieces, missingPieces].map((c) => c.dispose()));
     }
   }, 60_000);
 
@@ -541,12 +532,6 @@ describe("the deep check, with the real models (AgDR-0016, AgDR-0017)", () => {
       await plain.dispose();
     }
   }, 60_000);
-});
-
-describe("readKnownWords", () => {
-  it("reads one word per line, with LF or CRLF, skipping empty lines", () => {
-    expect([...readKnownWords("إيثرنت\r\nالنيص\n\nمينوغ\n")]).toEqual(["إيثرنت", "النيص", "مينوغ"]);
-  });
 });
 
 describe("unlessStale", () => {

@@ -216,7 +216,7 @@ export function createHandler(
     const started = now();
     const errors: { lang: Lang; message: string }[] = [];
     const byLang: Partial<Record<Lang, number>> = {};
-    const all = [...job.found];
+    let all = job.found;
     /** A language's deep check was stopped before it finished. */
     let cut = false;
     for (const { lang, checker, found: own } of deeper) {
@@ -233,7 +233,8 @@ export function createHandler(
           cut = true; // stopped by newer or higher work
           break;
         }
-        all.push(...more);
+        // The deep check answers with its language's full list, in the place of the fast one.
+        all = [...all.filter((s) => !own.includes(s)), ...more];
       } catch (error) {
         errors.push({ lang, message: messageOf(error) });
       }
