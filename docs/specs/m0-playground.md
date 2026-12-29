@@ -165,6 +165,8 @@ at all, and no request ever goes to a third-party origin.
 
 - **SC-001**: On the clean-text sets, false alarms are **at most 1 per 1,000
   words** for each language (the models' own published level is about 0.5).
+  `ar-confusables` has its own limit of **at most 1 false alarm**: it has 237
+  words, so one already counts as 4 per 1,000 (owner decision, 2026-12-29).
 - **SC-002**: On the repo's error sets, precision is **at least 90%** for each
   language.
 - **SC-003**: After loading, a check of one paragraph (about 100 words) takes

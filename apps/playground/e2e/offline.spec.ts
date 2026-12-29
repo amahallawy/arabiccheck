@@ -40,9 +40,8 @@ test("after the first load, a reload with the network off still checks text", as
       "/NOTICE",
       "/LICENSE",
       "/models/ar/model.onnx",
-      "/models/ar-deep/mlm-int8.onnx",
-      "/models/ar-deep/vocab.txt",
-      "/models/ar-known/known-words.txt",
+      "/models/ar-slips/slips-int8.onnx",
+      "/models/ar-pieces/vocab.txt",
       "/models/en/wrong-word.onnx",
     ]),
   );

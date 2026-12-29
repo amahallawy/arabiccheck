@@ -7,10 +7,10 @@ export interface InitMessage {
   readonly models: Readonly<Record<Lang, string>>;
   /** Folder holding onnxruntime-web's .wasm files, such as "/ort/". */
   readonly wasmPaths?: string;
-  /** Folder per language holding its deep check's model (AgDR-0016), such as "/models/ar-deep/". */
+  /** Folder per language holding its deep check's model (AgDR-0032), such as "/models/ar-slips/". */
   readonly deepModels?: Readonly<Partial<Record<Lang, string>>>;
-  /** Folder per language holding its deep check's known-words list (AgDR-0017), such as "/models/ar-known/". */
-  readonly knownWords?: Readonly<Partial<Record<Lang, string>>>;
+  /** Folder per language holding the word pieces its deep check's model reads (AgDR-0032), such as "/models/ar-pieces/". */
+  readonly wordPieces?: Readonly<Partial<Record<Lang, string>>>;
 }
 
 /** Page → worker: check this text. `version` increases with every request. */
@@ -119,7 +119,7 @@ const isOptionalString = (value: unknown): boolean => value === undefined || typ
 const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
-/** An optional folder URL per language, as in `deepModels` and `knownWords`. */
+/** An optional folder URL per language, as in `deepModels` and `wordPieces`. */
 const isLangFolders = (value: unknown): boolean =>
   value === undefined ||
   (isObject(value) && Object.entries(value).every(([lang, url]) => isLang(lang) && typeof url === "string"));
@@ -135,7 +135,7 @@ export function isToWorker(value: unknown): value is ToWorker {
       typeof models["en"] === "string" &&
       isOptionalString(value["wasmPaths"]) &&
       isLangFolders(value["deepModels"]) &&
-      isLangFolders(value["knownWords"])
+      isLangFolders(value["wordPieces"])
     );
   }
   if (value["type"] === "check") {

@@ -288,6 +288,8 @@ browsers and get the same behaviour.
 
 - **SC-001**: On the clean-text sets, false alarms stay **at most 1 per 1,000
   words** per language in both strict MSA and relaxed (0.00 at 0.1.0).
+  `ar-confusables` has its own limit of **at most 1 false alarm**: it has 237
+  words, so one already counts as 4 per 1,000 (owner decision, 2026-12-29).
 - **SC-002**: On the error sets, precision stays **at least 90%** per language
   in both settings.
 - **SC-003**: Speed, on a mid-range laptop:

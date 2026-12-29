@@ -55,7 +55,7 @@ describe("parseManifest", () => {
   };
 
   it("reads the sets and their review state", () => {
-    const reviewed = { ...entry, name: "ar-clean", file: "ar-clean.jsonl", kind: "clean", reviewed: { by: "owner", on: "2026-11-26" } };
+    const reviewed = { ...entry, name: "ar-clean", file: "ar-clean.jsonl", kind: "clean", maxFalseAlarms: 1, reviewed: { by: "owner", on: "2026-11-26" } };
     expect(parseManifest([entry, reviewed])).toEqual([entry, reviewed]);
   });
 
@@ -64,6 +64,7 @@ describe("parseManifest", () => {
     ["a bad kind", [{ ...entry, kind: "mixed" }], /sets\.json\[0\]: kind must be "errors" or "clean"/],
     ["a file outside the folder", [{ ...entry, file: "../x.jsonl" }], /sets\.json\[0\]: file must be a plain \.jsonl file name/],
     ["a duplicate name", [entry, entry], /sets\.json\[1\]: duplicate name ar-errors/],
+    ["a false-alarm limit on an error set", [{ ...entry, maxFalseAlarms: 1 }], /sets\.json\[0\]: maxFalseAlarms must be/],
     ["a malformed review", [{ ...entry, reviewed: { by: "owner", on: "26/11/2026" } }], /sets\.json\[0\]: reviewed must be/],
   ])("rejects %s", (_label, value, message) => {
     expect(() => parseManifest(value)).toThrow(message);

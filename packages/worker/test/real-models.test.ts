@@ -22,7 +22,7 @@ afterEach(() => {
 /** Connects a client to a served "worker" over a real MessageChannel; resolves once both languages reported. */
 async function connect(
   models: { en: string; ar: string },
-  extra: Partial<Pick<InitMessage, "deepModels" | "knownWords">> = {},
+  extra: Partial<Pick<InitMessage, "deepModels" | "wordPieces">> = {},
 ): Promise<{ client: CheckerClient; statuses: StatusMessage[] }> {
   const { port1, port2 } = new MessageChannel();
   ports.push(port1, port2);
@@ -59,8 +59,8 @@ describe("the worker with the real models", () => {
     expect(result?.timings.byLang).toHaveProperty("en");
   });
 
-  it("runs the deep check with its known-words list: fixes the owner's typo, leaves a listed word alone (AgDR-0017)", async () => {
-    const { client } = await connect({ en: "en/", ar: "ar/" }, { deepModels: { ar: "ar-deep/" }, knownWords: { ar: "ar-known/" } });
+  it("runs the deep check: fixes a dot typo, leaves a correct loanword alone (AgDR-0032)", async () => {
+    const { client } = await connect({ en: "en/", ar: "ar/" }, { deepModels: { ar: "ar-slips/" }, wordPieces: { ar: "ar-pieces/" } });
     const text = "يحمل رائجة الأوراق المثساقظة. ويتصل الجهاز بشبكة وإيثرنت سريعة.";
     const deep = await new Promise<CheckResult>((resolve) => void client.check(text, [], resolve));
     expect(deep.errors).toEqual([]);

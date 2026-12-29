@@ -51,8 +51,8 @@ const client: Promise<CheckerClient> = prepareOffline().then(() => {
   const worker = new Worker(new URL("./checker.worker.ts", import.meta.url), { type: "module", name: "arabiccheck-checkers" });
   return createCheckerClient(worker, {
     models: { en: here("models/en/"), ar: here("models/ar/") },
-    deepModels: { ar: here("models/ar-deep/") },
-    knownWords: { ar: here("models/ar-known/") },
+    deepModels: { ar: here("models/ar-slips/") },
+    wordPieces: { ar: here("models/ar-pieces/") },
     wasmPaths: here("ort/"),
   });
 });

@@ -29,6 +29,8 @@ export interface Verdict {
 export function verdict(run: SetRun): Verdict {
   const m = metrics(run.counts);
   const counted = run.external || run.set.lang !== "ar" || run.set.reviewed !== undefined;
+  const max = run.set.maxFalseAlarms;
+  if (max !== undefined) return { target: "SC-001", pass: run.counts.falseAlarms <= max, counted };
   return run.set.kind === "clean"
     ? { target: "SC-001", pass: m.falseAlarmsPer1000 !== null && m.falseAlarmsPer1000 <= 1, counted }
     : { target: "SC-002", pass: m.precision !== null && m.precision >= 0.9, counted };

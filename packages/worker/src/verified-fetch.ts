@@ -17,7 +17,7 @@ export interface VerifiedFetchOptions {
 
 /** One model file as the lock pins it. */
 interface Pinned {
-  /** The lock's set id, which is the file's folder under `models/`, such as "ar-deep". */
+  /** The lock's set id, which is the file's folder under `models/`, such as "ar-slips". */
   readonly set: string;
   readonly name: string;
   readonly size: number;
