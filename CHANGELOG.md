@@ -9,6 +9,36 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+## [0.2.0] — 2026-12-29
+
+M1: the first release of the browser extension, for Chrome, Edge and Firefox
+(#42). It underlines Arabic and English mistakes in the text boxes and rich
+editors you type in, and a card on each one lets you accept the fix, ignore it
+or always ignore the word. You can switch it off for a site or everywhere, keep
+your own word list, and choose strict or relaxed Arabic. Everything runs on your
+device: nothing you type is sent anywhere.
+
+To install on Chrome or Edge (120 or later), unzip the Chrome zip, open
+`chrome://extensions` or `edge://extensions`, turn on developer mode and load
+the unzipped folder with "Load unpacked". Keep that folder; the extension runs
+from it. On Firefox (140 or later), open the signed `.xpi` file in Firefox.
+
+Known limits:
+
+- On news and official Arabic text, expect a little over one wrong suggestion
+  per 1,000 words, by our estimate. Some correct words ending in `ة` are flagged
+  when a pronoun is attached, such as `سرعتي`.
+- The checkers use about 300 MB of memory while they run.
+- In a dialog that locks the rest of the page, plain text boxes get no
+  underlines yet. Rich editors there do, but the card opens behind the dialog,
+  where you can't use it.
+- In Firefox, rich editors built inside a web component (shadow DOM) get no
+  underlines yet.
+- Google Docs and other editors that draw their own text aren't checked.
+
+The entries below were written as each part was finished, newest first, so the
+older ones say some things are still to come that this release already has.
+
 ### The licences of the code inside the model runtime now come with it
 
 The part that runs the models has other open-source projects' code built into
