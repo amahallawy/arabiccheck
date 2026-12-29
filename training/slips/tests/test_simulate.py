@@ -278,6 +278,13 @@ class TogetherTest(unittest.TestCase):
             ],
         )
 
+    def test_unlabelled_is_not_a_label(self):
+        labels = {self.NEWS_KEY: "unlabelled"}
+        analysed = analyse(self.ROWS, self.MODEL, DICTIONARY)
+        for read_labels in (score_analysed, unlabelled_changes):
+            with self.assertRaisesRegex(ValueError, "unknown label 'unlabelled'"):
+                read_labels(analysed, labels, self.LEVELS)
+
     def test_the_same_key_is_listed_once(self):
         analysed = analyse(self.ROWS[1:2] * 2, self.MODEL, DICTIONARY)
         self.assertEqual(len(unlabelled_changes(analysed, {}, self.LEVELS)), 1)

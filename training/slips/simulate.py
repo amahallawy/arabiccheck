@@ -177,6 +177,15 @@ def _key(text: str, change: Change) -> str:
     return f"{text[start:end]}|{replacement}|{text[max(0, start - CONTEXT) : end + CONTEXT]}"
 
 
+def _label(labels: dict[str, str], key: str) -> str | None:
+    """The key's label, or None if it has none."""
+    if key not in labels:
+        return None
+    if labels[key] not in LABELS:
+        raise ValueError(f"unknown label {labels[key]!r} for {key!r}; use one of {', '.join(LABELS)}")
+    return labels[key]
+
+
 class _Tally:
     """The running counts of one set."""
 
@@ -198,11 +207,9 @@ class _Tally:
         self.words += len(row.text.split())
         for change in changes:
             key = _key(row.text, change)
-            verdict = labels.get(key, "unlabelled")
+            verdict = _label(labels, key) or "unlabelled"
             if verdict == "unlabelled":
                 self.unlabelled.append(key)
-            elif verdict not in LABELS:
-                raise ValueError(f"unknown label {verdict!r} for {key!r}; use one of {', '.join(LABELS)}")
             self.count(verdict)
             self.errors += verdict in ("fix", "wrong-fix")
             self.changes.append(Shown(key, verdict))
@@ -308,7 +315,7 @@ def unlabelled_changes(analysed: Sequence[Analysed], labels: dict[str, str], lev
         for change in final_changes(row, levels):
             start, end, replacement = change
             key = _key(row.text, change)
-            if key in labels or key in found:
+            if _label(labels, key) or key in found:
                 continue
             found[key] = {
                 "key": key,
@@ -454,6 +461,9 @@ def main() -> None:
 
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = THREADS
+    # Without this, x64 CPUs can saturate int8 products, so a compressed model would score far worse here
+    # than onnxruntime-web runs it in the browser.
+    options.add_session_config_entry("session.x64quantprecision", "1")
     session = onnxruntime.InferenceSession(str(args.model), options, providers=["CPUExecutionProvider"])
     model = OnnxModel(session, Pieces(VOCAB))
     rows = json.loads(args.fast.read_text(encoding="utf-8"))
