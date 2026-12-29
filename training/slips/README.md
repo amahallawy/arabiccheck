@@ -103,7 +103,7 @@ lead above 0, at full size or compressed.
   set's misses, so its 81% is somewhat flattering. The news, UN and owner texts
   hold no `ض`/`ظ` fast-check change, so they say nothing about the false alarms
   the rule lets through. The next training should include these slips.
-- **Proper names** can be turned into dictionary words. In the UN text, the
+- **Proper names** can be turned into dictionary words. In news text, the
   model offered `قرصان` for the name `قرضاي` at an adding level of 4. At 4.5
   that one is gone, but nothing stops another name.
 - **A rarer correct word** can be turned into a commoner one. At the chosen
