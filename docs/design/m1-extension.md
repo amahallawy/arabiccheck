@@ -148,8 +148,8 @@ the package.
   refused. A failure in `ar` or `en` is that language's `load-error`: that
   language isn't checked and nothing from it is underlined, while the other
   language works. This reads spec FR-016 ("nothing is underlined") per
-  language, as the owner confirmed on PR #49 (2026-12-07). A failure in `ar-deep` or
-  `ar-known` turns off only the deep check, reported in the popup.
+  language, as the owner confirmed on PR #49 (2026-12-07). A failure in `ar-slips` or
+  `ar-pieces` turns off only the deep check, reported in the popup.
 - `client.ts` stays the playground's client. The extension has its own port
   client in the content script (no `init`, `runtime.Port` events, per-field
   versions); the host sends `init` to the worker once.

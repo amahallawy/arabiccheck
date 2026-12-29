@@ -14,6 +14,7 @@ import {
   letterIds,
   parts,
   Recent,
+  REMEMBERED,
   score,
   tokens,
   type SlipsModel,
@@ -41,7 +42,7 @@ describe("tokens", () => {
   it("gives a token that isn't Arabic one id", () => {
     expect(letterIds("ءي")).toEqual([1, 36]);
     expect(letterIds("ا".repeat(20))).toHaveLength(16);
-    expect([letterIds("٤٥"), letterIds("PDF"), letterIds("،")]).toEqual([[37], [38], [39]]);
+    expect([letterIds("٤٥"), letterIds("²"), letterIds("PDF"), letterIds("،")]).toEqual([[37], [37], [38], [39]]);
   });
 });
 
@@ -107,6 +108,16 @@ describe("Recent", () => {
     recent.set("c", 3);
     expect([recent.get("a"), recent.get("b"), recent.get("c")]).toEqual([1, undefined, 3]);
   });
+
+  it("makes room for a longer text, and gives it back", () => {
+    const recent = new Recent<number>(2);
+    recent.fit(3);
+    for (const [i, key] of ["a", "b", "c"].entries()) recent.set(key, i);
+    expect(recent.get("a")).toBe(0);
+    recent.fit(1);
+    recent.set("d", 3);
+    expect(["a", "b", "c", "d"].map((key) => recent.get(key))).toEqual([0, undefined, undefined, 3]);
+  });
 });
 
 describe("createSlips", () => {
@@ -154,6 +165,42 @@ describe("createSlips", () => {
     expect(at(slips.remembered("نعم! هذه سجرة. وهذه", []))).toEqual([["سجرة", "شجرة", 9]]);
     expect(slips.remembered("هذه سجرة.", [{ start: 4, end: 8 } as Suggestion])).toEqual([]);
     expect(slips.remembered("هذه سجرة كبيرة.", [])).toEqual([]);
+  });
+
+  it("remembers every sentence of a text longer than its usual limit", async () => {
+    const { model, run } = fakeModel();
+    const slips = make();
+    const text = Array.from({ length: REMEMBERED + 50 }, (_, i) => `${"هذه ".repeat(12)}${i} سجرة.`).join(" ");
+    expect(await slips.check(model, text, [])).toHaveLength(REMEMBERED + 50);
+    expect(slips.remembered(text, [])).toHaveLength(REMEMBERED + 50);
+    run.mockClear();
+    await slips.check(model, `${text} نعم`, []);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("remembers nothing for a repeated sentence whose copies got different answers", async () => {
+    const { model, run } = fakeModel();
+    const slips = make();
+    const long = "هذه ".repeat(12);
+    // The model reads the first copy with the sentence before it, and there finds nothing.
+    run.mockImplementation(async (feeds) => {
+      const { data, dims } = feeds["letters"]!;
+      const ids = data as BigInt64Array;
+      const [rowCount, width] = [dims[0]!, dims[1]!];
+      const out = new Float32Array(ids.length * COLUMNS).fill(-20);
+      ids.forEach((id, i) => {
+        const letter = Number(id);
+        if (letter < 1 || letter > 36) return;
+        const row = Math.floor(i / (width * 16));
+        const slip = LETTERS[letter - 1] === "س" && Number(ids[row * width * 16]) !== 37;
+        out[i * COLUMNS + letter] = slip ? -6 : 0;
+        if (slip) out[i * COLUMNS + letter + 1] = 0;
+      });
+      return { logprobs: { data: out, dims: [rowCount, width, 16, COLUMNS] } };
+    });
+    const text = `1 نعم. ${long}سجرة. ${long}سجرة.`;
+    expect(await slips.check(model, text, [])).toHaveLength(1);
+    expect(slips.remembered(text, [])).toEqual([]);
   });
 
   it("does not take a marked word for the same word typed plainly", async () => {
@@ -220,5 +267,20 @@ describe("with the released model", () => {
       });
     }
     expect(furthest).toBeLessThan(0.05);
+
+    // Read together, texts of different lengths get the answers they get alone, as when the checker batches parts.
+    const mixed = golden.sentences.flatMap(({ text }) => parts(tokens(text)));
+    const together = await score(model, mixed);
+    let apart = 0;
+    for (const [p, part] of mixed.entries()) {
+      const alone = await score(model, [part]);
+      part.forEach((t, i) => {
+        if (!isCheckable(t)) return;
+        for (let k = 0; k < t.word.length * COLUMNS; k++) {
+          apart = Math.max(apart, Math.abs(together.logprobs[together.at(p, i) + k]! - alone.logprobs[alone.at(0, i) + k]!));
+        }
+      });
+    }
+    expect(apart).toBeLessThan(0.01);
   }, 60_000);
 });

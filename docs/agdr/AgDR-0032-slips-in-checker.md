@@ -55,7 +55,8 @@ out without another change to the worker. Messages to the page are the same.
 
 ### What is remembered
 
-Two lists in memory, 400 entries each, the least recently used dropped first.
+Two lists in memory, 400 entries each or as many as the text needs, the least
+recently used dropped first.
 Neither is stored or leaves the worker.
 
 - **Per part the model read:** its answers, so only parts that changed are
@@ -63,6 +64,7 @@ Neither is stored or leaves the worker.
 - **Per sentence:** its suggestions. The fast check adds them at once, so an
   unchanged sentence's underlines don't blink. The deep check that follows
   works them out again, because a neighbouring sentence can change the answer.
+  When copies of one sentence get different answers, none is remembered.
 
 ### Removed
 
@@ -82,6 +84,11 @@ In the real checker (`npm run eval`, one case at a time):
 | `ar-owner-text` | 594 of 676 (87.9%) | 97.1% | 0 |
 | `ar-errors` | 170 of 209 (81.3%; 82% in 0.2.0) | 96.0% | 0 |
 | `ar-clean`, `ar-confusables` | | | 0 and 0 |
+
+Checked as paragraphs of about 100 words, as a writer gets it: 72.6%, 88.2% and
+81.8% fixed, at 95.9%, 97.1% and 96.6% precision, and no other false alarm. In
+the relaxed setting `ar-errors` is the tightest, at 91.0% precision against the
+90% limit.
 
 These meet the design's goals for these sets. The owner's sets helped show
 which levels to try, so their figures are somewhat flattering.
@@ -103,6 +110,10 @@ reader.**
 Three of the nine wrong changes turn a leading `فلأ` into `للأ` (`فلأعوام` →
 `للأعوام`). That is a pattern for a later rule, not tuned here, because the
 sample is a test.
+
+The sample was checked with its few Latin words visible. In the product the
+worker masks them, and a trial on 66 news texts found the same number of
+suggestions either way.
 
 The fast check is unchanged, so its own false alarms on news and UN text (80 on
 the calibration words, 1.44 per 1,000) remain until step 3.

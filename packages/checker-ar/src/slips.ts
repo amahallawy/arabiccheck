@@ -46,7 +46,7 @@ const CLITICS: ReadonlySet<string> = new Set(["", "و", "ف", "ل", "س", "وس"
 
 /** Parts sent to the model in one call. Between calls the check yields, so a newer one can stop it. */
 export const PARTS_PER_RUN = 4;
-/** How many recent parts' readings, and recent sentences' suggestions, are remembered. */
+/** How many recent parts' readings, and recent sentences' suggestions, are remembered: more for a longer text. */
 export const REMEMBERED = 400;
 
 /** The lowest lead at which a word is suggested, by what was typed. */
@@ -97,7 +97,7 @@ export const isCheckable = (token: Token): boolean =>
 export function letterIds(word: string): number[] {
   if (isArabic(word)) return [...word].slice(0, MAX_LETTERS).map((c) => LETTER_ID.get(c)!);
   const first = String.fromCodePoint(word.codePointAt(0)!);
-  if (/\p{Nd}/u.test(first)) return [DIGIT_ID];
+  if (/[\p{Nd}¹²³⁰⁴-⁹₀-₉]/u.test(first)) return [DIGIT_ID];
   return [/\p{L}/u.test(first) && /\p{Script=Latin}/u.test(first) ? LATIN_ID : OTHER_ID];
 }
 
@@ -169,10 +169,17 @@ export function adds(typed: string, { other, lead }: Reading, inDictionary: (wor
 /** A map that forgets what was used longest ago. */
 export class Recent<V> {
   readonly #entries = new Map<string, V>();
-  readonly #limit: number;
+  readonly #least: number;
+  #limit: number;
 
   constructor(limit: number) {
+    this.#least = limit;
     this.#limit = limit;
+  }
+
+  /** Makes room for a text with `count` entries, so that none of its own push each other out. */
+  fit(count: number): void {
+    this.#limit = Math.max(this.#least, count);
   }
 
   get(key: string): V | undefined {
@@ -184,7 +191,7 @@ export class Recent<V> {
   set(key: string, value: V): void {
     this.#entries.delete(key);
     this.#entries.set(key, value);
-    if (this.#entries.size > this.#limit) this.#entries.delete(this.#entries.keys().next().value!);
+    while (this.#entries.size > this.#limit) this.#entries.delete(this.#entries.keys().next().value!);
   }
 }
 
@@ -275,6 +282,7 @@ export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: 
       // A part is read the same however its words were typed, except that marked words aren't checked.
       const keyOf = (part: readonly Token[]): string => part.map((t) => (isCheckable(t) ? t.word : `${t.word}*`)).join(" ");
       const found = parts(tokens(text)).map((part) => ({ part, key: keyOf(part) }));
+      byPart.fit(found.length);
       const readings = new Map<string, readonly (Reading | undefined)[]>();
       const unread = new Map<string, readonly Token[]>();
       for (const { part, key } of found) {
@@ -316,10 +324,23 @@ export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: 
           ];
         }),
       );
-      for (const { start, end } of sentences(text)) {
-        const own = out.filter((s) => start <= s.start && s.end <= end).map((s) => ({ ...s, start: s.start - start, end: s.end - start }));
-        bySentence.set(text.slice(start, end).trimEnd(), own);
+      const spans = sentences(text);
+      bySentence.fit(spans.length);
+      const answers = new Map<string, readonly Suggestion[]>();
+      let next = 0;
+      for (const { start, end } of spans) {
+        const own: Suggestion[] = [];
+        for (; next < out.length && out[next]!.start < end; next++) {
+          const s = out[next]!;
+          own.push({ ...s, start: s.start - start, end: s.end - start });
+        }
+        const key = text.slice(start, end).trimEnd();
+        const other = answers.get(key);
+        // Copies of a sentence can get different answers from their neighbours: then none is remembered.
+        const same = other === undefined || other.map((s) => `${s.start}${s.replacement}`).join() === own.map((s) => `${s.start}${s.replacement}`).join();
+        answers.set(key, same ? own : []);
       }
+      for (const [key, own] of answers) bySentence.set(key, own);
       return out.filter(free(fast));
     },
   };

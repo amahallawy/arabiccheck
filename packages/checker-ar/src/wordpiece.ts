@@ -73,7 +73,7 @@ export function readWordPiece(vocab: string): WordPiece {
     if (token !== "" && !ids.has(token)) ids.set(token, i);
   });
   const unk = ids.get("[UNK]");
-  if (unk === undefined) throw new Error("The masked LM's vocab.txt has no [UNK] entry.");
+  if (unk === undefined) throw new Error("The deep check's vocab.txt has no [UNK] entry.");
 
   const split = (word: string): number[] => {
     const chars = [...word];

@@ -18,7 +18,7 @@ _PART_MAX_TOKENS = 60
 _BEAM_WIDTH = 60
 _LETTERS_PER_POSITION = 6
 
-# The person rule: `prefixSwap` in packages/checker-ar/src/deep.ts, with the same letters and clitics.
+# The person rule: `changesPerson` in packages/checker-ar/src/slips.ts, with the same letters and clitics.
 _PREFIX_LETTERS = frozenset("يتنأ")
 _CLITICS = frozenset(["", "و", "ف", "ل", "س", "وس", "فس", "ول", "فل", "ولي", "ب"])
 
