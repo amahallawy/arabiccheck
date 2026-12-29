@@ -9,6 +9,12 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### A new Arabic model has been trained; nothing changes for you yet
+
+It is meant to catch many more typing slips, such as a letter with the wrong
+dots. It is not published or part of the extension or the playground, so what
+you see while writing is the same as before. (#79)
+
 ## [0.2.0] — 2026-12-29
 
 M1: the first release of the browser extension, for Chrome, Edge and Firefox

@@ -1,0 +1,8 @@
+# Versions the slips model is built and tested with (Python 3.11).
+# torch is the CUDA 13.2 build, from its own wheel index:
+#   pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132
+torch==2.16.0
+numpy==2.4.6
+safetensors==0.8.0
+onnx==1.24.0
+onnxruntime==1.32.0
