@@ -8,9 +8,11 @@ import { MODELS_DIR } from "../../../scripts/lib/model-server.js";
 import {
   adds,
   bestWord,
+  canBlock,
   changesPerson,
   createSlips,
   isCheckable,
+  leadOf,
   letterIds,
   parts,
   Recent,
@@ -23,7 +25,7 @@ import { readWordPiece } from "../src/wordpiece.js";
 
 const LETTERS = [..."ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي"];
 const COLUMNS = 37;
-const LEVELS = { realWord: 4, nonWord: 2, person: 5 };
+const LEVELS = { realWord: 4, nonWord: 2, person: 5, block: 3 };
 const one = (text: string) => tokens(text)[0]!;
 
 describe("tokens", () => {
@@ -99,6 +101,30 @@ describe("adds", () => {
   });
 });
 
+describe("canBlock", () => {
+  it("weighs a change of letters that keeps the length", () => {
+    expect(canBlock(one("كارفور"), "كالفور")).toBe(true);
+    expect(canBlock(one("الفوائض"), "الفوائد")).toBe(true);
+  });
+
+  it("never weighs hamza, ة/ه, ى/ي or ض/ظ alone, another length, or a word with marks", () => {
+    const cases = [["ألان", "الآن"], ["وان", "وأن"], ["جنية", "جنيه"], ["مبني", "مبنى"], ["سئل", "سأل"], ["ضل", "ظل"], ["هوا", "هو"], ["قلبٌ", "كلب"]];
+    for (const [typed, replacement] of cases) expect(canBlock(one(typed!), replacement!), typed).toBe(false);
+  });
+
+  it("weighs a change that mixes one of those with another letter", () => {
+    expect(canBlock(one("مدرسه"), "مدرشة")).toBe(true);
+  });
+});
+
+describe("leadOf", () => {
+  it("is negative when the typed word is likelier", () => {
+    const scores = rows([{ س: -0.5, ش: -4 }, { ر: 0 }]);
+    expect(leadOf("سر", "شر", scores, 0)).toBeCloseTo(-3.5);
+    expect(leadOf("شر", "سر", scores, 0)).toBeCloseTo(3.5);
+  });
+});
+
 describe("Recent", () => {
   it("forgets what was used longest ago", () => {
     const recent = new Recent<number>(2);
@@ -144,6 +170,8 @@ describe("createSlips", () => {
     return { model, run };
   }
   const make = () => createSlips({ inDictionary: (w) => ["شجرة", "شمس"].includes(w), levels: LEVELS, id: "slips" });
+  const change = (typed: string, replacement: string, start: number) =>
+    ({ typed, replacement, start, end: start + typed.length, checker: "fast" }) as Suggestion;
   const at = (list: readonly Suggestion[] | undefined) => list?.map((s) => [s.typed, s.replacement, s.start]);
 
   it("suggests with offsets in the whole text, and leaves alone what the fast check took", async () => {
@@ -151,8 +179,8 @@ describe("createSlips", () => {
     const text = "هذه سجرة. وتلك سجرة";
     const last = text.lastIndexOf("سجرة");
     expect(at(await make().check(model, text, []))).toEqual([["سجرة", "شجرة", 4], ["سجرة", "شجرة", last]]);
-    const taken = { start: 4, end: 8 } as Suggestion;
-    expect(at(await make().check(model, text, [taken]))).toEqual([["سجرة", "شجرة", last]]);
+    const taken = change("سجرة", "سجره", 4);
+    expect(at(await make().check(model, text, [taken]))).toEqual([["سجرة", "سجره", 4], ["سجرة", "شجرة", last]]);
   });
 
   it("runs the model only for parts it hasn't read, and remembers unchanged sentences", async () => {
@@ -163,8 +191,59 @@ describe("createSlips", () => {
     await slips.check(model, "هذه سجرة.", []);
     expect(run).toHaveBeenCalledTimes(1);
     expect(at(slips.remembered("نعم! هذه سجرة. وهذه", []))).toEqual([["سجرة", "شجرة", 9]]);
-    expect(slips.remembered("هذه سجرة.", [{ start: 4, end: 8 } as Suggestion])).toEqual([]);
+    const taken = change("سجرة", "سجره", 4);
+    expect(slips.remembered("هذه سجرة.", [taken])).toEqual([taken]);
     expect(slips.remembered("هذه سجرة كبيرة.", [])).toEqual([]);
+  });
+
+  it("drops a fast-check change when the typed word is much likelier, and suggests nothing else there", async () => {
+    const { model } = fakeModel();
+    const text = "زار كارفور ورأى شجرة";
+    const wrong = change("كارفور", "كالفور", 4);
+    // The fake model prefers every typed letter by 20, but for س, where ش leads by 6.
+    expect(await make().check(model, text, [wrong])).toEqual([]);
+    const kept = [change("زار", "زاره", 0), change("ورأى", "ورأي", 11)];
+    expect(await make().check(model, text, [kept[0]!, wrong, kept[1]!])).toEqual(kept);
+    // The model wants شجرة for سجرة, but not enough to keep سجدة: then the word gets nothing, not even شجرة.
+    const slips = createSlips({ inDictionary: (w) => w === "شجرة", levels: { ...LEVELS, block: 13 }, id: "slips" });
+    expect(await slips.check(model, "هذه سجرة", [change("سجرة", "سجدة", 4)])).toEqual([]);
+  });
+
+  it("keeps a change the typed word doesn't lead by enough", async () => {
+    const { model } = fakeModel();
+    const slips = createSlips({ inDictionary: () => false, levels: { ...LEVELS, block: 21 }, id: "slips" });
+    const text = "زار كارفور";
+    expect(await slips.check(model, text, [change("كارفور", "كالفور", 4)])).toHaveLength(1);
+  });
+
+  it("doesn't bring a dropped change back in an unchanged sentence, unless the change is another one", async () => {
+    const { model, run } = fakeModel();
+    const slips = make();
+    const wrong = change("كارفور", "كالفور", 4);
+    await slips.check(model, "زار كارفور.", [wrong]);
+    const longer = "نعم! زار كارفور. ثم";
+    expect(slips.remembered(longer, [change("كارفور", "كالفور", 9)])).toEqual([]);
+    expect(slips.remembered(longer, [change("كارفور", "كافور", 9)])).toHaveLength(1);
+    // The same part again: read again only for a word it wasn't asked about, and then not a third time.
+    expect(run).toHaveBeenCalledTimes(1);
+    await slips.check(model, "زار كارفور.", [wrong]);
+    expect(run).toHaveBeenCalledTimes(1);
+    const another = change("كارفور", "كانفور", 4);
+    expect(await slips.check(model, "زار كارفور.", [another])).toEqual([]);
+    expect(run).toHaveBeenCalledTimes(2);
+    await slips.check(model, "زار كارفور.", [another]);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("weighs each copy of a repeated part by its own changes", async () => {
+    const { model } = fakeModel();
+    const part = `${"كلمة ".repeat(11)}كارفور.`;
+    const text = `${part} ${part}`;
+    const [first, second] = [text.indexOf("كارفور"), text.lastIndexOf("كارفور")];
+    const slips = make();
+    expect(await slips.check(model, text, [change("كارفور", "كالفور", first), change("كارفور", "كانفور", second)])).toEqual([]);
+    // The copies had different changes dropped, so neither is remembered.
+    expect(slips.remembered(part, [change("كارفور", "كالفور", first)])).toHaveLength(1);
   });
 
   it("remembers every sentence of a text longer than its usual limit", async () => {

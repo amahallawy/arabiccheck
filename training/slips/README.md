@@ -66,7 +66,7 @@ likeliest one of the same length among tinyfix-ar's valid words.
 |---|---|---|
 | Add | 4.5 | A word the fast check left alone is suggested |
 | Verb person | 4.5 | The same, when the change swaps a verb's person |
-| Block | 5.5 | A fast-check change is dropped, because the typed word is that much likelier |
+| Block | 5.5 | A fast-check change is dropped, because the typed word is that much likelier. The checker uses 3 (AgDR-0033) |
 
 The loosest whole levels that met every limit were 4, 4 and 6. Each was then
 moved 0.5 to the cautious side.

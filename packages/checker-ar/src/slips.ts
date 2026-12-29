@@ -7,7 +7,8 @@ import type { WordPiece } from "./wordpiece.js";
 /**
  * The deep check (AgDR-0032): the typing-slips model reads each sentence once and says, for every letter of every
  * word, which letter should be there. A search over those letters finds the likeliest dictionary word of the same
- * length; its lead over the typed word decides whether it is suggested.
+ * length; its lead over the typed word decides whether it is suggested. In the same way, a fast-check change whose
+ * typed word the model finds much likelier is dropped (AgDR-0033).
  *
  * training/slips/text.py and rules.py are the reference: this file must read a text exactly as they do, and
  * test/slips.test.ts holds it to their output.
@@ -49,7 +50,7 @@ export const PARTS_PER_RUN = 4;
 /** How many recent parts' readings, and recent sentences' suggestions, are remembered: more for a longer text. */
 export const REMEMBERED = 400;
 
-/** The lowest lead at which a word is suggested, by what was typed. */
+/** The lowest lead at which a word is suggested, by what was typed, and the one at which a change is dropped. */
 export interface SlipsLevels {
   /** The typed word is a dictionary word. */
   readonly realWord: number;
@@ -57,6 +58,8 @@ export interface SlipsLevels {
   readonly nonWord: number;
   /** The change swaps a verb's person, whatever was typed. */
   readonly person: number;
+  /** The typed word's lead over the fast check's replacement at which that change is dropped (AgDR-0033). */
+  readonly block: number;
 }
 
 /** A word, number or symbol: `typed` is the text's own, `word` is it composed and without marks. */
@@ -116,6 +119,12 @@ export function parts(all: readonly Token[]): Token[][] {
   return out;
 }
 
+/** How much likelier the model finds `other` than `typed`, two Arabic words of the same length. */
+export function leadOf(typed: string, other: string, logprobs: Float32Array, at: number): number {
+  const score = (position: number, letter: string): number => logprobs[at + position * COLUMNS + LETTER_ID.get(letter)!]!;
+  return [...typed].reduce((sum, c, i) => sum + score(i, other[i]!) - score(i, c), 0);
+}
+
 /**
  * The likeliest dictionary word other than `word`, of its length, by a beam search over each position's likeliest
  * letters. `logprobs` holds the word's rows from `at`. The lead can be negative; undefined if none was found.
@@ -134,9 +143,7 @@ export function bestWord(word: string, logprobs: Float32Array, at: number, inDic
       .slice(0, BEAM_WIDTH);
   });
   const other = beam.find(({ text }) => text !== word && inDictionary(text))?.text;
-  if (other === undefined) return undefined;
-  const lead = typed.reduce((sum, c, i) => sum + score(i, LETTER_ID.get(other[i]!)!) - score(i, LETTER_ID.get(c)!), 0);
-  return { other, lead };
+  return other === undefined ? undefined : { other, lead: leadOf(word, other, logprobs, at) };
 }
 
 /** Whether the model's likeliest letters spell the typed word: then no other word can lead, and the search is skipped. */
@@ -164,6 +171,33 @@ export function adds(typed: string, { other, lead }: Reading, inDictionary: (wor
   // كتابه and كتابة are both words: the choice stays with the fast check.
   if (real && foldTaaYaa(typed) === foldTaaYaa(other)) return false;
   return lead >= (changesPerson(typed, other) ? levels.person : real ? levels.realWord : levels.nonWord);
+}
+
+/** A letter as it is compared for spelling variants: every hamza form alike, ة as ه and ى as ي. */
+const HAMZA_LETTERS: ReadonlySet<string> = new Set("ءأإآؤئ");
+const VARIANTS: ReadonlyMap<string, string> = new Map([
+  ["ة", "ه"],
+  ["ى", "ي"],
+  ["أ", "ا"],
+  ["إ", "ا"],
+  ["آ", "ا"],
+  ["ؤ", "و"],
+  ["ئ", "ي"],
+]);
+const isVariant = (a: string, b: string): boolean =>
+  (HAMZA_LETTERS.has(a) && HAMZA_LETTERS.has(b)) || (VARIANTS.get(a) ?? a) === (VARIANTS.get(b) ?? b);
+const isDadZa = (a: string, b: string): boolean => a === b || (a === "ض" && b === "ظ") || (a === "ظ" && b === "ض");
+
+/**
+ * Whether the model may drop the fast check's change of a token: only a change of letters that keeps the length.
+ * Changes of hamza, ة/ه or ى/ي alone never, nor of ض and ظ alone: the model prefers the typed word there even when
+ * it is wrong (measured, AgDR-0033).
+ */
+export function canBlock(token: Token, replacement: string): boolean {
+  const { typed, word } = token;
+  if (!isCheckable(token) || typed !== word || replacement.length !== word.length || !isArabic(replacement)) return false;
+  const letters = [...word];
+  return !letters.every((c, i) => isVariant(c, replacement[i]!)) && !letters.every((c, i) => isDadZa(c, replacement[i]!));
 }
 
 /** A map that forgets what was used longest ago. */
@@ -210,9 +244,13 @@ export interface SlipsOptions {
   readonly yieldTurn?: () => Promise<void>;
 }
 
-/** The deep check's suggestions, and its memory of recent text: in memory only, never stored. */
+/**
+ * The deep check's answers, and its memory of recent text: in memory only, never stored. `fast` is everything the
+ * fast check found, in text order. Each answer is the full list: `fast` without the changes the model drops, and
+ * with what it adds.
+ */
 export interface Slips {
-  /** The suggestions already made for this text's unchanged sentences. Runs no model. */
+  /** `fast` with what was already decided for this text's unchanged sentences. Runs no model. */
   remembered(text: string, fast: readonly Suggestion[]): Suggestion[];
   /** Reads the text. Returns undefined if `stale()` turned true before it finished. */
   check(model: SlipsModel, text: string, fast: readonly Suggestion[], stale?: () => boolean): Promise<Suggestion[] | undefined>;
@@ -249,54 +287,108 @@ export async function score(
   return { logprobs: output.data, at: (part, token) => (part * width + token) * MAX_LETTERS * COLUMNS };
 }
 
-/** Each token's reading, if another word leads. */
-async function read(model: SlipsModel, batch: readonly (readonly Token[])[], inDictionary: (word: string) => boolean): Promise<(Reading | undefined)[][]> {
-  const { logprobs, at } = await score(model, batch);
-  return batch.map((part, row) =>
-    part.map((token, j) => {
+/** A replacement the fast check wants for the token at `token` in its part. */
+interface Asked {
+  readonly token: number;
+  readonly replacement: string;
+}
+const askKey = ({ token, replacement }: Asked): string => `${token} ${replacement}`;
+
+/** What the model said of a part: each token's reading, if another word leads, and the lead of each word asked about. */
+interface PartReading {
+  readonly best: readonly (Reading | undefined)[];
+  readonly leads: ReadonlyMap<string, number>;
+}
+
+/** A part to read, and the fast check's replacements to weigh in it. */
+interface Unread {
+  readonly part: readonly Token[];
+  readonly asked: ReadonlyMap<string, Asked>;
+}
+
+async function read(model: SlipsModel, batch: readonly Unread[], inDictionary: (word: string) => boolean): Promise<PartReading[]> {
+  const { logprobs, at } = await score(model, batch.map(({ part }) => part));
+  return batch.map(({ part, asked }, row) => ({
+    best: part.map((token, j) => {
       if (!isCheckable(token) || prefersTyped(token.word, logprobs, at(row, j))) return undefined;
       const best = bestWord(token.word, logprobs, at(row, j), inDictionary);
       return best !== undefined && best.lead > 0 ? best : undefined;
     }),
-  );
+    leads: new Map([...asked].map(([key, { token, replacement }]) => [key, leadOf(part[token]!.word, replacement, logprobs, at(row, token))])),
+  }));
+}
+
+/** A sentence's outcome: what the model adds, and the fast check's changes it drops. */
+interface Outcome {
+  readonly added: readonly Suggestion[];
+  readonly dropped: readonly Suggestion[];
+}
+
+const spot = (s: Suggestion): string => `${s.start}:${s.end}:${s.replacement}`;
+const sameOutcome = (a: Outcome, b: Outcome): boolean =>
+  a.added.map(spot).join() === b.added.map(spot).join() && a.dropped.map(spot).join() === b.dropped.map(spot).join();
+const moved = (list: readonly Suggestion[], by: number): Suggestion[] => list.map((s) => ({ ...s, start: s.start + by, end: s.end + by }));
+
+/** The full list. A word whose change was dropped gets nothing else, so additions avoid every fast change. */
+function settle(fast: readonly Suggestion[], { added, dropped }: Outcome): Suggestion[] {
+  const gone = new Set(dropped.map(spot));
+  const free = added.filter((s) => !fast.some((f) => f.start < s.end && s.start < f.end));
+  return [...fast.filter((s) => !gone.has(spot(s))), ...free].sort((a, b) => a.start - b.start);
 }
 
 export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: SlipsOptions): Slips {
   /** Each part's readings, by its words: the model reads nothing else of it. */
-  const byPart = new Recent<readonly (Reading | undefined)[]>(REMEMBERED);
-  /** Each sentence's last suggestions, before leaving out words the fast check changed. Offsets are the sentence's. */
-  const bySentence = new Recent<readonly Suggestion[]>(REMEMBERED);
-
-  const free = (fast: readonly Suggestion[]) => (s: Suggestion): boolean => !fast.some((f) => f.start < s.end && s.start < f.end);
+  const byPart = new Recent<PartReading>(REMEMBERED);
+  /** Each sentence's last outcome. Its additions still hold words the fast check changed. Offsets are the sentence's. */
+  const bySentence = new Recent<Outcome>(REMEMBERED);
 
   return {
     remembered(text, fast) {
-      return sentences(text)
-        .flatMap(({ start, end }) =>
-          (bySentence.get(text.slice(start, end).trimEnd()) ?? []).map((s) => ({ ...s, start: s.start + start, end: s.end + start })),
-        )
-        .filter(free(fast));
+      const added: Suggestion[] = [];
+      const dropped: Suggestion[] = [];
+      for (const { start, end } of sentences(text)) {
+        const known = bySentence.get(text.slice(start, end).trimEnd());
+        if (known === undefined) continue;
+        added.push(...moved(known.added, start));
+        dropped.push(...moved(known.dropped, start));
+      }
+      return settle(fast, { added, dropped });
     },
 
     async check(model, text, fast, stale = () => false) {
       // A part is read the same however its words were typed, except that marked words aren't checked.
       const keyOf = (part: readonly Token[]): string => part.map((t) => (isCheckable(t) ? t.word : `${t.word}*`)).join(" ");
-      const found = parts(tokens(text)).map((part) => ({ part, key: keyOf(part) }));
+      const changes = new Map(fast.map((s) => [`${s.start}:${s.end}`, s]));
+      const changeOf = (token: Token): Suggestion | undefined => {
+        const change = changes.get(`${token.start}:${token.end}`);
+        return change !== undefined && canBlock(token, change.replacement) ? change : undefined;
+      };
+      const found = parts(tokens(text)).map((part) => ({ part, key: keyOf(part), changes: part.map(changeOf) }));
       byPart.fit(found.length);
-      const readings = new Map<string, readonly (Reading | undefined)[]>();
-      const unread = new Map<string, readonly Token[]>();
-      for (const { part, key } of found) {
+      const wanted = new Map<string, { part: readonly Token[]; asked: Map<string, Asked> }>();
+      for (const { part, key, changes } of found) {
+        const { asked } = wanted.get(key) ?? wanted.set(key, { part, asked: new Map() }).get(key)!;
+        changes.forEach((change, token) => {
+          if (change === undefined) return;
+          const ask = { token, replacement: change.replacement };
+          asked.set(askKey(ask), ask);
+        });
+      }
+      const readings = new Map<string, PartReading>();
+      const unread = new Map<string, Unread>();
+      for (const [key, want] of wanted) {
         const known = byPart.get(key);
-        if (known !== undefined) readings.set(key, known);
-        else unread.set(key, part);
+        // A part read before is read again only when the fast check now wants a word it wasn't asked about.
+        if (known !== undefined && [...want.asked.keys()].every((ask) => known.leads.has(ask))) readings.set(key, known);
+        else unread.set(key, want);
       }
       // Parts of similar length go together, to pad less. Padding never changes an answer (AgDR-0031).
-      const waiting = [...unread].sort(([, a], [, b]) => a.length - b.length);
+      const waiting = [...unread].sort(([, a], [, b]) => a.part.length - b.part.length);
       for (let i = 0; i < waiting.length; i += PARTS_PER_RUN) {
         await yieldTurn();
         if (stale()) return undefined;
         const batch = waiting.slice(i, i + PARTS_PER_RUN);
-        const results = await read(model, batch.map(([, part]) => part), inDictionary);
+        const results = await read(model, batch.map(([, want]) => want), inDictionary);
         batch.forEach(([key], row) => {
           readings.set(key, results[row]!);
           byPart.set(key, results[row]!);
@@ -306,7 +398,7 @@ export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: 
 
       const out = found.flatMap(({ part, key }) =>
         part.flatMap((token, j): Suggestion[] => {
-          const reading = readings.get(key)![j];
+          const reading = readings.get(key)!.best[j];
           if (reading === undefined || !adds(token.word, reading, inDictionary, levels)) return [];
           return [
             {
@@ -324,24 +416,33 @@ export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: 
           ];
         }),
       );
+      const dropped = found.flatMap(({ key, changes }) =>
+        changes.flatMap((change, token) =>
+          change !== undefined && readings.get(key)!.leads.get(askKey({ token, replacement: change.replacement }))! <= -levels.block ? [change] : [],
+        ),
+      );
       const spans = sentences(text);
       bySentence.fit(spans.length);
-      const answers = new Map<string, readonly Suggestion[]>();
-      let next = 0;
+      const answers = new Map<string, Outcome>();
+      /** The next items of a list in text order that start before `end`. */
+      const taking = (list: readonly Suggestion[]) => {
+        let next = 0;
+        return (end: number): Suggestion[] => {
+          const from = next;
+          while (next < list.length && list[next]!.start < end) next++;
+          return list.slice(from, next);
+        };
+      };
+      const [nextAdded, nextDropped] = [taking(out), taking(dropped)];
       for (const { start, end } of spans) {
-        const own: Suggestion[] = [];
-        for (; next < out.length && out[next]!.start < end; next++) {
-          const s = out[next]!;
-          own.push({ ...s, start: s.start - start, end: s.end - start });
-        }
+        const own: Outcome = { added: moved(nextAdded(end), -start), dropped: moved(nextDropped(end), -start) };
         const key = text.slice(start, end).trimEnd();
         const other = answers.get(key);
         // Copies of a sentence can get different answers from their neighbours: then none is remembered.
-        const same = other === undefined || other.map((s) => `${s.start}${s.replacement}`).join() === own.map((s) => `${s.start}${s.replacement}`).join();
-        answers.set(key, same ? own : []);
+        answers.set(key, other === undefined || sameOutcome(other, own) ? own : { added: [], dropped: [] });
       }
       for (const [key, own] of answers) bySentence.set(key, own);
-      return out.filter(free(fast));
+      return settle(fast, { added: out, dropped });
     },
   };
 }
