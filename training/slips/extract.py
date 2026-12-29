@@ -56,7 +56,9 @@ class Counts(NamedTuple):
     pages: int
     sentences: int
     words: int
-    sha256: str
+    sha256: str  # of the gzip file, whose bytes depend on the zlib build
+    text_sha256: str  # of the unpacked text, which doesn't
+    excluded: int  # listed pages found in the dump and left out
 
 
 def clean(wikitext: str) -> list[str]:
@@ -90,9 +92,10 @@ def clean(wikitext: str) -> list[str]:
     return sentences
 
 
-def pages(stream: TextIO, exclude: set[str]) -> Iterator[str]:
+def pages(stream: TextIO, exclude: set[str], skipped: set[str] | None = None) -> Iterator[str]:
     """The wikitext of each article page (namespace 0, not a redirect) whose ID isn't excluded.
 
+    The IDs of the article pages left out for being excluded are added to `skipped`.
     Raises ValueError if the dump ends early, inside a page or before its closing tag.
     """
     namespace = page_id = None
@@ -100,7 +103,13 @@ def pages(stream: TextIO, exclude: set[str]) -> Iterator[str]:
     body: list[str] | None = None  # the lines of a text still being read
 
     def wanted() -> bool:
-        return namespace == "0" and not redirect and page_id not in exclude
+        if namespace != "0" or redirect:
+            return False
+        if page_id not in exclude:
+            return True
+        if skipped is not None:
+            skipped.add(page_id)
+        return False
 
     for line in stream:
         if body is not None:
@@ -164,26 +173,33 @@ def extract(
 ) -> Counts:
     """Writes a `keep` share of the dump's sentences to `out`, gzipped, chosen by `seed`.
 
-    Nothing is left at `out` unless the whole dump was read.
+    Nothing is left at `out` unless the whole dump was read and held at least one excluded page:
+    none at all means the list was built for another dump.
     """
     rng = random.Random(seed)  # used only here, in page order, so `processes` can't change the choice
     read = sentences = words = 0
+    skipped: set[str] = set()
+    text_digest = hashlib.sha256()
     partial = out.with_name(out.name + ".partial")
     try:
         with Pool(processes) as pool, partial.open("wb") as raw:
             # No file name or time in the header: they would change the bytes from run to run.
             with gzip.GzipFile(filename="", mode="wb", compresslevel=6, fileobj=raw, mtime=0) as packed:
-                for cleaned in pool.imap(clean, pages(dump, exclude), chunksize=64):
+                for cleaned in pool.imap(clean, pages(dump, exclude, skipped), chunksize=64):
                     read += 1
                     for sentence in cleaned:
                         if rng.random() < keep:
-                            packed.write(sentence.encode("utf-8") + b"\n")
+                            data = sentence.encode("utf-8") + b"\n"
+                            packed.write(data)
+                            text_digest.update(data)
                             sentences += 1
                             words += len(sentence.split())
                     if read % 200_000 == 0:
                         print(f"{read} pages, {words} words", flush=True)
         if not read:
             raise ValueError("no article pages in the dump")
+        if not skipped:
+            raise ValueError("no excluded page is in the dump: is the list for another dump?")
         partial.replace(out)
     finally:
         if partial.exists():
@@ -193,7 +209,7 @@ def extract(
     with out.open("rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             digest.update(block)
-    return Counts(read, sentences, words, digest.hexdigest())
+    return Counts(read, sentences, words, digest.hexdigest(), text_digest.hexdigest(), len(skipped))
 
 
 def _share(value: str) -> float:
@@ -218,7 +234,9 @@ def main() -> None:
     print(f"pages read: {counts.pages}")
     print(f"sentences kept: {counts.sentences}")
     print(f"words kept: {counts.words}")
-    print(f"sha256: {counts.sha256}  {args.out.name}")
+    print(f"excluded pages skipped: {counts.excluded} of {len(exclude)} ids in the list")
+    print(f"sha256 of the gzip file (depends on the zlib build): {counts.sha256}  {args.out.name}")
+    print(f"sha256 of the unpacked text: {counts.text_sha256}")
 
 
 if __name__ == "__main__":

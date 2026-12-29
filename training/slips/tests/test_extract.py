@@ -28,7 +28,7 @@ def dump(*made: str) -> str:
 
 
 def numbered_dump() -> str:
-    """300 pages of five different sentences each."""
+    """300 pages of five different sentences each, and page 999 to hold out."""
     words = "نهر جبل بحر سهل وادي قمر نجم شجر حجر مطر".split()
     made = []
     for p in range(300):
@@ -37,7 +37,7 @@ def numbered_dump() -> str:
             for s in range(5)
         ]
         made.append(page(str(p + 1), "0", "\n".join(lines)))
-    return dump(*made)
+    return dump(*made, page("999", "0", EXCLUDED))
 
 
 class PagesTest(unittest.TestCase):
@@ -48,7 +48,13 @@ class PagesTest(unittest.TestCase):
             + page("3", "0", KEEP, redirect=True)
             + page("4", "1", KEEP)
         )
-        self.assertEqual(len(list(pages(io.StringIO(made), {"2"}))), 1)
+        self.assertEqual(list(pages(io.StringIO(made), {"2"})), [KEEP])
+
+    def test_the_excluded_pages_it_skips_are_noted(self):
+        made = page("1", "0", KEEP) + page("2", "0", EXCLUDED) + page("3", "1", KEEP)
+        skipped = set()
+        list(pages(io.StringIO(made), {"2", "3", "4"}, skipped))
+        self.assertEqual(skipped, {"2"})  # 3 is a talk page and 4 isn't in the dump
 
     def test_a_text_of_many_lines_is_returned_whole(self):
         made = dump(page("1", "0", "أول\nثان\nثالث"), page("2", "0", ""))
@@ -122,9 +128,11 @@ class ExtractTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
-    def run_extract(self, name: str, keep: float = 0.5, seed: int = 1, processes: int = 1, made: str = ""):
+    def run_extract(
+        self, name: str, keep: float = 0.5, seed: int = 1, processes: int = 1, made: str = "", exclude=("999",)
+    ):
         out = self.folder / name
-        counts = extract(io.StringIO(made or numbered_dump()), set(), out, keep, seed, processes)
+        counts = extract(io.StringIO(made or numbered_dump()), set(exclude), out, keep, seed, processes)
         return out, counts
 
     def test_the_same_seed_gives_the_same_bytes_whatever_the_processes(self):
@@ -149,6 +157,19 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(counts.words, sum(len(s.split()) for s in sentences))
         self.assertAlmostEqual(counts.sentences / 1500, 0.5, delta=0.05)
         self.assertEqual(counts.sha256, hashlib.sha256(out.read_bytes()).hexdigest())
+        text = gzip.decompress(out.read_bytes())
+        self.assertEqual(counts.text_sha256, hashlib.sha256(text).hexdigest())
+
+    def test_an_excluded_page_is_not_in_the_output_and_is_counted(self):
+        made = dump(page("1", "0", KEEP), page("2", "0", EXCLUDED))
+        out, counts = self.run_extract("out.txt.gz", keep=1, made=made, exclude=("2", "7"))
+        self.assertEqual(gzip.decompress(out.read_bytes()).decode("utf-8"), KEEP + "\n")
+        self.assertEqual((counts.pages, counts.excluded), (1, 1))
+
+    def test_a_list_that_matches_no_page_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.run_extract("out.txt.gz", exclude=("12345",))
+        self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_a_cut_dump_leaves_no_file(self):
         made = numbered_dump()

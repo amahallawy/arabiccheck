@@ -2,6 +2,7 @@ import gzip
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -61,6 +62,31 @@ class EncodeTest(unittest.TestCase):
         self.assertEqual(made["letters"][first].tolist(), made["letters"][second].tolist())
         checkable = [bool(made["checkable"][i]) for i in made["corpus"]]
         self.assertEqual(checkable, [False, True, True, True, True, True, False, False])
+
+    def files(self) -> dict:
+        return {p.name: p.read_bytes() for p in (self.folder / "data").iterdir()}
+
+    def test_a_rerun_replaces_the_files(self):
+        self.encode("ذهب الولد من البيت")
+        made = self.encode("ذهب الولد إلى البيت")
+        self.assertEqual(made["words"], ["ذهب", "الولد", "إلى", "البيت"])
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["data", "text.txt.gz", "vocab.txt"])
+
+    def test_a_failed_rerun_leaves_the_old_files(self):
+        self.encode("ذهب الولد من البيت")
+        before = self.files()
+        save, saved = np.save, []
+
+        def fail_on_the_third(*args):
+            if len(saved) == 2:
+                raise OSError("disk full")
+            saved.append(args)
+            save(*args)
+
+        with mock.patch("numpy.save", fail_on_the_third), self.assertRaises(OSError):
+            self.encode("ذهب الولد إلى البيت الكبير")
+        self.assertEqual(self.files(), before)
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["data", "text.txt.gz", "vocab.txt"])
 
     def test_text_with_no_sentence_long_enough_is_refused(self):
         with self.assertRaises(SystemExit):

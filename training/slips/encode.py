@@ -2,7 +2,7 @@
 
     python encode.py <out.txt.gz>
 
-Writes to .cache/data/:
+Writes to .cache/data/, replacing that folder only once every file is written:
 
 - corpus.npy: the word id of every token, sentence after sentence
 - offsets.npy: where each sentence starts in corpus.npy, and where the last one ends
@@ -15,6 +15,7 @@ its own id, so words.txt lists it twice if the text also types it plain.
 
 import argparse
 import gzip
+import shutil
 import sys
 from array import array
 from pathlib import Path
@@ -59,13 +60,29 @@ def encode(source: Path, out: Path, vocab: Path) -> None:
         word_pieces[i, : len(found_pieces)] = found_pieces
         checkable[i] = can_check
 
-    out.mkdir(parents=True, exist_ok=True)
-    np.save(out / "corpus.npy", np.frombuffer(corpus, np.int32))
-    np.save(out / "offsets.npy", np.frombuffer(offsets, np.int64))
-    np.save(out / "letters.npy", letters)
-    np.save(out / "pieces.npy", word_pieces)
-    np.save(out / "checkable.npy", checkable)
-    (out / "words.txt").write_text("\n".join(word for word, _ in ids), encoding="utf-8", newline="\n")
+    # Written beside the target and swapped in whole, so old and new files are never mixed.
+    new, old = out.with_name(out.name + ".new"), out.with_name(out.name + ".old")
+    for leftover in (new, old):  # from a run that was killed
+        if leftover.exists():
+            shutil.rmtree(leftover)
+    new.mkdir(parents=True)
+    try:
+        np.save(new / "corpus.npy", np.frombuffer(corpus, np.int32))
+        np.save(new / "offsets.npy", np.frombuffer(offsets, np.int64))
+        np.save(new / "letters.npy", letters)
+        np.save(new / "pieces.npy", word_pieces)
+        np.save(new / "checkable.npy", checkable)
+        (new / "words.txt").write_text("\n".join(word for word, _ in ids), encoding="utf-8", newline="\n")
+        if out.exists():
+            out.rename(old)
+        new.rename(out)
+    finally:
+        if new.exists():
+            shutil.rmtree(new)
+            if old.exists() and not out.exists():
+                old.rename(out)
+    if old.exists():
+        shutil.rmtree(old)
 
 
 def main() -> None:
