@@ -2,7 +2,8 @@
 
     python encode.py <out.txt.gz>
 
-Writes to .cache/data/, replacing that folder only once every file is written:
+Writes to .cache/data/, replacing that folder only once every file is written (it refuses a folder
+that holds anything else):
 
 - corpus.npy: the word id of every token, sentence after sentence
 - offsets.npy: where each sentence starts in corpus.npy, and where the last one ends
@@ -15,6 +16,7 @@ its own id, so words.txt lists it twice if the text also types it plain.
 
 import argparse
 import gzip
+import os
 import shutil
 import sys
 from array import array
@@ -26,14 +28,27 @@ from text import MAX_LETTERS, MAX_PIECES, Pieces, is_checkable, letter_ids, toke
 
 MIN_TOKENS = 4
 MAX_TOKENS = 64  # longer sentences are cut here
+OUTPUTS = ("corpus.npy", "offsets.npy", "letters.npy", "pieces.npy", "checkable.npy", "words.txt")
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / ".cache" / "data"
 VOCAB = HERE.parent / "deep-check" / ".cache" / "bert-mini-arabic" / "vocab.txt"
 
 
+def _check_replaceable(out: Path) -> None:
+    """Exits if replacing `out` could lose anything but an earlier run's files."""
+    if not os.path.lexists(out):
+        return
+    if getattr(os.lstat(out), "st_reparse_tag", 0) or out.is_symlink():  # a junction or a link
+        sys.exit(f"the output folder is a link: {out}")
+    others = sorted(p.name for p in out.iterdir() if p.name not in OUTPUTS or not p.is_file())
+    if others:
+        sys.exit(f"the output folder holds other files, move them first: {out / others[0]}")
+
+
 def encode(source: Path, out: Path, vocab: Path) -> None:
     """Encodes the gzipped sentences of `source`, one per line, into the files of `out`."""
+    _check_replaceable(out)
     pieces = Pieces(vocab)
     ids: dict[tuple[str, bool], int] = {}  # (word, checkable) to word id, in order of first use
     corpus = array("i")  # typed arrays: a list of 115 million numbers would not fit in memory
@@ -62,9 +77,13 @@ def encode(source: Path, out: Path, vocab: Path) -> None:
 
     # Written beside the target and swapped in whole, so old and new files are never mixed.
     new, old = out.with_name(out.name + ".new"), out.with_name(out.name + ".old")
-    for leftover in (new, old):  # from a run that was killed
-        if leftover.exists():
-            shutil.rmtree(leftover)
+    if new.exists():  # left by a run that was killed
+        shutil.rmtree(new)
+    if old.exists():
+        if out.exists():
+            shutil.rmtree(old)
+        else:  # killed between the two renames: these are the last complete files
+            old.rename(out)
     new.mkdir(parents=True)
     try:
         np.save(new / "corpus.npy", np.frombuffer(corpus, np.int32))
@@ -73,14 +92,15 @@ def encode(source: Path, out: Path, vocab: Path) -> None:
         np.save(new / "pieces.npy", word_pieces)
         np.save(new / "checkable.npy", checkable)
         (new / "words.txt").write_text("\n".join(word for word, _ in ids), encoding="utf-8", newline="\n")
+        _check_replaceable(out)  # again: encoding takes minutes
         if out.exists():
             out.rename(old)
         new.rename(out)
     finally:
+        if old.exists() and not out.exists():  # the swap failed: restore before cleaning up
+            old.rename(out)
         if new.exists():
             shutil.rmtree(new)
-            if old.exists() and not out.exists():
-                old.rename(out)
     if old.exists():
         shutil.rmtree(old)
 
