@@ -6,7 +6,7 @@
 Every 6,000 steps the run is saved in <out> (the last two checkpoints are kept) and scored on the last
 4,000 sentences, which are never trained on. At the end <out> also holds model.pt (the weights) and
 run.json (settings, steps, seconds, scores, the weights' SHA-256 and library versions). --stop-at
-saves and leaves early; --resume takes the same other options and carries on.
+saves and leaves early; --resume takes the same other options and the same data, and carries on.
 
 The seed fixes the first weights, the batches and the slips, and the held-out sentences are always
 slipped the same way. A resumed run goes on with the same weights, optimiser, step and random states,
@@ -222,6 +222,11 @@ def training_loss(model: Slips, batch: Batch) -> tuple[torch.Tensor, torch.Tenso
     return letter_loss, F.cross_entropy(model.word_logits(words[guessed]), batch.first_piece[guessed])
 
 
+def total_loss(letter_loss: torch.Tensor, word_loss: torch.Tensor) -> torch.Tensor:
+    """What a step lowers: the letter loss, with a little of the side task."""
+    return letter_loss + WORD_TASK_WEIGHT * word_loss
+
+
 def shares_fixed(
     score: torch.Tensor, correct: torch.Tensor, slipped: torch.Tensor, changed: torch.Tensor
 ) -> dict[float, dict[str, float]]:
@@ -280,14 +285,19 @@ def _describe(scores: dict[float, dict[str, float]]) -> str:
 
 
 def _replace(path: Path, write) -> None:
-    """Writes beside `path` and renames over it, so a half-written file never takes its place."""
+    """Writes beside `path` and renames over it, so a half-written file never takes its place.
+
+    The new file is flushed to disk first: otherwise a power cut could leave the name on an empty file.
+    """
     partial = path.with_name(path.name + ".tmp")
     write(partial)
+    with open(partial, "r+b") as f:
+        os.fsync(f.fileno())
     os.replace(partial, path)
 
 
 def _save_checkpoint(out: Path, model: Slips, optimiser: torch.optim.Optimizer, settings: Settings,
-                     step: int, seconds: float) -> None:
+                     step: int, seconds: float, data_counts: dict[str, int]) -> None:
     device = next(model.parameters()).device
     state = {
         "model": model.state_dict(),
@@ -297,13 +307,23 @@ def _save_checkpoint(out: Path, model: Slips, optimiser: torch.optim.Optimizer, 
         "torch_rng": torch.get_rng_state(),
         "cuda_rng": torch.cuda.get_rng_state() if device.type == "cuda" else None,
         "settings": asdict(settings),
+        "data": data_counts,
     }
     _replace(out / f"checkpoint-{step:06d}.pt", lambda path: torch.save(state, path))
     for old in sorted(out.glob("checkpoint-*.pt"))[:-2]:
         old.unlink()
 
 
-def _last_checkpoint(out: Path, settings: Settings, resume: bool) -> dict | None:
+def _count(data: Path) -> dict[str, int]:
+    """How much text the data folder holds: enough to tell another folder or extraction apart."""
+
+    def rows(name: str) -> int:
+        return len(np.load(data / f"{name}.npy", mmap_mode="r"))
+
+    return {"sentences": rows("offsets") - 1, "tokens": rows("corpus"), "words": rows("letters")}
+
+
+def _last_checkpoint(out: Path, settings: Settings, data_counts: dict[str, int], resume: bool) -> dict | None:
     """The checkpoint to carry on from, or None for a new run. Exits rather than lose or mix runs."""
     found = sorted(out.glob("checkpoint-*.pt"))
     if not resume:
@@ -317,6 +337,11 @@ def _last_checkpoint(out: Path, settings: Settings, resume: bool) -> dict | None
     differ = [f"{k} was {v}, is {now.get(k)}" for k, v in state["settings"].items() if now.get(k) != v]
     if differ:
         sys.exit(f"--resume needs the same settings: {', '.join(differ)}")
+    if "data" not in state:  # saved before checkpoints held the counts
+        print(f"note: {found[-1].name} doesn't say which data it was trained on; not checked", flush=True)
+    elif state["data"] != data_counts:
+        differ = [f"{k} were {v}, are {data_counts[k]}" for k, v in state["data"].items() if data_counts[k] != v]
+        sys.exit(f"--resume found other data: {', '.join(differ)}")
     return state
 
 
@@ -351,7 +376,8 @@ def train(
 
     `bert` is bert-mini-arabic's model.safetensors, or None to start from random weights.
     """
-    state = _last_checkpoint(out, settings, resume)
+    data_counts = _count(data)
+    state = _last_checkpoint(out, settings, data_counts, resume)
     on_card = device == "cuda"
     torch.manual_seed(settings.seed)
     torch.backends.cuda.matmul.allow_tf32 = True
@@ -381,6 +407,7 @@ def train(
 
     end = settings.steps if stop_at is None else min(stop_at, settings.steps)
     losses = torch.zeros(2, device=device)  # letters and words, summed since the last log
+    norms = torch.zeros((), device=device)  # gradient norms, likewise: not finite if any one wasn't
     logged_steps, logged_words, logged_seconds = 0, 0, 0.0
     saved = step
     stream = iter(batches(data, vocab, settings, start=step, pin=on_card)) if step < end else None
@@ -394,8 +421,8 @@ def train(
             group["lr"] = group["peak"] * lr_scale(step, settings.steps, settings.warmup)
         batch = Batch(*(t.to(device, non_blocking=True) for t in batch))
         letter_loss, word_loss = training_loss(model, batch)
-        (letter_loss + WORD_TASK_WEIGHT * word_loss).backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), MAX_GRADIENT_NORM)
+        total_loss(letter_loss, word_loss).backward()
+        norms += torch.nn.utils.clip_grad_norm_(model.parameters(), MAX_GRADIENT_NORM)
         optimiser.step()
         optimiser.zero_grad(set_to_none=True)
         losses += torch.stack([letter_loss.detach(), word_loss.detach()])
@@ -407,9 +434,12 @@ def train(
         logging = step % LOG_EVERY == 0 or saving
         if not (saving or logging or step % CHECK_EVERY == 0):
             continue
-        if not torch.isfinite(losses).all():
+        broken = [name for name, total in (("loss", losses), ("gradient norm", norms))
+                  if not torch.isfinite(total).all()]
+        if broken:
             raise RuntimeError(
-                f"the loss is NaN or infinite at step {step}; the last checkpoint is from step {saved}"
+                f"the {' and the '.join(broken)} became NaN or infinite by step {step}; "
+                f"the last checkpoint is from step {saved}"
             )
         if not logging:
             continue
@@ -423,9 +453,10 @@ def train(
             flush=True,
         )
         losses.zero_()
+        norms.zero_()
         logged_steps, logged_words, logged_seconds = 0, 0, 0.0
         if saving:
-            _save_checkpoint(out, model, optimiser, settings, step, seconds)
+            _save_checkpoint(out, model, optimiser, settings, step, seconds, data_counts)
             saved = step
             if step % settings.checkpoint_every == 0 and step < settings.steps:  # the end is scored below
                 print("  held out:", _describe(evaluate(model, data, vocab, settings)), flush=True)
