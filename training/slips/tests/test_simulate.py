@@ -9,7 +9,18 @@ from pathlib import Path
 import numpy as np
 
 from rules import Levels
-from simulate import OnnxModel, analyse, final_changes, load_dictionary, report, score, sweep, sweep_levels
+from simulate import (
+    OnnxModel,
+    analyse,
+    final_changes,
+    load_dictionary,
+    report,
+    score,
+    score_analysed,
+    sweep,
+    sweep_levels,
+    unlabelled_changes,
+)
 from text import LETTER_ID, MAX_LETTERS, MAX_PIECES, Pieces, Token, tokens
 
 LEVELS = Levels(add=4, person=6, block=6)
@@ -117,6 +128,23 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual([(c.verdict, c.key) for c in found["ar-clean"].changes], [("false-alarm", "يزسم|يرسم|يزسم")])
 
 
+class WordsAndKeysTest(unittest.TestCase):
+    def test_punctuation_stays_with_its_word(self):
+        rows = [row("ar-errors", "هنا يزسم، ثم", "هنا يرسم، ثم")]
+        r = run(rows, model=FakeModel({"يزسم": "يرسم"}))["ar-errors"]
+        self.assertEqual((r.words, r.errors, r.fixed, r.wrong, r.false_alarms), (3, 1, 1, 0, 0))
+
+    def test_two_changes_in_one_word_count_as_one_word(self):
+        rows = [row("ar-errors", "يزسم-يتخد", "يرسم-يتخذ", changes=[("يتخد", "يتخذ")])]
+        r = run(rows, model=FakeModel(AGREES | {"يزسم": "يرسم"}))["ar-errors"]
+        self.assertEqual((r.words, r.errors, r.fixed, r.wrong), (1, 1, 1, 0))
+        self.assertEqual([c.verdict for c in r.changes], ["fix", "fix"])
+
+    def test_a_key_is_clipped_at_the_end_of_the_text(self):
+        r = run([row("news", "قال إنه لن يتخد", changes=[("يتخد", "يتخذ")])])["news"]
+        self.assertEqual(r.unlabelled, ("يتخد|يتخذ|ال إنه لن يتخد",))
+
+
 class FinalChangesTest(unittest.TestCase):
     def test_a_blocked_word_gets_no_other_suggestion(self):
         # The model would also read the word as a third one, far likelier than the typed word.
@@ -183,6 +211,76 @@ class OutputTest(unittest.TestCase):
         self.assertEqual({level.add for level in found}, set(range(3, 9)))
         self.assertEqual({level.block for level in found}, set(range(4, 11)))
         self.assertTrue(all(level.add <= level.person <= 10 for level in found))
+
+
+class TogetherTest(unittest.TestCase):
+    """news and un, which the design limits together."""
+
+    ROWS = [
+        row("ar-errors", "يزسم", "يرسم"),
+        row("news", "قال إنه لن يتخد قرارا اليوم", changes=[("يتخد", "يتخذ")]),
+        row("un", "تم اتخاد القرار. ثم يزسم الوفد", changes=[("اتخاد", "اتخاذ")]),
+    ]
+    MODEL = FakeModel(AGREES | {"يزسم": "يرسم"})
+    NEWS_KEY = "يتخد|يتخذ|ال إنه لن يتخد قرارا الي"
+    UN_KEYS = ["اتخاد|اتخاذ|تم اتخاد القرار. ث", "يزسم|يرسم|لقرار. ثم يزسم الوفد"]
+    ALL = {NEWS_KEY: "false-alarm", UN_KEYS[0]: "fix", UN_KEYS[1]: "false-alarm"}
+    LEVELS = Levels(add=4, person=6, block=6)
+
+    def lines(self, labels: dict[str, str]) -> tuple[dict[str, list[str]], str]:
+        """The report's table by set name, and the sweep's line at the same levels."""
+        analysed = analyse(self.ROWS, self.MODEL, DICTIONARY)
+        table = printed(report, score_analysed(analysed, labels, self.LEVELS)).split("\n\n")[0]
+        swept = printed(sweep, analysed, labels).splitlines()
+        line = next(x for x in swept if x.startswith("add 4 person 6 block  6 |"))
+        return {x.split()[0]: x.split()[1:] for x in table.splitlines()[1:]}, line
+
+    def test_news_and_un_are_also_counted_together(self):
+        table, line = self.lines(self.ALL)
+        # 2 false alarms in 12 words, 1 of which was a mistake
+        self.assertEqual(table["news+un"], ["12", "-", "1", "-", "33%", "0", "2", "181.82"])
+        self.assertEqual((table["news"][-1], table["un"][-1]), ("166.67", "200.00"))
+        self.assertEqual(
+            line,
+            "add 4 person 6 block  6 | ar-errors 100% p100% f0 | news 166.67 | un 200.00 | news+un 181.82",
+        )
+
+    def test_nothing_partial_is_printed_while_a_change_is_unlabelled(self):
+        table, line = self.lines({self.NEWS_KEY: "false-alarm", self.UN_KEYS[0]: "fix"})
+        for name in ("un", "news+un"):
+            self.assertEqual(table[name][2:7], ["-", "-", "-", "-", "-"], name)
+            self.assertEqual(table[name][7:], ["?", "(1", "unlabelled)"], name)
+        self.assertEqual(table["news"][-1], "166.67")
+        self.assertIn("| un ? (1 unlabelled) | news+un ? (1 unlabelled)", line)
+
+    def test_the_changes_without_a_label_are_listed_to_label_them(self):
+        analysed = analyse(self.ROWS, self.MODEL, DICTIONARY)
+        found = unlabelled_changes(analysed, {self.NEWS_KEY: "false-alarm"}, self.LEVELS)
+        self.assertEqual(
+            found,
+            [
+                {
+                    "key": self.UN_KEYS[0],
+                    "set": "un",
+                    "typed": "اتخاد",
+                    "replacement": "اتخاذ",
+                    "by": "fast",
+                    "sentence": "تم اتخاد القرار.",
+                },
+                {
+                    "key": self.UN_KEYS[1],
+                    "set": "un",
+                    "typed": "يزسم",
+                    "replacement": "يرسم",
+                    "by": "model",
+                    "sentence": "ثم يزسم الوفد",
+                },
+            ],
+        )
+
+    def test_the_same_key_is_listed_once(self):
+        analysed = analyse(self.ROWS[1:2] * 2, self.MODEL, DICTIONARY)
+        self.assertEqual(len(unlabelled_changes(analysed, {}, self.LEVELS)), 1)
 
 
 class FakeSession:

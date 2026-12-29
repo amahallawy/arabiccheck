@@ -9,7 +9,11 @@ and its own suggestions go to the words the fast check left alone.
 The sets with marked mistakes are compared with their `expected` text. `news` and `un` have none, so
 every change there needs a label in labels.json: `typed|replacement|context` to "false-alarm",
 "fix" or "wrong-fix", where context is the change with 10 characters either side, from the text as
-given. A set with an unlabelled change gets no false-alarm figure.
+given. A set with an unlabelled change gets no figures, only the count of those changes, and neither
+does the line for news and un together. `--unlabelled <file.json>` writes them out to be labelled.
+
+news and un count per change, not per word as the sets with expected text do: two false changes in one
+word are two false alarms, which is stricter.
 """
 
 import argparse
@@ -27,6 +31,8 @@ from text import LETTER_ID, LETTERS, MAX_LETTERS, MAX_PIECES, Pieces, Token, is_
 
 LABELLED_SETS = frozenset({"news", "un"})  # no marked mistakes: each change needs a label
 LABELS = ("fix", "wrong-fix", "false-alarm")
+TOGETHER = "news+un"  # the two labelled sets as one: the design limits their false alarms together
+_SENTENCE_END = re.compile(r"[.!?؟؛]+(?=\s|$)")
 LISTED_SETS = ("news", "un", "ar-clean", "ar-confusables")  # correct text: every change is printed
 CONTEXT = 10  # characters either side of a change, in a label's key
 THREADS = 6  # leaves the computer usable
@@ -262,6 +268,59 @@ def score(
     return score_analysed(analyse(rows, model, dictionary), labels, levels)
 
 
+def with_together(results: dict[str, SetResult]) -> dict[str, SetResult]:
+    """The results, followed by one for news and un together when both are there."""
+    if not LABELLED_SETS <= results.keys():
+        return results
+    both = [results[name] for name in sorted(LABELLED_SETS)]
+    unlabelled = tuple(key for r in both for key in r.unlabelled)
+    fixed, wrong = sum(r.fixed for r in both), sum(r.wrong for r in both)
+    false_alarms = None if unlabelled else sum(r.false_alarms for r in both)
+    changed = 0 if unlabelled else fixed + wrong + false_alarms
+    together = SetResult(
+        words=sum(r.words for r in both),
+        errors=sum(r.errors for r in both),
+        fixed=fixed,
+        wrong=wrong,
+        false_alarms=false_alarms,
+        precision=fixed / changed if changed else None,
+        unlabelled=unlabelled,
+        changes=(),
+    )
+    return results | {TOGETHER: together}
+
+
+def _sentence(text: str, start: int, end: int) -> str:
+    """The sentence around text[start:end]."""
+    ends = [m.end() for m in _SENTENCE_END.finditer(text)]
+    first = max((e for e in ends if e <= start), default=0)
+    last = min((e for e in ends if e >= end), default=len(text))
+    return text[first:last].strip()
+
+
+def unlabelled_changes(analysed: Sequence[Analysed], labels: dict[str, str], levels: Levels) -> list[dict[str, str]]:
+    """The changes to news and un that have no label yet at these levels, one for each key."""
+    found: dict[str, dict[str, str]] = {}
+    for row in analysed:
+        if row.set_name not in LABELLED_SETS:
+            continue
+        added = {(a.start, a.end, a.other) for a in row.additions}
+        for change in final_changes(row, levels):
+            start, end, replacement = change
+            key = _key(row.text, change)
+            if key in labels or key in found:
+                continue
+            found[key] = {
+                "key": key,
+                "set": row.set_name,
+                "typed": row.text[start:end],
+                "replacement": replacement,
+                "by": "model" if change in added else "fast",
+                "sentence": _sentence(row.text, start, end),
+            }
+    return list(found.values())
+
+
 class OnnxModel:
     """The exported model, run on batches of parts. Every part is read once and remembered."""
 
@@ -323,13 +382,13 @@ def _rate(result: SetResult) -> str:
 def report(results: dict[str, SetResult]) -> None:
     """Prints every set's figures, then every change to correct text."""
     print(f"{'set':16}{'words':>7}{'errors':>7}{'fixed':>7}{'fixed%':>8}{'prec.':>7}{'wrong':>7}{'false':>7}  per 1,000")
-    for name, r in results.items():
-        labelled = name in LABELLED_SETS
+    for name, r in with_together(results).items():
+        labelled = name in LABELLED_SETS or name == TOGETHER
         share = None if labelled or not r.errors else r.fixed / r.errors
-        false_alarms = "-" if r.false_alarms is None else r.false_alarms
+        fixed, wrong, false_alarms = ("-",) * 3 if r.unlabelled else (r.fixed, r.wrong, r.false_alarms)
         print(
-            f"{name:16}{r.words:7}{'-' if labelled else r.errors:>7}{r.fixed:7}{_percent(share):>8}"
-            f"{_percent(r.precision):>7}{r.wrong:7}{false_alarms:>7}  {_rate(r)}"
+            f"{name:16}{r.words:7}{'-' if labelled else r.errors:>7}{fixed:>7}{_percent(share):>8}"
+            f"{_percent(r.precision):>7}{wrong:>7}{false_alarms:>7}  {_rate(r)}"
         )
     for name in LISTED_SETS:
         if name in results:
@@ -352,12 +411,12 @@ def sweep(analysed: Sequence[Analysed], labels: dict[str, str]) -> None:
     """Prints one line per combination of levels.
 
     A set with marked mistakes is shown as fixed%, precision and false alarms; a clean one as its false
-    alarms; news and un as false alarms per 1,000 words.
+    alarms; news, un and the two together as false alarms per 1,000 words.
     """
     for levels in sweep_levels():
         cells = []
-        for name, r in score_analysed(analysed, labels, levels).items():
-            if name in LABELLED_SETS:
+        for name, r in with_together(score_analysed(analysed, labels, levels)).items():
+            if name in LABELLED_SETS or name == TOGETHER:
                 cells.append(f"{name} {_rate(r)}")
             elif not r.errors:
                 cells.append(f"{name} f{r.false_alarms}")
@@ -382,10 +441,13 @@ def main() -> None:
     parser.add_argument("--person", type=_positive)
     parser.add_argument("--block", type=_positive)
     parser.add_argument("--sweep", action="store_true")
+    parser.add_argument("--unlabelled", type=Path, metavar="FILE.json", help="write the changes to label")
     args = parser.parse_args()
     given = (args.add, args.person, args.block)
     if args.sweep != all(level is None for level in given) or (not args.sweep and None in given):
         parser.error("give either --sweep, or all of --add, --person and --block")
+    if args.sweep and args.unlabelled:
+        parser.error("--unlabelled needs --add, --person and --block")
     sys.stdout.reconfigure(encoding="utf-8")
 
     import onnxruntime  # here, so that the tests need neither it nor a model file
@@ -401,8 +463,13 @@ def main() -> None:
     analysed = analyse(rows, model, load_dictionary(DICTIONARY))
     if args.sweep:
         sweep(analysed, labels)
-    else:
-        report(score_analysed(analysed, labels, Levels(*given)))
+        return
+    levels = Levels(*given)
+    report(score_analysed(analysed, labels, levels))
+    if args.unlabelled:
+        found = unlabelled_changes(analysed, labels, levels)
+        args.unlabelled.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{len(found)} changes to label in {args.unlabelled}", file=sys.stderr)
 
 
 if __name__ == "__main__":
