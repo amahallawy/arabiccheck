@@ -2,6 +2,7 @@
 
 import random
 import re
+import sys
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
@@ -9,6 +10,7 @@ from pathlib import Path
 
 MAX_LETTERS = 16
 MAX_PIECES = 5
+_MAX_PIECE_WORD = 100  # as the browser: a longer word is unknown
 
 LETTERS: list[str] = [chr(c) for c in (*range(0x621, 0x63B), *range(0x641, 0x64B))]
 LETTER_ID: dict[str, int] = {letter: i for i, letter in enumerate(LETTERS, start=1)}
@@ -16,18 +18,42 @@ LETTER_ID: dict[str, int] = {letter: i for i, letter in enumerate(LETTERS, start
 # The single id of a token that isn't written in LETTERS.
 DIGIT_ID, LATIN_ID, OTHER_ID = 37, 38, 39
 
-# Diacritics, Quranic marks, tatweel, and the hamza and maddah marks of decomposed text.
-_MARKS = r"\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED"
-# LETTERS, and other Arabic-script letters so that a word holding one isn't cut into pieces.
-_ARABIC = r"\u0620-\u063F\u0641-\u064A\u066E\u066F\u0671-\u06D3\u06D5\u06EE\u06EF\u06FA-\u06FC\u06FF"
-# Invisible characters: joiners, direction controls, soft hyphen, byte order mark.
-_HIDDEN = r"\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF"
+def _character_kind(char: str) -> str | None:
+    """How a character behaves inside an Arabic word: "mark", "hidden", "letter", or None if it ends one."""
+    category = unicodedata.category(char)
+    if category.startswith("M") or char == "\u0640":  # combining marks, variation selectors, tatweel
+        return "mark"
+    if category == "Cf":  # joiners, direction controls, soft hyphen, byte order mark
+        return "hidden"
+    if category.startswith("L") and unicodedata.name(char, "").startswith("ARABIC "):
+        return "letter"  # including presentation forms and letters Arabic doesn't use
+    return None
+
+
+def _character_classes() -> dict[str, str]:
+    """A regex character class body for each kind, built from the Unicode database."""
+    ranges: dict[str, list[list[int]]] = {"mark": [], "hidden": [], "letter": []}
+    for code in range(sys.maxunicode + 1):
+        kind = _character_kind(chr(code))
+        if kind is None:
+            continue
+        found = ranges[kind]
+        if found and found[-1][1] == code - 1:
+            found[-1][1] = code
+        else:
+            found.append([code, code])
+    return {kind: "".join(rf"\U{a:08x}-\U{b:08x}" for a, b in found) for kind, found in ranges.items()}
+
+
+_CLASSES = _character_classes()
+_MARKS, _HIDDEN = _CLASSES["mark"], _CLASSES["hidden"]
+_IN_WORD = _CLASSES["letter"] + _MARKS
 
 _TOKEN = re.compile(
-    # An Arabic word. A hidden character inside it doesn't split it.
-    rf"[{_ARABIC}{_MARKS}]+(?:[{_HIDDEN}]+[{_ARABIC}{_MARKS}]+)*"
+    # An Arabic word. Nothing that can sit inside it splits it, so no part of a word stands alone.
+    rf"[{_IN_WORD}]+(?:[{_HIDDEN}]+[{_IN_WORD}]+)*"
     r"|[0-9\u0660-\u0669]+"
-    r"|[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F\u0300-\u036F]*"
+    rf"|[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F{_MARKS}]*"
     # Any other visible character, one at a time.
     rf"|[^\s{_HIDDEN}]"
 )
@@ -72,9 +98,11 @@ def letter_ids(word: str) -> list[int]:
     """The ids of a word's first MAX_LETTERS letters, or one id for a token that isn't Arabic."""
     if _is_arabic(word):
         return [LETTER_ID[c] for c in word[:MAX_LETTERS]]
-    if word[0].isdigit():
+    first = word[0]
+    if first.isdigit():
         return [DIGIT_ID]
-    return [LATIN_ID if word[0].isalpha() else OTHER_ID]
+    is_latin = first.isalpha() and "LATIN " in unicodedata.name(first, "")
+    return [LATIN_ID if is_latin else OTHER_ID]
 
 
 class Pieces:
@@ -86,12 +114,29 @@ class Pieces:
             if line:
                 self._vocab.setdefault(line, i)
         self._unknown = (self._vocab["[UNK]"],)
+        self._add_cache()
+
+    def _add_cache(self) -> None:
         self.ids = lru_cache(maxsize=300_000)(self._ids)
 
+    def __getstate__(self) -> dict:
+        """The cache can't be pickled (DataLoader workers on Windows need to), so it is left out."""
+        return {name: value for name, value in self.__dict__.items() if name != "ids"}
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+        self._add_cache()
+
     def _ids(self, word: str) -> tuple[int, ...]:
-        """Longest-match pieces of the word, at most MAX_PIECES, ignoring hamza and other marks."""
-        decomposed = unicodedata.normalize("NFD", word)
+        """Longest-match pieces of the word, at most MAX_PIECES, ignoring hamza and other marks.
+
+        Cleans the word as packages/checker-ar/src/wordpiece.ts does.
+        """
+        kept = "".join(c for c in word if c != "\ufffd" and not unicodedata.category(c).startswith("C"))
+        decomposed = unicodedata.normalize("NFD", kept)
         plain = "".join(c for c in decomposed if unicodedata.category(c) != "Mn").lower()
+        if len(plain) > _MAX_PIECE_WORD:
+            return self._unknown
         found: list[int] = []
         start = 0
         while start < len(plain):

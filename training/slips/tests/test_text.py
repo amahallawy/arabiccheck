@@ -1,3 +1,4 @@
+import pickle
 import random
 import unittest
 from collections import Counter
@@ -73,6 +74,26 @@ class TokensTest(unittest.TestCase):
         self.assertFalse(is_checkable(t))
         self.assertEqual(len(letter_ids(t.word)), 1)
 
+    def test_no_part_of_a_word_is_ever_checkable_on_its_own(self):
+        cases = {
+            "a newer combining mark": "مستش\u08f0فيات",
+            "a variation selector": "مستش\ufe0fفيات",
+            "a combining grapheme joiner": "مستش\u034fفيات",
+            "an invisible format character": "مستش\u2064فيات",
+            "a presentation form": "كتا\ufe8f",
+            "a small letter before a tatweel": "الكت\u06e5ـاب",
+            "a letter of Arabic Extended": "كتا\u08a0ب",
+        }
+        for kind, text in cases.items():
+            with self.subTest(kind):
+                (t,) = tokens(text)
+                self.assertEqual((t.start, t.end, t.typed), (0, len(text), text))
+                self.assertFalse(is_checkable(t))
+
+    def test_punctuation_and_ornate_parentheses_still_end_a_word(self):
+        self.assertEqual(checkable_words("\ufd3fكتاب\ufd3e،جديد\u06d4"), ["كتاب", "جديد"])
+        self.assertEqual(checkable_words("كتاب\u2064 جديد"), ["كتاب", "جديد"])
+
     def test_a_token_is_immutable(self):
         with self.assertRaises(AttributeError):
             Token(0, 1, "و", "و").start = 1
@@ -92,7 +113,13 @@ class LetterIdsTest(unittest.TestCase):
         self.assertEqual(letter_ids("25"), [37])
         self.assertEqual(letter_ids("٢٥"), [37])
         self.assertEqual(letter_ids("PDF"), [38])
+        self.assertEqual(letter_ids("état"), [38])
         self.assertEqual(letter_ids("🙂"), [39])
+
+    def test_other_scripts_and_unusual_arabic_letters_are_other(self):
+        for word in ("\u06a9تاب", "كتا\ufe8f", "αβγ", "мир"):
+            with self.subTest(word):
+                self.assertEqual(letter_ids(word), [39])
 
 
 class PiecesTest(unittest.TestCase):
@@ -106,8 +133,28 @@ class PiecesTest(unittest.TestCase):
         self.assertEqual(self.pieces.ids("أحمد"), self.pieces.ids("احمد"))
         self.assertLessEqual(len(self.pieces.ids("والمستشفيات")), MAX_PIECES)
 
+    def test_pieces_match_the_browser_tokenizer(self):
+        # taken from readWordPiece in packages/checker-ar/src/wordpiece.ts, on the same vocab.txt
+        self.assertEqual(self.pieces.ids("كتاب"), (2721,))
+        self.assertEqual(self.pieces.ids("أحمد"), (2413,))
+        self.assertEqual(self.pieces.ids("والمستشفيات"), (5723, 7048))  # the second is a ## piece
+
+    def test_control_and_format_characters_are_dropped(self):
+        for hidden in ("\u200c", "\x07", "\ue000", "\ufffd"):
+            with self.subTest(repr(hidden)):
+                self.assertEqual(self.pieces.ids(f"كت{hidden}اب"), self.pieces.ids("كتاب"))
+
+    def test_a_word_over_100_characters_is_unknown(self):
+        unknown = self.pieces.ids("")
+        self.assertEqual(self.pieces.ids("ب" * 101), unknown)
+        self.assertNotEqual(self.pieces.ids("ب" * 100), unknown)
+
+    def test_it_can_be_pickled_for_data_loader_workers(self):
+        copy = pickle.loads(pickle.dumps(self.pieces))
+        self.assertEqual(copy.ids("والمستشفيات"), (5723, 7048))
+
     def test_a_word_without_pieces_is_unknown(self):
-        unknown = self.pieces.ids("\ue000")
+        unknown = self.pieces.ids("\U00013000")  # a hieroglyph
         self.assertEqual(len(unknown), 1)
         self.assertEqual(self.pieces.ids(""), unknown)
 
@@ -120,6 +167,9 @@ class SlipTest(unittest.TestCase):
         self.assertTrue(all(len(s) == len(word) for s in made))
         changed = Counter(sum(a != b for a, b in zip(word, s)) for s in made)
         self.assertAlmostEqual(changed[1] / 20000, 0.62, delta=0.05)
+        self.assertAlmostEqual(changed[2] / 20000, 0.33, delta=0.02)
+        self.assertAlmostEqual(changed[3] / 20000, 0.05, delta=0.01)
+        self.assertEqual(changed[0], 0)
         self.assertLessEqual(max(changed), 3)
 
     def test_most_wrong_letters_have_the_same_shape(self):
