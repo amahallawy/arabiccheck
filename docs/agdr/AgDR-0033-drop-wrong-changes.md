@@ -16,10 +16,12 @@ check is 1 per 1,000. Often the model firmly prefers the typed word there.
 A fast-check change is dropped when the typed word leads its replacement by the
 level or more. Only changes that keep the length can be weighed, and never:
 
-- changes of hamza, `ة`/`ه` or `ى`/`ي` alone. The model's training held no such
-  slips, so it prefers the typed word just as firmly when the change is right:
-  on the calibration text 251 correct changes of this kind looked the same to
-  it as 9 wrong ones;
+- changes of hamza, `ة`/`ه` or `ى`/`ي` alone. The model prefers the typed word
+  just as firmly when the change is right: on the calibration text, among typed
+  words outside the dictionary, 251 correct changes of this kind looked the same
+  to it as 9 wrong ones. Its training held no swaps of hamza forms. It did hold
+  `ة`/`ه` and `ى`/`ي`, so for those the reason is this measurement, not the
+  training;
 - changes that only swap `ض` and `ظ` (owner decision, AgDR-0031).
 
 A word whose change was dropped gets no other suggestion.
@@ -68,16 +70,20 @@ In the real checker (`npm run eval`, one case at a time):
 | `ar-clean`, `ar-confusables` | | | 0 and 0 |
 
 **Fresh news and UN text**, drawn after the level was fixed, from 55 places in
-the two collections, with no text used before. Run once, every change read:
+the two collections, with no text used before. Run once. Claude read every
+change but 82 repeats of common hamza fixes, which the reviewing agent read:
 
 | 53,831 words | False alarms | Per 1,000 words |
 |---|---|---|
 | Without dropping | 91 | 1.69 |
 | **With dropping** | **44** | **0.82** (limit 1) |
 
-Dropping took away 47 wrong changes and one good one. The 44 left are 26
+Dropping took away 47 wrong changes, one good one, and one wrong fix of a real
+typo. The 44 left are 26
 letter changes by the fast check, 12 of hamza, `ة`/`ه` or `ى`/`ي`, and 6 added by
-the model. **Claude judged these changes, not a native reader.** A few words
+the model. **Claude judged these changes, not a native reader.** Counting
+every doubtful one as a false alarm gives 50, or 0.93. With so few events the
+true rate could be roughly 0.6 to 1.1. A few words
 repeat: one name and its forms make up 12 of the 47, and `المراعية` 8.
 
 **Time:** the deep check takes 75–88 ms on 100 words not seen before (75–86 ms
@@ -88,5 +94,5 @@ before this change).
 - The rule matches `blocks` in `training/slips/rules.py`; the level is in
   `packages/checker-ar/src/index.ts`.
 - What is left needs other means: names and missing words, a word list; hamza
-  and `ة`/`ه`, a model trained on such slips.
+  and `ة`/`ه`, a way to judge them that this model does not give.
 - A new model file means a new level and a new fresh sample, as in AgDR-0032.

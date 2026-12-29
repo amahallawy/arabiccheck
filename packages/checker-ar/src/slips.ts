@@ -190,8 +190,8 @@ const isDadZa = (a: string, b: string): boolean => a === b || (a === "ض" && b =
 
 /**
  * Whether the model may drop the fast check's change of a token: only a change of letters that keeps the length.
- * Changes of hamza, ة/ه or ى/ي alone never, nor of ض and ظ alone: the training held no such slips, so the model
- * prefers the typed word there even when it is wrong.
+ * Changes of hamza, ة/ه or ى/ي alone never, nor of ض and ظ alone: the model prefers the typed word there even when
+ * it is wrong (measured, AgDR-0033).
  */
 export function canBlock(token: Token, replacement: string): boolean {
   const { typed, word } = token;

@@ -289,9 +289,15 @@ describe("createHandler, deep checks (AgDR-0016)", () => {
     let gate: Promise<void> = Promise.resolve();
     let fail: Error | undefined;
     let retracting = false;
+    /** The list each check returned, to see that the deep check gets that very list (AgDR-0033). */
+    const returned: (readonly Suggestion[])[] = [];
     const deep: Checker = {
       ...ar,
-      check: (text) => ar.check(text),
+      async check(text) {
+        const list = await ar.check(text);
+        returned.push(list);
+        return list;
+      },
       async deepCheck(text, found, stale = () => false) {
         calls.push({ text, found });
         await gate;
@@ -309,6 +315,7 @@ describe("createHandler, deep checks (AgDR-0016)", () => {
       handler,
       posted,
       calls,
+      returned,
       hold() {
         let release!: () => void;
         gate = new Promise((resolve) => (release = resolve));
@@ -324,12 +331,13 @@ describe("createHandler, deep checks (AgDR-0016)", () => {
   }
 
   it("marks the result deep-pending, then posts deep-result with every suggestion merged", async () => {
-    const { handler, posted, calls } = withDeep("التهار", "النهار");
+    const { handler, posted, calls, returned } = withDeep("التهار", "النهار");
     await handler.handle(INIT);
     await handler.handle({ type: "check", version: 1, text: "ذهبت الى في التهار the form" });
     const result = posted.find((m) => m.type === "result");
     expect(result).toMatchObject({ type: "result", version: 1, deepPending: true });
     expect(calls).toEqual([{ text: "ذهبت الى في التهار         ", found: [expect.objectContaining({ typed: "الى" })] }]);
+    expect(calls[0]!.found).toBe(returned[0]);
     const deep = posted.find((m): m is DeepResultMessage => m.type === "deep-result");
     expect(deep?.version).toBe(1);
     expect(deep?.suggestions.map((s) => s.replacement)).toEqual(["إلى", "النهار", "from"]);
