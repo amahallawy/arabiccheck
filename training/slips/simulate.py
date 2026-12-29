@@ -461,8 +461,8 @@ def main() -> None:
 
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = THREADS
-    # Without this, x64 CPUs can saturate int8 products, so a compressed model would score far worse here
-    # than onnxruntime-web runs it in the browser.
+    # For files with integer operators (dynamic int8): without this, x64 CPUs can saturate int8 products and
+    # score them far worse here than onnxruntime-web runs them. The shipped file has none.
     options.add_session_config_entry("session.x64quantprecision", "1")
     session = onnxruntime.InferenceSession(str(args.model), options, providers=["CPUExecutionProvider"])
     model = OnnxModel(session, Pieces(VOCAB))

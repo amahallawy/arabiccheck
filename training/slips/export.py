@@ -14,8 +14,9 @@ Inputs: letters [rows, words, 16] and pieces [rows, words, 5] int64. Output: log
   in the graph, so padding and the other sentences in a batch change no answer.
 - B: as A, but the matrices named by --keep are stored in 16-bit and computed in 32-bit.
   --list prints the names.
-A compressed file over 15,500,000 bytes is written, and the command exits with an error.
 - C is not an export: it is a checkpoint trained with int8 rounding, exported with --method A.
+
+A compressed file over 15,500,000 bytes is written, and the command exits with an error.
 """
 
 import argparse

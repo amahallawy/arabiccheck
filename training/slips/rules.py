@@ -98,6 +98,11 @@ def _differ_only_in_spelling_variants(typed: str, other: str) -> bool:
     return all(map(same, typed, other))
 
 
+def _differ_only_in_dad_and_za(typed: str, other: str) -> bool:
+    """True when each letter that differs is ض typed for ظ, or ظ for ض."""
+    return all(a == b or {a, b} == {"ض", "ظ"} for a, b in zip(typed, other, strict=True))
+
+
 def _changes_person(typed: str, other: str) -> bool:
     """True when an imperfect prefix (ي ت ن أ) is swapped for another right after an optional clitic."""
     return any(
@@ -116,12 +121,14 @@ def adds(typed: str, other: str, lead: float, dictionary: set[str], levels: Leve
 def blocks(typed: str, replacement: str, logprobs: np.ndarray, levels: Levels) -> bool:
     """Whether to drop the fast check's change because the model much prefers the typed word.
 
-    Only same-length letter changes to words of 2 to MAX_LETTERS letters can be blocked, and never ones of hamza, ة/ه or ى/ي alone.
+    Only same-length letter changes to words of 2 to MAX_LETTERS letters can be blocked, and never ones of
+    hamza, ة/ه or ى/ي alone. Nor ones that only swap ض and ظ: as with hamza, the model never saw that
+    confusion in training, and it blocked nine correct fixes in ar-errors.
     """
     if len(typed) != len(replacement) or not 2 <= len(typed) <= MAX_LETTERS:
         return False
     if not all(c in LETTER_ID for c in typed + replacement):
         return False
-    if _differ_only_in_spelling_variants(typed, replacement):
+    if _differ_only_in_spelling_variants(typed, replacement) or _differ_only_in_dad_and_za(typed, replacement):
         return False
     return lead(typed, replacement, logprobs) <= -levels.block
