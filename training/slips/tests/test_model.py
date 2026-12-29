@@ -99,6 +99,35 @@ class ModelTest(unittest.TestCase):
             self.assertEqual(self.model.word_logits(words[0]).shape, (12, 32000))
 
 
+class AddedLayerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        torch.manual_seed(0)
+        cls.model = Slips().eval()
+        cls.grown = Slips.from_weights(cls.model.state_dict(), added_layers=2).eval()
+
+    def test_new_layers_change_nothing_at_first(self):
+        with torch.no_grad():
+            torch.testing.assert_close(self.grown(*inputs()), self.model(*inputs()), atol=0, rtol=0)
+
+    def test_new_layers_learn(self):
+        self.grown(*inputs())[..., 1].sum().backward()
+        self.assertTrue(self.grown.added[0].output.weight.grad.any())
+        self.assertTrue(self.grown.added[1].attended.weight.grad.any())
+
+    def test_saved_weights_say_how_many_layers_were_added(self):
+        self.assertEqual(len(Slips.from_weights(self.grown.state_dict()).added), 2)
+        self.assertEqual(len(Slips.from_weights(self.model.state_dict()).added), 0)
+
+    def test_weights_of_another_network_are_refused(self):
+        weights = dict(self.model.state_dict())
+        del weights["letter_out.bias"]
+        with self.assertRaisesRegex(ValueError, "letter_out.bias"):
+            Slips.from_weights(weights)
+        with self.assertRaisesRegex(ValueError, "added.1"):
+            Slips.from_weights(self.grown.state_dict(), added_layers=1)
+
+
 class BertTest(unittest.TestCase):
     def setUp(self):
         if not (BERT / "model.safetensors").exists():
@@ -353,6 +382,40 @@ class CheckpointTest(unittest.TestCase):
     def test_resuming_without_a_checkpoint_stops(self):
         with self.assertRaisesRegex(SystemExit, "no checkpoint"):
             self.run_training(resume=True)
+
+    def test_a_run_can_start_from_a_finished_one_with_more_layers(self):
+        self.run_training()
+        first = self.out / "model.pt"
+        settings = Settings(**{**vars(self.settings), "start": train_module.file_sha256(first), "added_layers": 1})
+        out = self.out.with_name("second")
+
+        def second(**options) -> Slips:
+            return train(settings, self.data, out, self.vocab, bert=None, device="cpu", start=first, **options)
+
+        with mock.patch.object(train_module, "training_loss", side_effect=InterruptedError) as step:
+            with self.assertRaises(InterruptedError):
+                second()
+        begun = step.call_args.args[0]
+        for name, weight in torch.load(first, weights_only=True).items():
+            torch.testing.assert_close(begun.state_dict()[name], weight, atol=0, rtol=0)
+        second(stop_at=2)
+        self.assertEqual(len(second(resume=True).added), 1)
+        self.assertEqual(json.loads((out / "run.json").read_text(encoding="utf-8"))["settings"]["start"], settings.start)
+
+    def test_the_weights_to_start_from_must_be_the_ones_named(self):
+        self.run_training()
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            train(self.settings, self.data, self.out.with_name("other"), self.vocab, bert=None, device="cpu",
+                  start=self.out / "model.pt")
+
+    def test_trained_weights_move_more_slowly_than_new_ones(self):
+        model = Slips(added_layers=1)
+        rates = [group["peak"] for group in train_module._rate_groups(model, started=True)]
+        self.assertEqual(rates, [1.5e-4, 5e-4, 3e-4])
+        fresh = train_module._rate_groups(Slips(), started=False)
+        self.assertEqual([group["peak"] for group in fresh], [3e-4, 1e-3])
+        for net, groups in ((model, train_module._rate_groups(model, True)),):
+            self.assertEqual(sum(len(g["params"]) for g in groups), len(list(net.parameters())))
 
     def test_a_loss_that_is_not_a_number_stops_the_run(self):
         self.run_training(stop_at=2)

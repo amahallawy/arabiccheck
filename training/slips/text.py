@@ -157,6 +157,11 @@ _SHAPE_GROUPS = ["بتثنيى", "جحخ", "دذ", "رز", "سش", "صض", "طظ
 _SAME_SHAPE = {c: [other for other in group if other != c] for group in _SHAPE_GROUPS for c in group}
 _SHAPE_SHARE = 0.9
 
+# Two letters many writers mix up because they sound alike to them. A slipped word that has one gets just that
+# swap this often: a share of all slips would leave it too rare to learn, since few words have either letter.
+_SOUND_SWAPS = {"ض": "ظ", "ظ": "ض"}
+_SOUND_SHARE = 0.25
+
 # The three letter rows of an Arabic keyboard. _GAP holds the place of a key that types two letters.
 _GAP = "\0"
 _KEY_ROWS = ["ضصثقفغعهخحجد", "شسيبلاتنمكط", f"ئءؤر{_GAP}ىةوزظ"]
@@ -185,8 +190,13 @@ def slip(word: str, rng: random.Random) -> str:
     """The word with 1 to 3 wrong letters and the same length.
 
     Mostly a letter of the same shape with other dots, else a neighbouring key. No letter is changed
-    twice. Returns the word unchanged when no letter can be changed (callers must handle that).
+    twice. A word with ض or ظ sometimes gets the other of the two instead. Returns the word unchanged
+    when no letter can be changed (callers must handle that).
     """
+    sounds = [i for i, c in enumerate(word) if c in _SOUND_SWAPS]
+    if sounds and rng.random() < _SOUND_SHARE:
+        i = rng.choice(sounds)
+        return word[:i] + _SOUND_SWAPS[word[i]] + word[i + 1 :]
     count = rng.choices((1, 2, 3), weights=(62, 33, 5))[0]
     letters = list(word)
     untouched = set(range(len(word)))

@@ -2,11 +2,15 @@
 
     python train.py --steps 63000 --seed 1 --workers 2 --out .cache/run1
     python train.py --steps 63000 --seed 1 --workers 2 --out .cache/run1 --resume
+    python train.py --steps 90000 --seed 2 --start .cache/run1/model.pt --added-layers 2 --out .cache/run2
 
 Every 6,000 steps the run is saved in <out> (the last two checkpoints are kept) and scored on the last
 4,000 sentences, which are never trained on. At the end <out> also holds model.pt (the weights) and
 run.json (settings, steps, seconds, scores, the weights' SHA-256 and library versions). --stop-at
 saves and leaves early; --resume takes the same other options and the same data, and carries on.
+
+--start begins from a finished run's model.pt instead of bert-mini-arabic, at half the peak rates, and
+--added-layers puts new layers after its own; at first they change nothing.
 
 The seed fixes the first weights, the batches and the slips, and the held-out sentences are always
 slipped the same way. A resumed run goes on with the same weights, optimiser, step and random states,
@@ -40,6 +44,8 @@ DATA = HERE / ".cache" / "data"
 BERT = HERE.parent / "deep-check" / ".cache" / "bert-mini-arabic"
 
 PRETRAINED_RATE, NEW_RATE = 3e-4, 1e-3
+START_SHARE = 0.5  # of those rates, for the weights of a finished run (--start)
+ADDED_RATE = 3e-4
 WEIGHT_DECAY = 0.01
 MAX_GRADIENT_NORM = 1.0
 FLOOR = 0.02  # the lowest the rate falls, as a share of its peak
@@ -69,6 +75,8 @@ class Settings:
     held_out: int = 4000  # sentences at the end of the text
     warmup: int = 1000
     checkpoint_every: int = 6000
+    start: str = ""  # SHA-256 of the finished run's model.pt this one begins from
+    added_layers: int = 0
 
 
 class Batch(NamedTuple):
@@ -334,7 +342,8 @@ def _last_checkpoint(out: Path, settings: Settings, data_counts: dict[str, int],
         sys.exit(f"there is no checkpoint in {out} to resume")
     state = torch.load(found[-1], map_location="cpu", weights_only=True)
     now = asdict(settings)
-    differ = [f"{k} was {v}, is {now.get(k)}" for k, v in state["settings"].items() if now.get(k) != v]
+    then = {**asdict(Settings()), **state["settings"]}  # settings added since have their default
+    differ = [f"{k} was {v}, is {now.get(k)}" for k, v in then.items() if now.get(k) != v]
     if differ:
         sys.exit(f"--resume needs the same settings: {', '.join(differ)}")
     if "data" not in state:  # saved before checkpoints held the counts
@@ -345,12 +354,28 @@ def _last_checkpoint(out: Path, settings: Settings, data_counts: dict[str, int],
     return state
 
 
+def file_sha256(path: Path) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _rate_groups(model: Slips, started: bool) -> list[dict]:
+    """The parameters with their peak rates: slower for what is already trained."""
+    pretrained, added = model.pretrained_parameters(), list(model.added.parameters())
+    known = {id(p) for p in (*pretrained, *added)}
+    share = START_SHARE if started else 1.0
+    groups = [
+        {"params": pretrained, "peak": PRETRAINED_RATE * share},
+        {"params": [p for p in model.parameters() if id(p) not in known], "peak": NEW_RATE * share},
+    ]
+    return [*groups, {"params": added, "peak": ADDED_RATE}] if added else groups
+
+
 def _write_results(out: Path, model: Slips, settings: Settings, seconds: float,
                    scores: dict[float, dict[str, float]], peak_bytes: int) -> None:
     weights = {name: t.cpu() for name, t in model.state_dict().items()}
     _replace(out / "model.pt", lambda path: torch.save(weights, path))
-    with open(out / "model.pt", "rb") as f:
-        sha256 = hashlib.file_digest(f, "sha256").hexdigest()
+    sha256 = file_sha256(out / "model.pt")
     run = {
         "settings": asdict(settings),
         "steps": settings.steps,
@@ -370,27 +395,29 @@ def _write_results(out: Path, model: Slips, settings: Settings, seconds: float,
 
 def train(
     settings: Settings, data: Path, out: Path, vocab: Path, bert: Path | None,
-    resume: bool = False, stop_at: int | None = None, device: str = "cuda",
+    resume: bool = False, stop_at: int | None = None, device: str = "cuda", start: Path | None = None,
 ) -> Slips:
     """Trains up to `stop_at` (or the last step), saving in `out`; see the module's docstring.
 
     `bert` is bert-mini-arabic's model.safetensors, or None to start from random weights.
+    `start` is a finished run's model.pt to begin from instead; settings.start must be its SHA-256.
     """
+    if settings.start != (file_sha256(start) if start is not None else ""):
+        raise ValueError("settings.start is not the SHA-256 of the weights to start from")
     data_counts = _count(data)
     state = _last_checkpoint(out, settings, data_counts, resume)
     on_card = device == "cuda"
     torch.manual_seed(settings.seed)
     torch.backends.cuda.matmul.allow_tf32 = True
-    model = Slips()
-    if bert is not None and state is None:
-        model.load_bert(bert)
+    if start is not None and state is None:
+        weights = torch.load(start, map_location="cpu", weights_only=True)
+        model = Slips.from_weights(weights, settings.added_layers)
+    else:
+        model = Slips(settings.added_layers)
+        if bert is not None and state is None:
+            model.load_bert(bert)
     model.to(device).train()
-    pretrained = model.pretrained_parameters()
-    known = {id(p) for p in pretrained}
-    groups = [
-        {"params": pretrained, "peak": PRETRAINED_RATE},
-        {"params": [p for p in model.parameters() if id(p) not in known], "peak": NEW_RATE},
-    ]
+    groups = _rate_groups(model, started=start is not None)
     # Float32 throughout: in half precision the GTX 1660 gives NaN.
     optimiser = torch.optim.AdamW(groups, lr=NEW_RATE, weight_decay=WEIGHT_DECAY, fused=on_card)
     step, seconds = 0, 0.0
@@ -479,15 +506,21 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=defaults.seed)
     parser.add_argument("--workers", type=int, default=defaults.workers)
     parser.add_argument("--out", type=Path, required=True, help="folder for checkpoints and the model")
+    parser.add_argument("--start", type=Path, help="begin from this finished run's model.pt")
+    parser.add_argument("--added-layers", type=int, default=0, help="layers after bert-mini's four")
     parser.add_argument("--resume", action="store_true", help="carry on from the last checkpoint")
     parser.add_argument("--stop-at", type=int, help="save and stop at this step, to resume later")
     parser.add_argument("--data", type=Path, default=DATA, help="the folder encode.py wrote")
     args = parser.parse_args()
-    settings = Settings(steps=args.steps, seed=args.seed, workers=args.workers)
+    settings = Settings(
+        steps=args.steps, seed=args.seed, workers=args.workers,
+        start=file_sha256(args.start) if args.start else "", added_layers=args.added_layers,
+    )
     bert = BERT / "model.safetensors"
     if not bert.is_file() or not (BERT / "vocab.txt").is_file():
         sys.exit(f"{BERT} is incomplete: run training/deep-check/fetch.py")
-    train(settings, args.data, args.out, BERT / "vocab.txt", bert, resume=args.resume, stop_at=args.stop_at)
+    train(settings, args.data, args.out, BERT / "vocab.txt", bert, resume=args.resume, stop_at=args.stop_at,
+          start=args.start)
 
 
 if __name__ == "__main__":

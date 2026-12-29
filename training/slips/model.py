@@ -1,8 +1,8 @@
 """The slips network: for each letter of each word, which letter should be there.
 
 Each word becomes one vector, made from its word pieces and its letters. Those vectors go through
-bert-mini-arabic's four layers, so every word sees its sentence, and a small head then reads each
-word's letters together with its vector.
+bert-mini-arabic's four layers, and any added ones, so every word sees its sentence, and a small head
+then reads each word's letters together with its vector.
 """
 
 from pathlib import Path
@@ -42,8 +42,8 @@ class EncoderLayer(nn.Module):
         self.output_norm = nn.LayerNorm(_HIDDEN, _EPS)
         self.dropout = nn.Dropout(_DROPOUT)
 
-    def forward(self, x: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
-        """x [B, W, H]; present [B, 1, 1, W] is False for padding words, which nothing attends to."""
+    def attend(self, x: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+        """What each word gathers from its sentence, before it is added to the word's own vector."""
 
         def heads(t: torch.Tensor) -> torch.Tensor:
             return t.view(x.shape[0], x.shape[1], _HEADS, _HIDDEN // _HEADS).transpose(1, 2)
@@ -51,15 +51,33 @@ class EncoderLayer(nn.Module):
         attention = F.scaled_dot_product_attention(
             heads(self.query(x)), heads(self.key(x)), heads(self.value(x)), attn_mask=present
         )
-        attention = attention.transpose(1, 2).reshape(x.shape)
-        x = self.attention_norm(x + self.dropout(self.attended(attention)))
+        return self.attended(attention.transpose(1, 2).reshape(x.shape))
+
+    def forward(self, x: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+        """x [B, W, H]; present [B, 1, 1, W] is False for padding words, which nothing attends to."""
+        x = self.attention_norm(x + self.dropout(self.attend(x, present)))
         return self.output_norm(x + self.dropout(self.output(F.gelu(self.expand(x)))))
+
+
+class AddedLayer(EncoderLayer):
+    """A layer after bert-mini's. It starts by changing nothing, so a trained network can grow by one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        for module in (self.attended, self.output):
+            nn.init.zeros_(module.weight)
+            nn.init.zeros_(module.bias)
+
+    def forward(self, x: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+        """As EncoderLayer, but each block normalises what it reads, not what it passes on."""
+        x = x + self.dropout(self.attend(self.attention_norm(x), present))
+        return x + self.dropout(self.output(F.gelu(self.expand(self.output_norm(x)))))
 
 
 class Slips(nn.Module):
     """One vector per word through bert-mini, then the right letter at each of its positions."""
 
-    def __init__(self) -> None:
+    def __init__(self, added_layers: int = 0) -> None:
         super().__init__()
         # From bert-mini-arabic (see load_bert).
         self.piece_embedding = nn.Embedding(_PIECE_IDS, _HIDDEN)
@@ -67,6 +85,7 @@ class Slips(nn.Module):
         self.segment = nn.Parameter(torch.zeros(_HIDDEN))
         self.embedding_norm = nn.LayerNorm(_HIDDEN, _EPS)
         self.layers = nn.ModuleList(EncoderLayer() for _ in range(_LAYERS))
+        self.added = nn.ModuleList(AddedLayer() for _ in range(added_layers))
         self.word_transform = nn.Linear(_HIDDEN, _HIDDEN)
         self.word_norm = nn.LayerNorm(_HIDDEN, _EPS)
         self.word_bias = nn.Parameter(torch.zeros(_PIECE_IDS))
@@ -86,6 +105,18 @@ class Slips(nn.Module):
         # The letters add nothing to a word's vector at first, so training starts from bert-mini.
         nn.init.zeros_(self.spelling.weight)
         nn.init.zeros_(self.spelling.bias)
+
+    @classmethod
+    def from_weights(cls, weights: dict[str, torch.Tensor], added_layers: int | None = None) -> "Slips":
+        """The network of saved weights, with as many added layers as they have, or with more new ones."""
+        saved = len({name.split(".")[1] for name in weights if name.startswith("added.")})
+        model = cls(saved if added_layers is None else added_layers)
+        missing, unexpected = model.load_state_dict(weights, strict=False)
+        new = tuple(f"added.{i}." for i in range(saved, len(model.added)))
+        wrong = [name for name in missing if not name.startswith(new)] + unexpected
+        if wrong:
+            raise ValueError(f"these weights are of another network: {wrong[0]}")
+        return model
 
     def load_bert(self, path: Path) -> "Slips":
         """Copies bert-mini-arabic's weights from its model.safetensors file."""
@@ -153,7 +184,7 @@ class Slips(nn.Module):
         h = self.embedding_norm(word + self.word_position.weight[1 : words + 1] + self.segment)
         h = self.dropout(h)
         present = (letters[..., 0] > 0)[:, None, None, :]
-        for layer in self.layers:
+        for layer in (*self.layers, *self.added):
             h = layer(h, present)
         return h, spelt
 
