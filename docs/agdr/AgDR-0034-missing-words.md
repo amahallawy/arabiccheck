@@ -73,7 +73,7 @@ Tried on #83's calibration text and its fresh sample, now used up as a test:
   `.gz` file as compressed for transfer, so the browser unpacks it first and the
   checker's own unpacking fails. The offline browser test caught this.
 - **Kept as bytes, one per letter,** and searched by halving: 2.1 MB in memory.
-  A `Set` of the strings takes several times that.
+  A `Set` of the strings takes 19 MB.
 - **It loads with the fast check.** If it is missing or changed, Arabic checking
   fails and names the file, as for tinyfix-ar's own files.
 
@@ -105,7 +105,12 @@ This sample is easier than #83's, so compare the two rows, not the two samples.
 |---|---|---|---|
 | Unpacked extension | 48.5 MB | 49.4 MB | 50 MB |
 | First load of the page, gzipped | 28.6 MB | 29.4 MB | 30 MB |
-@@SPEED@@
+| Fast check, about 100 words (medians, two texts) | 52 and 66 ms | 51 and 72 ms | 100 ms |
+| Deep check, about 100 words not seen before | 75–88 ms | 70–80 ms | 206 ms |
+| The list in memory, measured in Node | | 2.1 MB | |
+
+The memory of the whole checker process was not measured again. AgDR-0032 found
+it near the 300 MB target, and the owner is asked about it before 0.3.0.
 
 ## Consequences
 

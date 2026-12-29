@@ -1,7 +1,7 @@
 /**
  * The words tinyfix-ar's vocabulary is missing (AgDR-0034): a gzipped text of about 270,000 words, one per line and
- * sorted by code point. They are kept as bytes, one per letter, because a Set of that many strings takes several times
- * the memory.
+ * sorted by code point. They are kept as bytes, one per letter, 2 MB in all: a Set of that many strings takes
+ * 19 MB.
  */
 
 /** A letter's byte is its distance from here: 1 for hamza (U+0621) to 42 for yaa (U+064A). 0 ends a word. */
