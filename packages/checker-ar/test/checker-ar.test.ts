@@ -462,6 +462,7 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     baseUrl: `${server.baseUrl}ar/`,
     deepBaseUrl: `${server.baseUrl}ar-slips/`,
     piecesBaseUrl: `${server.baseUrl}ar-pieces/`,
+    moreWordsBaseUrl: `${server.baseUrl}ar-words/`,
   });
   const deepOf = async (text: string) => (await checker.deepCheck!(text, await checker.check(text)))!;
   const added = (list: readonly Suggestion[]) => list.filter((s) => s.checker === DEEP_ID);
@@ -522,6 +523,26 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(typed((await checker.deepCheck!(longer, fast))!)).not.toContain("كارفور");
     expect(typed(await checker.check(longer))).not.toContain("كارفور");
   }, 60_000);
+
+  it("knows words the vocabulary is missing: leaves them alone, and suggests them (AgDR-0034)", async () => {
+    const { moreWordsBaseUrl: _, ...fewer } = folders();
+    const without = await loadArabicChecker(fewer);
+    const correct = "كانت التكاليف المتناقصة مفيدة للشركة.";
+    const slip = "رأى الولد غصفورا على الشجرة.";
+    try {
+      expect((await without.check(correct)).map((s) => s.typed)).toContain("المتناقصة");
+      expect(await checker.check(correct)).toEqual([]);
+      expect(await deepOf(correct)).toEqual([]);
+      expect(await without.deepCheck!(slip, await without.check(slip))).toEqual([]);
+      expect((await deepOf(slip)).map((s) => [s.typed, s.replacement])).toEqual([["غصفورا", "عصفورا"]]);
+    } finally {
+      await without.dispose();
+    }
+  }, 60_000);
+
+  it("names the file when the missing words can't be loaded", async () => {
+    await expect(loadArabicChecker({ ...folders(), moreWordsBaseUrl: `${server.baseUrl}missing/` })).rejects.toThrow(/words\.gzip: HTTP 404/);
+  });
 
   it("returns undefined when a newer check has made it stale", async () => {
     expect(await checker.deepCheck!("جلسنا تحت البيث.", [], () => true)).toBeUndefined();

@@ -156,3 +156,17 @@ Built on:  asafaya/bert-mini-arabic at revision
 Training:  half of the article text of arwiki-20261201-pages-articles.xml.bz2
            (https://dumps.wikimedia.org/arwiki/), with made-up typing slips
 Served at: /models/ar-slips/
+
+--------------------------------------------------------------------------------
+ArabicCheck's list of words the Arabic dictionary is missing
+--------------------------------------------------------------------------------
+Source:    https://github.com/amahallawy/arabiccheck, release words-arwiki-20261201-1
+Licence:   Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0),
+           https://creativecommons.org/licenses/by-sa/4.0/. Its words are taken from text
+           by the contributors to Arabic Wikipedia (https://ar.wikipedia.org/); each
+           article's history lists its authors
+Files:     words.gzip, made by ArabicCheck with training/words/. Data card:
+           training/words/README.md
+Made from: half of the article text of arwiki-20261201-pages-articles.xml.bz2
+           (https://dumps.wikimedia.org/arwiki/)
+Served at: /models/ar-words/

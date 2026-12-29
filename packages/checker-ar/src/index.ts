@@ -20,6 +20,7 @@ import {
   type KindIds,
   type ModelShape,
 } from "./context.js";
+import { readMoreWords } from "./more-words.js";
 import { sentences } from "./sentences.js";
 import { createSlips, type SlipsLevels, type SlipsModel } from "./slips.js";
 import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
@@ -40,6 +41,11 @@ export const DEEP_ID = "arabiccheck-slips@2+model-arabiccheck-slips-1";
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */
 export const PIECES_FILE = "vocab.txt";
+/**
+ * The words the vocabulary is missing (AgDR-0034), in their own folder: another source and licence. Not ".gz": a
+ * web server sends such a file with `Content-Encoding: gzip`, and the browser would unpack it before the checker does.
+ */
+export const MORE_WORDS_FILE = "words.gzip";
 /** The leads the typing-slips model suggests at (AgDR-0032), and drops a fast-check change at (AgDR-0033). */
 export const SLIPS_LEVELS: SlipsLevels = { realWord: 4, nonWord: 2, person: 4.5, block: 3 };
 
@@ -55,6 +61,8 @@ export interface ArabicCheckerOptions {
   readonly deepBaseUrl?: string | URL;
   /** Folder holding the word pieces (PIECES_FILE). The deep check needs it. */
   readonly piecesBaseUrl?: string | URL;
+  /** Folder holding the words the vocabulary is missing (MORE_WORDS_FILE). Without it the checker knows fewer words. */
+  readonly moreWordsBaseUrl?: string | URL;
   /** Overrides SLIPS_LEVELS, for calibration. */
   readonly slipsLevels?: SlipsLevels;
 }
@@ -209,7 +217,7 @@ function fetchFrom(baseUrl: string | URL): ReadFile {
 }
 
 /** Reads a file, naming it in any error. */
-function named(read: ReadFile): ReadFile {
+function named<T>(read: (file: string) => Promise<T>): (file: string) => Promise<T> {
   return async (name) => {
     try {
       return await read(name);
@@ -220,11 +228,12 @@ function named(read: ReadFile): ReadFile {
   };
 }
 
-/** Reads the word list from the model's own vocab.txt and valid.u8 (AgDR-0010). */
-async function loadWordList(read: ReadFile): Promise<WordList> {
+/** Reads the word list from the model's own vocab.txt and valid.u8 (AgDR-0010), and the words they lack (AgDR-0034). */
+async function loadWordList(read: ReadFile, readMore: ReadFile | undefined): Promise<WordList> {
   const file = named(read);
-  const [vocab, valid] = await Promise.all([file("vocab.txt"), file("valid.u8")]);
-  return readWordList(new TextDecoder().decode(vocab), valid);
+  const more = readMore === undefined ? undefined : named(async (name) => readMoreWords(await readMore(name)))(MORE_WORDS_FILE);
+  const [vocab, valid, isMore] = await Promise.all([file("vocab.txt"), file("valid.u8"), more]);
+  return readWordList(new TextDecoder().decode(vocab), valid, isMore);
 }
 
 /** Reads the model's input shape and edit kinds from the bundle's manifest.json and kinds.json (AgDR-0014). */
@@ -298,7 +307,7 @@ async function loadDeepModel(runtime: WebRuntime, read: ReadFile, readPieces: Re
  * A check reads each sentence on its own, the way `npm run eval` does. All sentences are
  * checked at once, and their model calls are merged into one batch per round; checks run
  * one at a time (AgDR-0011). With `deepBaseUrl` it also loads the deep check's model (AgDR-0032). `load`, `read`,
- * `readDeep` and `readPieces` are replaceable for tests.
+ * `readDeep`, `readPieces` and `readMore` are replaceable for tests.
  */
 export async function loadArabicChecker(
   options: ArabicCheckerOptions,
@@ -306,8 +315,9 @@ export async function loadArabicChecker(
   read: ReadFile = fetchFrom(options.baseUrl),
   readDeep: ReadFile | undefined = options.deepBaseUrl === undefined ? undefined : fetchFrom(options.deepBaseUrl),
   readPieces: ReadFile | undefined = options.piecesBaseUrl === undefined ? undefined : fetchFrom(options.piecesBaseUrl),
+  readMore: ReadFile | undefined = options.moreWordsBaseUrl === undefined ? undefined : fetchFrom(options.moreWordsBaseUrl),
 ): Promise<ArabicChecker> {
-  const words = await loadWordList(read);
+  const words = await loadWordList(read, readMore);
   const { shape, kinds } = await loadModelInputs(read);
   const runtime = await webRuntime(options.wasmPaths);
   const { batch } = runtime;
@@ -318,7 +328,7 @@ export async function loadArabicChecker(
   const deepReady = deepModel?.then(() => undefined);
   deepReady?.catch(() => undefined);
   const slips = createSlips({
-    inDictionary: (word) => words.rank(word) !== undefined,
+    inDictionary: (word) => words.rank(word) !== undefined || words.isMore(word),
     levels: options.slipsLevels ?? SLIPS_LEVELS,
     id: DEEP_ID,
   });

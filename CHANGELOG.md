@@ -13,7 +13,7 @@ when that version ships.
 
 A new model reads each Arabic sentence and catches many more wrong letters,
 above all letters of the same shape with the wrong dots. In our 1,000-word test
-story it now fixes 72% of the mistakes, up from 36%. In correct news and UN
+story it now fixes 74% of the mistakes, up from 36%. In correct news and UN
 text it adds about one wrong suggestion per 10,000 words. (#79, #81)
 
 ### Fewer wrong suggestions in correct Arabic
@@ -22,6 +22,14 @@ The new model now also takes back a suggestion when it is sure your own word was
 right. In our test on correct news and UN text about half as many words were
 underlined wrongly: fewer than 1 in 1,000. Such an underline can still show for a moment in
 the sentence you are typing. (#83)
+
+### Arabic: about 270,000 more words are known
+
+Ordinary words such as `عصفورا` (a sparrow), `نافذته` (his window) and `البصاق`
+(saliva) were missing from the Arabic dictionary. They are now left alone when
+you write them correctly, and offered when you mistype one. In our test on
+correct news and UN text this took away about a quarter of the wrong
+suggestions that were left. (#85)
 
 ### Underlines no longer blink while you type
 

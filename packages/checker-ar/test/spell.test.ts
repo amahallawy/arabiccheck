@@ -69,6 +69,31 @@ describe("readWordList", () => {
   });
 });
 
+describe("words the list is missing (AgDR-0034)", () => {
+  const lines = { انفتاح: 40, منفتحة: 900, شركة: 100, متفتحا: 5000 };
+  const vocab = Array.from({ length: 5000 }, () => "");
+  for (const [word, line] of Object.entries(lines)) vocab[line - 1] = word;
+  const more = new Set(["متفتحة", "شركه"]);
+  const words = readWordList(vocab.join("\n"), new Uint8Array(5000).fill(1), (word) => more.has(word));
+
+  it("leaves them alone, where a commoner word one dot away was suggested before", () => {
+    expect(spell("متفتحة", at(lines))?.replacement).toBe("منفتحة");
+    expect(spell("متفتحة", words)).toBeUndefined();
+    expect(contextCandidates("متفتحة", words)).toEqual([]);
+  });
+
+  it("still suggests a final ة for ه, as for any known word", () => {
+    expect(spell("شركه", words)?.replacement).toBe("شركة");
+  });
+
+  it("gives them no rank and no place in the model's vocabulary", () => {
+    expect(words.rank("متفتحة")).toBeUndefined();
+    expect(words.inVocabulary("متفتحة")).toBe(false);
+    expect(words.isMore("متفتحة")).toBe(true);
+    expect(at(lines).isMore("متفتحة")).toBe(false);
+  });
+});
+
 describe("contextCandidates", () => {
   const word = (c: { word: string }) => c.word;
 

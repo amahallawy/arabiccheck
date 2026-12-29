@@ -37,7 +37,12 @@ async function pipeline(baseUrl: string, mode: Mode, relaxed = false): Promise<C
     {
       en: () => loadEnglishChecker({ baseUrl: `${baseUrl}en/`, mode }),
       ar: () =>
-        loadArabicChecker({ baseUrl: `${baseUrl}ar/`, deepBaseUrl: `${baseUrl}ar-slips/`, piecesBaseUrl: `${baseUrl}ar-pieces/` }),
+        loadArabicChecker({
+          baseUrl: `${baseUrl}ar/`,
+          deepBaseUrl: `${baseUrl}ar-slips/`,
+          piecesBaseUrl: `${baseUrl}ar-pieces/`,
+          moreWordsBaseUrl: `${baseUrl}ar-words/`,
+        }),
     },
     (message) => posted.push(message),
   );

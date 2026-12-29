@@ -16,6 +16,8 @@ describe("isToWorker", () => {
     expect(isToWorker({ type: "init", models, deepModels: { ar: 1 } })).toBe(false);
     expect(isToWorker({ type: "init", models, deepModels: ["/x/"] })).toBe(false);
     expect(isToWorker({ type: "init", models, wordPieces: { ar: 1 } })).toBe(false);
+    expect(isToWorker({ type: "init", models, moreWords: { ar: "/models/ar-words/" } })).toBe(true);
+    expect(isToWorker({ type: "init", models, moreWords: { ar: 1 } })).toBe(false);
     expect(isToWorker({ type: "init", models, wordPieces: { fr: "/x/" } })).toBe(false);
   });
 

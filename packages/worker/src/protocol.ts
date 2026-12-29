@@ -11,6 +11,8 @@ export interface InitMessage {
   readonly deepModels?: Readonly<Partial<Record<Lang, string>>>;
   /** Folder per language holding the word pieces its deep check's model reads (AgDR-0032), such as "/models/ar-pieces/". */
   readonly wordPieces?: Readonly<Partial<Record<Lang, string>>>;
+  /** Folder per language holding the words its checker's own list is missing (AgDR-0034), such as "/models/ar-words/". */
+  readonly moreWords?: Readonly<Partial<Record<Lang, string>>>;
 }
 
 /** Page → worker: check this text. `version` increases with every request. */
@@ -119,7 +121,7 @@ const isOptionalString = (value: unknown): boolean => value === undefined || typ
 const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
-/** An optional folder URL per language, as in `deepModels` and `wordPieces`. */
+/** An optional folder URL per language, as in `deepModels`, `wordPieces` and `moreWords`. */
 const isLangFolders = (value: unknown): boolean =>
   value === undefined ||
   (isObject(value) && Object.entries(value).every(([lang, url]) => isLang(lang) && typeof url === "string"));
@@ -135,7 +137,8 @@ export function isToWorker(value: unknown): value is ToWorker {
       typeof models["en"] === "string" &&
       isOptionalString(value["wasmPaths"]) &&
       isLangFolders(value["deepModels"]) &&
-      isLangFolders(value["wordPieces"])
+      isLangFolders(value["wordPieces"]) &&
+      isLangFolders(value["moreWords"])
     );
   }
   if (value["type"] === "check") {
