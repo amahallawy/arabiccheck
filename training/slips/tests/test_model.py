@@ -28,7 +28,7 @@ from train import (Batch, Settings, Sentences, batches, evaluate, lr_scale, shar
 
 BERT = Path(__file__).resolve().parents[2] / "deep-check" / ".cache" / "bert-mini-arabic"
 FEMININE = Path(__file__).resolve().parent / "feminine.json"
-TINY = Settings(steps=150, seed=1, workers=0, batch_words=160, held_out=32, warmup=15, checkpoint_every=1000)
+TINY = Settings(steps=200, seed=1, workers=0, batch_words=160, held_out=32, warmup=15, checkpoint_every=1000)
 
 
 def made_up_words(count: int, seed: int) -> list[str]:

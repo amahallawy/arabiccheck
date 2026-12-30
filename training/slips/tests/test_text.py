@@ -162,7 +162,7 @@ class PiecesTest(unittest.TestCase):
 class SlipTest(unittest.TestCase):
     def test_slips_follow_the_design(self):
         rng = random.Random(1)
-        word = "يستخدمون"
+        word = "يعرفون"  # no letter that sounds like another
         made = [slip(word, rng) for _ in range(20000)]
         self.assertTrue(all(len(s) == len(word) for s in made))
         changed = Counter(sum(a != b for a, b in zip(word, s)) for s in made)
@@ -174,7 +174,7 @@ class SlipTest(unittest.TestCase):
 
     def test_most_wrong_letters_have_the_same_shape(self):
         rng = random.Random(2)
-        word = "يستخدمون"
+        word = "يعرفون"  # no letter that sounds like another
         pairs = [(a, b) for _ in range(5000) for a, b in zip(word, slip(word, rng)) if a != b]
         same = sum(any(a in g and b in g for g in SHAPE_GROUPS) for a, b in pairs)
         # 90% by choice, plus the neighbouring keys that happen to share a shape
@@ -182,17 +182,41 @@ class SlipTest(unittest.TestCase):
 
     def test_a_letter_without_a_shape_group_gets_a_neighbouring_key(self):
         rng = random.Random(3)
-        self.assertEqual({slip("ك", rng) for _ in range(500)}, set("مطحجزظ"))
+        self.assertEqual({slip("ك", rng) for _ in range(500)}, set("مطحجزظق"))  # ق by ear
 
-    def test_dad_and_za_are_often_swapped_for_each_other_alone(self):
+    def test_letters_that_sound_alike_are_often_swapped(self):
         rng = random.Random(6)
-        for word, swapped in (("يضرب", "يظرب"), ("نظيف", "نضيف")):
-            share = sum(slip(word, rng) == swapped for _ in range(5000)) / 5000
-            self.assertAlmostEqual(share, 0.25, delta=0.03)
-        # One letter at a time, wherever it is.
-        made = {slip("ضضيض", rng) for _ in range(500)}
-        self.assertLessEqual({"ظضيض", "ضظيض", "ضضيظ"}, made)
-        self.assertNotIn("ظظيظ", made)
+        pairs = [
+            ("هاتف", "هاطف"), ("طريق", "تريق"), ("بريد", "بريض"), ("يضرب", "يظرب"), ("يضرب", "يدرب"),
+            ("نظيف", "نضيف"), ("نظيف", "نزيف"), ("يبذل", "يبزل"), ("جهاز", "جهاذ"), ("سمع", "صمع"),
+            ("بحث", "بحس"), ("رخيص", "رخيس"), ("قلب", "كلب"), ("كلب", "قلب"),
+        ]
+        for word, swapped in pairs:
+            with self.subTest(word=word, swapped=swapped):
+                share = sum(slip(word, rng) == swapped for _ in range(3000)) / 3000
+                self.assertGreater(share, 0.1)
+
+    def test_a_third_of_the_words_that_can_be_are_slipped_by_ear(self):
+        rng = random.Random(7)
+        # ل and م have no other shape, and no neighbour of theirs is ق, so ق comes only by ear.
+        share = sum("ق" in slip("ملك", rng) for _ in range(5000)) / 5000
+        self.assertAlmostEqual(share, 0.35, delta=0.03)
+
+    def test_sounds_that_only_mix_at_the_end_of_a_word_are_swapped_only_there(self):
+        rng = random.Random(8)
+        self.assertIn("شربة", {slip("شربت", rng) for _ in range(500)})
+        self.assertIn("حيات", {slip("حياة", rng) for _ in range(500)})
+        self.assertIn("مبنا", {slip("مبنى", rng) for _ in range(500)})
+        # At the start, ة comes only as ت's neighbour on the keyboard, so rarely.
+        share = sum(slip("تمر", rng).startswith("ة") for _ in range(5000)) / 5000
+        self.assertLess(share, 0.02)
+
+    def test_a_slip_by_ear_can_come_with_dropped_hamza_and_haa_for_taa_marbuta(self):
+        rng = random.Random(9)
+        made = Counter(slip("أسئلة", rng) for _ in range(5000))
+        self.assertGreater(made["اصيله"], 50)  # ص by ear, the rest as a careless writer types it
+        self.assertGreater(made["أصئلة"], made["اصيله"])
+        self.assertEqual(made["اسيله"], 0)  # never on its own: hamza is the fast check's
 
     def test_a_word_that_cannot_change_comes_back_unchanged(self):
         rng = random.Random(4)
