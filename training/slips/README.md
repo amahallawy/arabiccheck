@@ -51,8 +51,8 @@ that hold one, 35% are slipped this way instead:
 | `ق`, `ك` | `ك`, `ق` |
 | `ة`, `ت`, `ى` as the last letter | `ت`, `ة`, `ا` |
 
-One letter is swapped, or two in 10% of the words that have two. In 30% of these
-words the hamza (`أإآؤئ`) and the dots of `ة` are left out as well.
+One letter is swapped, or two in 10% of the words that have two or more. In 30% of
+these words the hamza (`أإآؤئ`) and the dots of `ة` are left out as well.
 
 Of the sentences, 25% get no slips. In 40% of them each word is slipped with a
 chance drawn between 2% and 15%, and in 35% between 15% and 50%.
