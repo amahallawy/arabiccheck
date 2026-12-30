@@ -36,7 +36,7 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  */
 export const SPELLER_ID = `arabiccheck-spell@3+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
-export const DEEP_ID = "arabiccheck-slips@4+model-arabiccheck-slips-2";
+export const DEEP_ID = "arabiccheck-slips@5+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */
@@ -46,8 +46,8 @@ export const PIECES_FILE = "vocab.txt";
  * web server sends such a file with `Content-Encoding: gzip`, and the browser would unpack it before the checker does.
  */
 export const MORE_WORDS_FILE = "words.gzip";
-/** The leads the typing-slips model suggests at, and drops a fast-check change at (chosen in AgDR-0035). */
-export const SLIPS_LEVELS: SlipsLevels = { realWord: 4, nonWord: 1, person: 4.5, block: 2 };
+/** The leads the typing-slips model suggests at, and drops a fast-check change at (chosen in AgDR-0036). */
+export const SLIPS_LEVELS: SlipsLevels = { realWord: 3.5, nonWord: 1.25, person: 4, block: 2 };
 
 /** Reads one file of the model's folder, such as "vocab.txt". */
 export type ReadFile = (file: string) => Promise<Uint8Array>;

@@ -532,6 +532,15 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(await pairs("سمعنا ضجيج السيارات في الشارع.")).toEqual([]);
   }, 60_000);
 
+  it("knows other letters that sound alike: finds what the fast check leaves, and drops none of its right fixes (AgDR-0036)", async () => {
+    const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement, s.checker === DEEP_ID]);
+    expect(await pairs("سقط القلم على الأرد أمام المعلم.")).toEqual([["الأرد", "الأرض", true]]);
+    expect(await pairs("قتب الطالب الدرس في دفتره.")).toEqual([["قتب", "كتب", true]]);
+    expect(await pairs("شربت كوبا من الشاي في المتبخ.")).toEqual([["المتبخ", "المطبخ", false]]);
+    expect(await pairs("اشترت أختي خاتما من الزهب.")).toEqual([["الزهب", "الذهب", false]]);
+    expect(await pairs("جلس القط الصغير قرب باب المطبخ.")).toEqual([]);
+  }, 60_000);
+
   it("knows words the vocabulary is missing: leaves them alone, and suggests them (AgDR-0034)", async () => {
     const { moreWordsBaseUrl: _, ...fewer } = folders();
     const without = await loadArabicChecker(fewer);

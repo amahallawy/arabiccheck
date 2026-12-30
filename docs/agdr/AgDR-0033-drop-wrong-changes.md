@@ -23,7 +23,8 @@ level or more. Only changes that keep the length can be weighed, and never:
   `ة`/`ه` and `ى`/`ي`, so for those the reason is this measurement, not the
   training;
 - changes that only swap `ض` and `ظ` (owner decision, AgDR-0031). No longer: the
-  model of AgDR-0035 has learned them.
+  model of AgDR-0035 has learned them. Other letters that sound alike had the
+  same problem, found and fixed in AgDR-0036.
 
 A word whose change was dropped gets no other suggestion.
 
