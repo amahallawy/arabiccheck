@@ -1,8 +1,8 @@
 """Sentences to the number arrays that training reads.
 
-    python encode.py <out.txt.gz>
+    python encode.py <text.txt.gz> [--out .cache/data]
 
-Writes to .cache/data/, replacing that folder only once every file is written (it refuses a folder
+Writes to the --out folder, replacing that folder only once every file is written (it refuses a folder
 that holds anything else):
 
 - corpus.npy: the word id of every token, sentence after sentence
@@ -108,8 +108,9 @@ def encode(source: Path, out: Path, vocab: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Encodes extract.py's sentences for training.")
     parser.add_argument("source", type=Path, help="the gzipped text that extract.py wrote")
+    parser.add_argument("--out", type=Path, default=DATA, help="the folder train.py reads as --data")
     args = parser.parse_args()
-    encode(args.source, DATA, VOCAB)
+    encode(args.source, args.out, VOCAB)
 
 
 if __name__ == "__main__":

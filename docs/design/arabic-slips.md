@@ -170,7 +170,8 @@ version passes, work stops and the owner is asked.
   training. A word whose change was blocked gets no other
   suggestion. A change that only swaps `ض` and `ظ` is never blocked either
   (owner decision, 2026-12-29; see
-  `docs/agdr/AgDR-0031-slips-model.md`).
+  `docs/agdr/AgDR-0031-slips-model.md`), until the model of
+  `docs/agdr/AgDR-0035-stronger-slips-model.md`, which learned that confusion.
 - **No repeated flashing:** fast-check underlines appear first, so a blocked
   one can show for a moment. Without more care it would come back after every
   pause in typing. So the checker remembers its results for recent sentences,

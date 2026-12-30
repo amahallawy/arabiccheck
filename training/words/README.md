@@ -13,7 +13,7 @@ lacks. The choices and the measurements are in
 | Size | 846,690 bytes; 3,882,901 unpacked |
 | SHA-256 | `566a12724d57da85a0d5a2ef4f225f9a1fd200bc09d1ddf69c0857c5f8376e35`; unpacked `a8495ce1054319ebd93384f7782d65a674412ea5835f5cfa703741874378cf45` |
 | Licence | **CC BY-SA 4.0**, because it is taken from Arabic Wikipedia. The code in this folder is MIT |
-| Source | The training text of the typing-slips model: 5,712,008 sentences, half of the article text of `arwiki-20261201-pages-articles.xml.bz2` (see `training/slips/README.md`). The pages kept for testing are not in it |
+| Source | The training text of the first typing-slips model: 5,712,008 sentences, half of the article text of `arwiki-20261201-pages-articles.xml.bz2` (see `training/slips/README.md` at `6887d51`). The pages kept for testing are not in it |
 | Never used | The owner's texts, QALB, news and UN text, `eval/sets` |
 
 **A word is in the list when all of these hold:**
@@ -37,7 +37,7 @@ lacks. The choices and the measurements are in
 ## Rebuilding it
 
 From the repository's root, with Python 3.11 and after steps 2 and 3 of
-`training/slips/README.md` and `npm run fetch-models`:
+`training/slips/README.md` at `6887d51` (half of the text) and `npm run fetch-models`:
 
 ```bash
 python training/words/build.py training/slips/.cache/wiki/half.txt.gz \

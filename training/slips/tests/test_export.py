@@ -27,6 +27,7 @@ A_BOUND = 0.03
 PADDING_BOUND = 1e-5
 ZERO_PIECE = 7  # its row of the word embeddings is all zero
 LAYER_MATRICES = ("query", "key", "value", "attended", "expand", "output")
+OTHERS = ("word_position", "spelling", "context", "spell_1", "spell_2", "decide_1", "decide_2")
 
 
 def inputs(rows: int = 3, words: int = 12) -> tuple[torch.Tensor, torch.Tensor]:
@@ -76,13 +77,13 @@ def int8_matrices(file: Path) -> dict[str, tuple[np.ndarray, np.ndarray]]:
 
 def rounded(model: Slips) -> Slips:
     """A copy whose word embeddings and layer matrices hold what int8 keeps of them."""
-    copy = Slips().eval()
-    copy.load_state_dict(model.state_dict())
+    copy = Slips.from_weights(model.state_dict()).eval()
     with torch.no_grad():
         matrices_by_row = [copy.piece_embedding.weight]
-        matrices_by_row += [getattr(layer, m).weight for layer in copy.layers for m in LAYER_MATRICES]
-        for weight in matrices_by_row:  # a row is a piece, or an output channel
-            scale = weight.abs().amax(1, keepdim=True).clamp(min=1e-12) / 127
+        matrices_by_row += [getattr(layer, m).weight for layer in (*copy.layers, *copy.added) for m in LAYER_MATRICES]
+        matrices_by_row += [copy.get_submodule(name).weight for name in OTHERS]
+        for weight in matrices_by_row:  # a row is a piece, a position or an output channel
+            scale = weight.abs().amax(tuple(range(1, weight.dim())), keepdim=True).clamp(min=1e-12) / 127
             weight.copy_((weight / scale).round() * scale)
     return copy
 
@@ -172,11 +173,14 @@ class ExportTest(unittest.TestCase):
         for precise in (False, True):
             np.testing.assert_allclose(run(self.a, *inputs(), precise=precise), expected, rtol=0, atol=1e-3)
 
-    def test_a_has_int8_word_embeddings_and_layer_matrices_and_nothing_else(self):
-        int8 = [t.shape for t in initializers(self.a) if t.dtype == np.int8 and t.ndim == 2]
+    def test_a_has_every_large_weight_in_int8(self):
+        int8 = [t.shape for t in initializers(self.a) if t.dtype == np.int8]
+        others = [(512, 256), (256, 256), (128, 256), *2 * [(128, 128, 3)], *2 * [(256, 256, 3)]]
         self.assertEqual(sorted(int8), sorted(
-            [(32_000, 256)] + 4 * (4 * [(256, 256)] + [(256, 1024), (1024, 256)])
+            [(32_000, 256), *others] + 4 * (4 * [(256, 256)] + [(256, 1024), (1024, 256)])
         ))
+        large = [t.shape for t in initializers(self.a) if t.dtype == np.float32 and t.size > 32_000]
+        self.assertEqual(large, [])
         scales = [t for t in initializers(self.a) if t.shape == (32_000, 1)]
         self.assertEqual([t.dtype for t in scales], [np.float32])  # one scale per row
         self.assertFalse([t for t in initializers(self.a) if t.dtype == np.float16])
@@ -193,6 +197,27 @@ class ExportTest(unittest.TestCase):
             self.assertEqual((values.dtype, values.shape, scale.shape), (np.int8, weight.T.shape, (weight.shape[0],)), name)
             np.testing.assert_allclose(scale, np.abs(weight).max(axis=1) / 127, rtol=1e-6, err_msg=name)
             self.assertTrue((np.abs(values * scale - weight.T) <= scale / 2 + 1e-6).all(), name)
+
+    def test_added_layers_are_exported_and_compressed_too(self):
+        torch.manual_seed(1)
+        grown = Slips.from_weights(self.model.state_dict(), added_layers=2).eval()
+        for layer in grown.added:
+            for module in (layer.attended, layer.output):
+                torch.nn.init.normal_(module.weight, std=0.05)
+        weights, full, small = (self.folder / f"grown.{name}" for name in ("pt", "full.onnx", "a.onnx"))
+        torch.save(grown.state_dict(), weights)
+        export(weights, "full", full)
+        export(weights, "A", small)
+        with torch.no_grad():
+            expected = grown(*inputs()).numpy()
+        np.testing.assert_allclose(run(full, *inputs()), expected, atol=1e-3)
+        self.assertFalse(np.allclose(expected, self.expected(), atol=1e-3))
+        with torch.no_grad():
+            expected = rounded(grown)(*inputs()).numpy()
+        np.testing.assert_allclose(run(small, *inputs()), expected, atol=1e-3)
+        self.assert_padding_changes_nothing(small)
+        self.assertEqual(sum(name.startswith("added.") for name, _ in matrices(grown)), 14)
+        self.assertLessEqual(small.stat().st_size, 14_600_000)
 
     def test_each_row_of_the_word_embeddings_has_its_own_scale(self):
         table = next(t for t in initializers(self.a) if t.shape == (32_000, 256))
@@ -219,7 +244,8 @@ class ExportTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "over the limit"):
             export(self.weights, "B", file, keep=[f"layers.{i}" for i in range(4)])
         self.assertEqual(int8_matrices(file), {})
-        np.testing.assert_allclose(run(file, *inputs()), self.expected(), atol=2e-2)
+        # The letter parts are still int8, so it is not as close as 16-bit alone.
+        np.testing.assert_allclose(np.exp(run(file, *inputs())), np.exp(self.expected()), atol=A_BOUND)
 
     def test_exporting_twice_gives_the_same_bytes(self):
         for first, method, keep in ((self.a, "A", []), (self.b, "B", ["layers.0"])):
@@ -251,6 +277,12 @@ class ExportTest(unittest.TestCase):
             main(["--list"])
         for name in sizes:
             self.assertIn(name, printed.getvalue())
+        self.assertNotIn("added.", printed.getvalue())
+        weights = self.folder / "listed.pt"
+        torch.save(Slips.from_weights(self.model.state_dict(), added_layers=1).state_dict(), weights)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            main([str(weights), "--list"])
+        self.assertIn("added.0.query", printed.getvalue())
 
     def test_wrong_options_stop_with_a_reason(self):
         out = str(self.folder / "no.onnx")

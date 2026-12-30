@@ -3,17 +3,18 @@
     python export.py <checkpoint or model.pt> --method full --out <file.onnx>
     python export.py <checkpoint or model.pt> --method A --out <file.onnx>
     python export.py <checkpoint or model.pt> --method B --keep layers.0 layers.2.expand --out <file.onnx>
-    python export.py --list
+    python export.py [checkpoint or model.pt] --list
 
 Inputs: letters [rows, words, 16] and pieces [rows, words, 5] int64. Output: logprobs
 [rows, words, 16, 37] float32 (see Slips.forward). The word-prediction part is not in the file.
 
 - full: every weight in 32-bit, as trained.
-- A: the word embeddings int8 with one scale per row, the four layers' matrices int8 with one scale
-  per output channel, everything else 32-bit. Only weights are int8: they are turned back into 32-bit
-  in the graph, so padding and the other sentences in a batch change no answer.
+- A: the word embeddings and the word positions int8 with one scale per row, the matrices of the layers
+  and of the letter parts int8 with one scale per output channel, the small rest 32-bit. Only weights are
+  int8: they are turned back into 32-bit in the graph, so padding and the other sentences in a batch
+  change no answer.
 - B: as A, but the matrices named by --keep are stored in 16-bit and computed in 32-bit.
-  --list prints the names.
+  --list prints the names; give it the checkpoint to see its added layers.
 - C is not an export: it is a checkpoint trained with int8 rounding, exported with --method A.
 
 A compressed file over 15,500,000 bytes is written, and the command exits with an error.
@@ -40,38 +41,48 @@ OPSET = 17
 IR_VERSION = 9  # what onnxruntime-web reads
 _EMBEDDING = "piece_embedding.weight"
 _LAYER_MATRICES = ("query", "key", "value", "attended", "expand", "output")
+# The other weights worth compressing, and the axis that has one scale per index.
+_LETTER_MATRICES = ("spelling",)
+_KEPT_NAMES = {  # these keep their name in the graph: a table read by row, a matrix [out, in] and convolutions [out, in, width]
+    "word_position.weight": 0,
+    "context.weight": 0,
+    "spell_1.weight": 0,
+    "spell_2.weight": 0,
+    "decide_1.weight": 0,
+    "decide_2.weight": 0,
+}
 
 
-def matrices() -> list[tuple[str, int]]:
+def matrices(model: Slips | None = None) -> list[tuple[str, int]]:
     """The names --keep takes, each with its number of weights: every layer, then its matrices."""
     found = []
-    with torch.device("meta"):  # only the shapes are needed
-        layers = Slips().layers
-    for i, layer in enumerate(layers):
-        sizes = [(f"layers.{i}.{m}", getattr(layer, m).weight.numel()) for m in _LAYER_MATRICES]
-        found += [(f"layers.{i}", sum(size for _, size in sizes)), *sizes]
+    if model is None:
+        with torch.device("meta"):  # only the shapes are needed
+            model = Slips()
+    for group in ("layers", "added"):
+        for i, layer in enumerate(getattr(model, group)):
+            sizes = [(f"{group}.{i}.{m}", getattr(layer, m).weight.numel()) for m in _LAYER_MATRICES]
+            found += [(f"{group}.{i}", sum(size for _, size in sizes)), *sizes]
     return found
 
 
-def _matrix_names() -> list[str]:
-    return [name for name, _ in matrices() if name.count(".") == 2]  # without the whole layers
+def _matrix_names(model: Slips) -> list[str]:
+    return [name for name, _ in matrices(model) if name.count(".") == 2]  # without the whole layers
 
 
-def _expand(keep: Sequence[str]) -> set[str]:
+def _expand(keep: Sequence[str], model: Slips) -> set[str]:
     """The matrices that the names stand for. A layer's name stands for all of its matrices."""
-    listed = {name for name, _ in matrices()}
+    listed = {name for name, _ in matrices(model)}
     unknown = [k for k in keep if k not in listed]
     if unknown:
         sys.exit(f"--keep: unknown name {', '.join(unknown)} (python export.py --list shows the names)")
-    return {name for name in _matrix_names() for k in keep if name == k or name.startswith(f"{k}.")}
+    return {name for name in _matrix_names(model) for k in keep if name == k or name.startswith(f"{k}.")}
 
 
 def _load(path: Path) -> Slips:
     """The network of a training checkpoint, or of the model.pt a finished run writes."""
     state = torch.load(path, map_location="cpu", weights_only=True)
-    model = Slips()
-    model.load_state_dict(state.get("model", state))
-    return model.eval()
+    return Slips.from_weights(state.get("model", state)).eval()
 
 
 def _trace(model: Slips) -> onnx.ModelProto:
@@ -91,9 +102,10 @@ def _trace(model: Slips) -> onnx.ModelProto:
 
 
 def _matmul(graph: onnx.GraphProto, matrix: str) -> onnx.NodeProto:
-    """The MatMul of a layer's matrix, such as layers.0.query."""
-    layer, index, module = matrix.split(".")
-    (node,) = [n for n in graph.node if n.name == f"/{layer}.{index}/{module}/MatMul"]
+    """The MatMul of a matrix, such as layers.0.query or spelling."""
+    *layer, module = matrix.split(".")
+    path = "/".join([".".join(layer), module] if layer else [module])
+    (node,) = [n for n in graph.node if n.name == f"/{path}/MatMul"]
     return node
 
 
@@ -102,7 +114,7 @@ def _initializer(graph: onnx.GraphProto, name: str) -> onnx.TensorProto:
     return found
 
 
-def _scales(table: np.ndarray, axis: int) -> tuple[np.ndarray, np.ndarray]:
+def _scales(table: np.ndarray, axis: int | tuple[int, ...]) -> tuple[np.ndarray, np.ndarray]:
     """The table in int8 and its scales, symmetric: each slice along `axis` has its largest absolute
     value at 127. The scales keep `axis` as a dimension of 1."""
     scale = (np.maximum(np.abs(table).max(axis=axis, keepdims=True), 1e-12) / 127).astype(np.float32)
@@ -110,7 +122,7 @@ def _scales(table: np.ndarray, axis: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _store_matrix(graph: onnx.GraphProto, matrix: str, bits: int) -> None:
-    """Stores a layer's matrix in int8 or in 16-bit and turns it back into 32-bit where it is used.
+    """Stores a matrix in int8 or in 16-bit and turns it back into 32-bit where it is used.
 
     int8 is cast and multiplied by its scales, not read through DequantizeLinear: ONNX Runtime 1.32
     fuses that with the MatMul into an operator that quantizes the activations too, and crashes
@@ -136,6 +148,19 @@ def _store_matrix(graph: onnx.GraphProto, matrix: str, bits: int) -> None:
     at = list(graph.node).index(node)
     for offset, new in enumerate(unfold):
         graph.node.insert(at + offset, new)
+
+
+def _store_kept_name(graph: onnx.GraphProto, name: str, axis: int) -> None:
+    """Stores a weight in int8, one scale per index of `axis`, and turns it back where it is first read."""
+    weight = _initializer(graph, name)
+    table = numpy_helper.to_array(weight)
+    int8, scale = _scales(table, axis=tuple(i for i in range(table.ndim) if i != axis))
+    graph.initializer.remove(weight)
+    graph.initializer.extend([numpy_helper.from_array(int8, f"{name}.int8"), numpy_helper.from_array(scale, f"{name}.scale")])
+    readers = [n for n in graph.node if name in n.input]
+    at = min(list(graph.node).index(n) for n in readers)
+    graph.node.insert(at, helper.make_node("Cast", [f"{name}.int8"], [f"{name}.cast"], f"{name}/Cast", to=TensorProto.FLOAT))
+    graph.node.insert(at + 1, helper.make_node("Mul", [f"{name}.cast", f"{name}.scale"], [name], f"{name}/Mul"))
 
 
 def _quantize_embedding(graph: onnx.GraphProto) -> None:
@@ -168,11 +193,14 @@ def export(checkpoint: Path, method: str, out: Path, keep: Sequence[str] = ()) -
         sys.exit(f"unknown method {method}")
     if (method == "B") != bool(keep):
         sys.exit("--keep names the matrices that B stores in 16-bit: give it with --method B, and only then")
-    kept = _expand(keep)
-    model = _trace(_load(checkpoint))
+    network = _load(checkpoint)
+    kept = _expand(keep, network)
+    model = _trace(network)
     if method != "full":
-        for name in _matrix_names():
+        for name in (*_matrix_names(network), *_LETTER_MATRICES):
             _store_matrix(model.graph, name, 16 if name in kept else 8)
+        for name, axis in _KEPT_NAMES.items():
+            _store_kept_name(model.graph, name, axis)
         _quantize_embedding(model.graph)
 
     model.ir_version = IR_VERSION
@@ -194,7 +222,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.list:
         print("name                  weights  MB more in 16-bit than in int8")
-        for name, size in matrices():
+        for name, size in matrices(_load(args.checkpoint) if args.checkpoint else None):
             print(f"{name:20} {size:>9,}  {size / 1e6:.2f}")
         return
     if args.checkpoint is None or args.method is None or args.out is None:

@@ -184,6 +184,16 @@ class SlipTest(unittest.TestCase):
         rng = random.Random(3)
         self.assertEqual({slip("ك", rng) for _ in range(500)}, set("مطحجزظ"))
 
+    def test_dad_and_za_are_often_swapped_for_each_other_alone(self):
+        rng = random.Random(6)
+        for word, swapped in (("يضرب", "يظرب"), ("نظيف", "نضيف")):
+            share = sum(slip(word, rng) == swapped for _ in range(5000)) / 5000
+            self.assertAlmostEqual(share, 0.25, delta=0.03)
+        # One letter at a time, wherever it is.
+        made = {slip("ضضيض", rng) for _ in range(500)}
+        self.assertLessEqual({"ظضيض", "ضظيض", "ضضيظ"}, made)
+        self.assertNotIn("ظظيظ", made)
+
     def test_a_word_that_cannot_change_comes_back_unchanged(self):
         rng = random.Random(4)
         for word in ("أإآ", "PDF", ""):

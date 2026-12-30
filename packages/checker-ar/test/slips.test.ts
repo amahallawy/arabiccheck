@@ -105,10 +105,11 @@ describe("canBlock", () => {
   it("weighs a change of letters that keeps the length", () => {
     expect(canBlock(one("كارفور"), "كالفور")).toBe(true);
     expect(canBlock(one("الفوائض"), "الفوائد")).toBe(true);
+    expect(canBlock(one("ضل"), "ظل")).toBe(true);
   });
 
-  it("never weighs hamza, ة/ه, ى/ي or ض/ظ alone, another length, or a word with marks", () => {
-    const cases = [["ألان", "الآن"], ["وان", "وأن"], ["جنية", "جنيه"], ["مبني", "مبنى"], ["سئل", "سأل"], ["ضل", "ظل"], ["هوا", "هو"], ["قلبٌ", "كلب"]];
+  it("never weighs hamza, ة/ه or ى/ي alone, another length, or a word with marks", () => {
+    const cases = [["ألان", "الآن"], ["وان", "وأن"], ["جنية", "جنيه"], ["مبني", "مبنى"], ["سئل", "سأل"], ["هوا", "هو"], ["قلبٌ", "كلب"]];
     for (const [typed, replacement] of cases) expect(canBlock(one(typed!), replacement!), typed).toBe(false);
   });
 
