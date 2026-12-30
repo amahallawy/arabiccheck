@@ -111,5 +111,6 @@ near the target for 0.2.0 only, so they are asked again before 0.3.0.
   published, for the versions that use it.
 - The feminine forms the owner confirmed stay unflagged.
 - Other letters that sound alike (`ت`/`ط`, `س`/`ص`, `ذ`/`ز`) are still not
-  trained. They can be added the same way.
+  trained. They can be added the same way. Later found: this model also drops
+  most of the fast check's right fixes of them. AgDR-0036 trains them.
 - A new model means new levels and a new fresh sample, as before.

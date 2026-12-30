@@ -41,6 +41,15 @@ learned the mix-up of `ض` and `ظ`: with one such letter swapped in a sentence,
 it now fixes 94 of 100 instead of 82. The checkers use about 20 MB more memory,
 around 300 MB in all. (#87)
 
+### Arabic: letters that sound alike
+
+The checker now catches words spelled by ear: `ت`/`ط`, `د`/`ض`, `ض`/`ظ`,
+`ذ`/`ز`, `س`/`ص`/`ث` and `ق`/`ك`, such as `المتبخ` for `المطبخ`. With one such letter
+wrong in a sentence, it now fixes 89 of 100; the quick check alone fixes 66. When
+the same word also misses its hamza or has `ه` for `ة`, it gets the whole word
+right in 65 of 100, and often fixes only the letter in the others. Correct news
+and UN text gets about as many wrong suggestions as before. (#89)
+
 ### Underlines no longer blink while you type
 
 A sentence you haven't changed keeps its Arabic underlines. Before, some of them

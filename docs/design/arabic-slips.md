@@ -113,7 +113,8 @@ choice of A over B, C and D is Claude's proposal.
   115 million words.
 - **Slips:** 1 to 3 letters per word (62%, 33%, 5%). Of these, 90% are the
   same shape with other dots, the rest a neighbouring key. They follow
-  general letter groups, never the owner's texts.
+  general letter groups, never the owner's texts. Later models also swap
+  letters that sound alike (AgDR-0035, AgDR-0036).
 - **Run:** about 63,000 steps, about 2.5 hours on the owner's graphics card.
   The length is set in steps, not minutes, with a fixed seed, so it can be
   repeated.

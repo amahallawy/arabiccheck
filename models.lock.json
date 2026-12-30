@@ -90,15 +90,15 @@
       "id": "ar-slips",
       "package": "@arabiccheck/checker-ar deep check (AgDR-0032): the typing-slips model, trained by ArabicCheck with training/slips/",
       "source": "https://github.com/amahallawy/arabiccheck",
-      "revision": "b840c802d45ec68da2f10d3a1956da793c0968d3",
-      "tag": "model-arabiccheck-slips-2",
+      "revision": "7e854dc031f39d08bd5649d207e0740bd6f7fb1b",
+      "tag": "model-arabiccheck-slips-3",
       "license": "CC-BY-SA-4.0",
       "files": [
         {
           "name": "slips-int8.onnx",
-          "url": "https://github.com/amahallawy/arabiccheck/releases/download/model-arabiccheck-slips-2/slips-int8.onnx",
+          "url": "https://github.com/amahallawy/arabiccheck/releases/download/model-arabiccheck-slips-3/slips-int8.onnx",
           "size": 14068071,
-          "sha256": "d306e776845cb481964cadb7757727188a6e4f86d6ca62d3285be80db2fff23c"
+          "sha256": "3095e298ad47bb2e466bf112a8e2fc8f63d889919a0834ed469bb11135c46c5d"
         }
       ]
     },

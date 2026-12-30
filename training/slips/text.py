@@ -157,10 +157,20 @@ _SHAPE_GROUPS = ["بتثنيى", "جحخ", "دذ", "رز", "سش", "صض", "طظ
 _SAME_SHAPE = {c: [other for other in group if other != c] for group in _SHAPE_GROUPS for c in group}
 _SHAPE_SHARE = 0.9
 
-# Two letters many writers mix up because they sound alike to them. A slipped word that has one gets just that
-# swap this often: a share of all slips would leave it too rare to learn, since few words have either letter.
-_SOUND_SWAPS = {"ض": "ظ", "ظ": "ض"}
-_SOUND_SHARE = 0.25
+# Letters many writers mix up because they sound alike to them: what may be typed for each. These get a share of
+# their own of the slipped words that have one, since swaps by shape would never make them.
+_SOUND_SWAPS = {
+    "ت": "ط", "ط": "ت", "د": "ض", "ض": "ظد", "ظ": "ضز", "ذ": "ز", "ز": "ذ",
+    "س": "صث", "ص": "س", "ث": "س", "ق": "ك", "ك": "ق",
+}
+_END_SOUND_SWAPS = {"ة": "ت", "ت": "ة", "ى": "ا"}  # alike only as a word's last letter
+_SOUND_SHARE = 0.35
+_TWO_SOUNDS_SHARE = 0.1  # of those, two letters are swapped if there are two
+
+# Who spells by ear often also leaves out hamza and the dots of a final ة. Only ever along with a swap by ear:
+# hamza alone is the fast check's.
+_CARELESS_SHARE = 0.3
+_CARELESS = str.maketrans("أإآؤئة", "اااويه")
 
 # The three letter rows of an Arabic keyboard. _GAP holds the place of a key that types two letters.
 _GAP = "\0"
@@ -186,17 +196,26 @@ def _neighbour_keys() -> dict[str, list[str]]:
 _NEIGHBOURS = _neighbour_keys()
 
 
+def _slip_by_ear(word: str, sounds: dict[int, str], rng: random.Random) -> str:
+    """The word with one or two letters typed as they sound. `sounds` is what each position may become."""
+    count = 2 if len(sounds) > 1 and rng.random() < _TWO_SOUNDS_SHARE else 1
+    swapped = {i: rng.choice(sounds[i]) for i in rng.sample(sorted(sounds), count)}
+    careless = rng.random() < _CARELESS_SHARE
+    return "".join(swapped.get(i) or (c.translate(_CARELESS) if careless else c) for i, c in enumerate(word))
+
+
 def slip(word: str, rng: random.Random) -> str:
     """The word with 1 to 3 wrong letters and the same length.
 
     Mostly a letter of the same shape with other dots, else a neighbouring key. No letter is changed
-    twice. A word with ض or ظ sometimes gets the other of the two instead. Returns the word unchanged
-    when no letter can be changed (callers must handle that).
+    twice. A word with letters that sound like others is often slipped by ear instead. Returns the word
+    unchanged when no letter can be changed (callers must handle that).
     """
-    sounds = [i for i, c in enumerate(word) if c in _SOUND_SWAPS]
+    sounds = {i: _SOUND_SWAPS[c] for i, c in enumerate(word) if c in _SOUND_SWAPS}
+    if word and word[-1] in _END_SOUND_SWAPS:
+        sounds[len(word) - 1] = sounds.get(len(word) - 1, "") + _END_SOUND_SWAPS[word[-1]]
     if sounds and rng.random() < _SOUND_SHARE:
-        i = rng.choice(sounds)
-        return word[:i] + _SOUND_SWAPS[word[i]] + word[i + 1 :]
+        return _slip_by_ear(word, sounds, rng)
     count = rng.choices((1, 2, 3), weights=(62, 33, 5))[0]
     letters = list(word)
     untouched = set(range(len(word)))

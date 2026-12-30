@@ -143,7 +143,7 @@ OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 --------------------------------------------------------------------------------
 ArabicCheck's typing-slips model: the Arabic deep check
 --------------------------------------------------------------------------------
-Source:    https://github.com/amahallawy/arabiccheck, release model-arabiccheck-slips-2
+Source:    https://github.com/amahallawy/arabiccheck, release model-arabiccheck-slips-3
 Licence:   Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0),
            https://creativecommons.org/licenses/by-sa/4.0/. It learns from text by the
            contributors to Arabic Wikipedia (https://ar.wikipedia.org/); each
