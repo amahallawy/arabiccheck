@@ -3,17 +3,18 @@
     python export.py <checkpoint or model.pt> --method full --out <file.onnx>
     python export.py <checkpoint or model.pt> --method A --out <file.onnx>
     python export.py <checkpoint or model.pt> --method B --keep layers.0 layers.2.expand --out <file.onnx>
-    python export.py --list
+    python export.py [checkpoint or model.pt] --list
 
 Inputs: letters [rows, words, 16] and pieces [rows, words, 5] int64. Output: logprobs
 [rows, words, 16, 37] float32 (see Slips.forward). The word-prediction part is not in the file.
 
 - full: every weight in 32-bit, as trained.
 - A: the word embeddings and the word positions int8 with one scale per row, the matrices of the layers
-  and of the letter parts int8 with one scale per output channel, the small rest 32-bit. Only weights are int8: they are turned back into 32-bit
-  in the graph, so padding and the other sentences in a batch change no answer.
+  and of the letter parts int8 with one scale per output channel, the small rest 32-bit. Only weights are
+  int8: they are turned back into 32-bit in the graph, so padding and the other sentences in a batch
+  change no answer.
 - B: as A, but the matrices named by --keep are stored in 16-bit and computed in 32-bit.
-  --list prints the names.
+  --list prints the names; give it the checkpoint to see its added layers.
 - C is not an export: it is a checkpoint trained with int8 rounding, exported with --method A.
 
 A compressed file over 15,500,000 bytes is written, and the command exits with an error.
@@ -221,7 +222,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.list:
         print("name                  weights  MB more in 16-bit than in int8")
-        for name, size in matrices():
+        for name, size in matrices(_load(args.checkpoint) if args.checkpoint else None):
             print(f"{name:20} {size:>9,}  {size / 1e6:.2f}")
         return
     if args.checkpoint is None or args.method is None or args.out is None:

@@ -41,9 +41,9 @@ UN text that earlier work had used up:
 | Level | Was | Now | Why |
 |---|---|---|---|
 | Real word | 4 | 4 | At 3.5 it fixes 4 more on `ar-owner-1000` but flags a correct word in `ar-confusables` |
-| Not a word | 2 | 1 | 6 more fixes on `ar-owner-1000`, 4 on `ar-owner-text` and 2 on `ar-errors`, for one more false alarm and two more wrong fixes in the news and UN text. At 0.5 it adds as many wrong fixes as right ones |
+| Not a word | 2 | 1 | 6 more fixes on `ar-owner-1000`, 4 on `ar-owner-text` and 2 on `ar-errors`, for 3 more wrong fixes on `ar-owner-text`. In the news and UN text: 5 more fixes, 3 more false alarms and 2 more wrong fixes. At 0.5 it adds as many wrong fixes as right ones |
 | Verb person | 4.5 | 4.5 | 4 and 5 are within one or two fixes |
-| Block | 3 | 2 | Drops two more false alarms and a wrong fix, and loses no right one |
+| Block | 3 | 2 | Drops three more false alarms and a wrong fix, and loses no right one |
 
 ### The `ض`/`ظ` exemption goes
 
@@ -72,7 +72,9 @@ In the real checker (`npm run eval`, one case at a time):
 
 The levels were chosen on these sets, so the gains are somewhat flattering. In
 the relaxed setting `ar-errors` shows one false alarm: `نقى` becomes `وفي`. The
-strict run counts the same change as a wrong fix.
+strict run counts the same change as a wrong fix, and the first model made it
+too. Relaxed precision there is 93.9% (62 of 66), because relaxed does not count
+the listed fixes. The 95% limit of #87 is read as the strict figure.
 
 **Fresh news and UN text**, from 56 places not used before, drawn before
 training ended and run once with the settings fixed:
@@ -82,10 +84,12 @@ training ended and run once with the settings fixed:
 | Before | 26 | 0.48 |
 | **Now** | **24** | **0.44** (limit 1) |
 
-It dropped 5 and added 3; 21 are in both. That difference is too small to call
-an improvement. On the used-up text, at the old levels, it added about 21 and
-dropped 13. **Claude judged these changes, not a native reader.** Counting the
-doubtful ones gives 26, or 0.48.
+It dropped 5 and added 3; 21 are in both. On the used-up 164,500 words, at the
+levels above, it dropped 13 and added 21, about 0.05 more per 1,000. Together
+that is 18 dropped and 24 added in 218,000 words: **about as many as before, not
+fewer.** Claude judged these changes, not a native reader. The independent
+review, also by Claude, agreed with 24; counting every doubtful one gives 27, or
+0.50.
 
 **Size, memory and time:**
 

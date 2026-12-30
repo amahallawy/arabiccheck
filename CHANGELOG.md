@@ -35,11 +35,11 @@ mistakes fixed went from 72% to 74%. (#85)
 ### Arabic: more typing slips caught, and `ض`/`ظ` mix-ups
 
 The model that finds wrong letters has learned from twice as much text. In our
-1,000-word test story it now fixes 77% of the mistakes, up from 74%, and correct
-news and UN text gets no more wrong suggestions than before. It has also learned
-the mix-up of `ض` and `ظ`: with one such letter swapped in a sentence, it now
-finds 94 of 100 instead of 82. The checkers use about 20 MB more memory, around
-300 MB in all. (#87)
+1,000-word test story it now fixes 77% of the mistakes, up from 74%, with about
+as many wrong suggestions as before in correct news and UN text. It has also
+learned the mix-up of `ض` and `ظ`: with one such letter swapped in a sentence,
+it now fixes 94 of 100 instead of 82. The checkers use about 20 MB more memory,
+around 300 MB in all. (#87)
 
 ### Underlines no longer blink while you type
 

@@ -277,6 +277,12 @@ class ExportTest(unittest.TestCase):
             main(["--list"])
         for name in sizes:
             self.assertIn(name, printed.getvalue())
+        self.assertNotIn("added.", printed.getvalue())
+        weights = self.folder / "listed.pt"
+        torch.save(Slips.from_weights(self.model.state_dict(), added_layers=1).state_dict(), weights)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            main([str(weights), "--list"])
+        self.assertIn("added.0.query", printed.getvalue())
 
     def test_wrong_options_stop_with_a_reason(self):
         out = str(self.folder / "no.onnx")

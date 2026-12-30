@@ -414,8 +414,8 @@ class CheckpointTest(unittest.TestCase):
         self.assertEqual(rates, [1.5e-4, 5e-4, 3e-4])
         fresh = train_module._rate_groups(Slips(), started=False)
         self.assertEqual([group["peak"] for group in fresh], [3e-4, 1e-3])
-        for net, groups in ((model, train_module._rate_groups(model, True)),):
-            self.assertEqual(sum(len(g["params"]) for g in groups), len(list(net.parameters())))
+        trained = [id(p) for group in train_module._rate_groups(model, started=True) for p in group["params"]]
+        self.assertEqual(sorted(trained), sorted(id(p) for p in model.parameters()))
 
     def test_a_loss_that_is_not_a_number_stops_the_run(self):
         self.run_training(stop_at=2)

@@ -113,8 +113,8 @@ asked before 0.3.0 is released.
   swapped letter, or words joined or split.
 - **Hamza is not trained.** Hamza mistakes are left to the fast check.
 - **Proper names** can be turned into dictionary words. In news text, the
-  model offered `للفوارق` for `للقوازق` (the Cossacks). Nothing stops another
-  name.
+  model offers `قرصان` (pirate) for the name `قرضاي`, and `للفوارق` for
+  `للقوازق` (the Cossacks). Nothing stops another name.
 - **A rarer correct word** can be turned into a commoner one. At the chosen
   levels it offered `هواء` for `خواء` in news text.
 - **Only words of 2 to 16 Arabic letters** are checked, and only against
@@ -127,7 +127,12 @@ in a virtual environment that has `requirements.txt` (install PyTorch from its
 CUDA index first, as that file says). The fast check and the dictionary also
 need `npm ci`, `npm run build` and `npm run fetch-models`.
 
-Steps 1 to 5 work from a clone. Step 6 also reads news and UN text and hand
+**Train the first model first.** Step 4 starts from its weights, which are not
+published. Check out `6887d51` and follow this file there, up to its step 4: the
+code since then also makes `ض`/`ظ` slips, which the first model never saw. Its
+run ends up in `training/slips/.cache/run1`.
+
+Steps 1 to 5 then work from a clone. Step 6 also reads news and UN text and hand
 labels that are not committed. Without them, make empty ones first (this keeps
 any files already there):
 
@@ -179,8 +184,7 @@ a little from the checker's.
 
 What a rebuild does not give back:
 
-- **The first model's weights,** which step 4 starts from. They are not
-  published. Train them first from this folder and its card at `6887d51`.
+- **The first model's exact weights,** which step 4 starts from.
 - **A resumed run.** `--resume` carries on a stopped run, but draws new batches
   after the checkpoint. Only an uninterrupted run can be repeated closely; the
   measured model came from one.
