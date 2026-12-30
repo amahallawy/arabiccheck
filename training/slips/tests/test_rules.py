@@ -104,12 +104,8 @@ class BlockingTest(unittest.TestCase):
     def test_a_hamza_change_with_another_letter_change_is_blocked(self):
         self.assertTrue(blocks("اتخاد", "إتخاذ", probs(likely="اتخاد", by=22), LEVELS))
 
-    def test_a_swap_of_dad_and_za_is_never_blocked(self):
-        for typed, replacement in [("ظغط", "ضغط"), ("ضلام", "ظلام"), ("الظوظاء", "الضوضاء"), ("ضفيرة", "ظفيرة")]:
-            self.assertFalse(blocks(typed, replacement, probs(likely=typed, by=1000), LEVELS), typed)
-
-    def test_a_swap_of_dad_and_za_with_another_change_is_blocked(self):
-        for typed, replacement in [("ضلاب", "ظلام"), ("انضر", "أنظر"), ("ضهيره", "ظهيرة")]:
+    def test_a_swap_of_dad_and_za_is_blocked_like_any_other(self):
+        for typed, replacement in [("ضفيرة", "ظفيرة"), ("ضلاب", "ظلام"), ("انضر", "أنظر"), ("ضهيره", "ظهيرة")]:
             self.assertTrue(blocks(typed, replacement, probs(likely=typed, by=22), LEVELS), typed)
 
     def test_words_the_model_cannot_read_are_never_blocked(self):

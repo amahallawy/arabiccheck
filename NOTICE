@@ -143,7 +143,7 @@ OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 --------------------------------------------------------------------------------
 ArabicCheck's typing-slips model: the Arabic deep check
 --------------------------------------------------------------------------------
-Source:    https://github.com/amahallawy/arabiccheck, release model-arabiccheck-slips-1
+Source:    https://github.com/amahallawy/arabiccheck, release model-arabiccheck-slips-2
 Licence:   Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0),
            https://creativecommons.org/licenses/by-sa/4.0/. It learns from text by the
            contributors to Arabic Wikipedia (https://ar.wikipedia.org/); each
@@ -153,7 +153,7 @@ Files:     slips-int8.onnx, trained by ArabicCheck with training/slips/. Data ca
 Built on:  asafaya/bert-mini-arabic at revision
            aa66a0dafdb30f08882b4f0603a81c74af3d7ba1, MIT, Copyright (c) 2020 Ali
            Safaya
-Training:  half of the article text of arwiki-20261201-pages-articles.xml.bz2
+Training:  the article text of arwiki-20261201-pages-articles.xml.bz2
            (https://dumps.wikimedia.org/arwiki/), with made-up typing slips
 Served at: /models/ar-slips/
 

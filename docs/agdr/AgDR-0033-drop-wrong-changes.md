@@ -22,7 +22,8 @@ level or more. Only changes that keep the length can be weighed, and never:
   to it as 9 wrong ones. Its training held no swaps of hamza forms. It did hold
   `ة`/`ه` and `ى`/`ي`, so for those the reason is this measurement, not the
   training;
-- changes that only swap `ض` and `ظ` (owner decision, AgDR-0031).
+- changes that only swap `ض` and `ظ` (owner decision, AgDR-0031). No longer: the
+  model of AgDR-0035 has learned them.
 
 A word whose change was dropped gets no other suggestion.
 

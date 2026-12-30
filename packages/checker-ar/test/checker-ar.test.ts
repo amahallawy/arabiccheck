@@ -524,6 +524,14 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(typed(await checker.check(longer))).not.toContain("كارفور");
   }, 60_000);
 
+  it("knows ض from ظ: finds what the fast check leaves, and drops none of its right fixes (AgDR-0035)", async () => {
+    const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement, s.checker === DEEP_ID]);
+    expect(await pairs("جلسنا في الضل تحت الشجرة الكبيرة.")).toEqual([["الضل", "الظل", true]]);
+    expect(await pairs("هطل المطر على الأرظ طوال الليل.")).toEqual([["الأرظ", "الأرض", false]]);
+    expect(await pairs("ارتفع ظغط الماء في الأنابيب.")).toEqual([["ظغط", "ضغط", false]]);
+    expect(await pairs("سمعنا ضجيج السيارات في الشارع.")).toEqual([]);
+  }, 60_000);
+
   it("knows words the vocabulary is missing: leaves them alone, and suggests them (AgDR-0034)", async () => {
     const { moreWordsBaseUrl: _, ...fewer } = folders();
     const without = await loadArabicChecker(fewer);

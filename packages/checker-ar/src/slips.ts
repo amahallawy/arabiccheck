@@ -186,18 +186,16 @@ const VARIANTS: ReadonlyMap<string, string> = new Map([
 ]);
 const isVariant = (a: string, b: string): boolean =>
   (HAMZA_LETTERS.has(a) && HAMZA_LETTERS.has(b)) || (VARIANTS.get(a) ?? a) === (VARIANTS.get(b) ?? b);
-const isDadZa = (a: string, b: string): boolean => a === b || (a === "ض" && b === "ظ") || (a === "ظ" && b === "ض");
 
 /**
  * Whether the model may drop the fast check's change of a token: only a change of letters that keeps the length.
- * Changes of hamza, ة/ه or ى/ي alone never, nor of ض and ظ alone: the model prefers the typed word there even when
- * it is wrong (measured, AgDR-0033).
+ * Changes of hamza, ة/ه or ى/ي alone never: the model prefers the typed word there even when it is wrong (measured,
+ * AgDR-0033).
  */
 export function canBlock(token: Token, replacement: string): boolean {
   const { typed, word } = token;
   if (!isCheckable(token) || typed !== word || replacement.length !== word.length || !isArabic(replacement)) return false;
-  const letters = [...word];
-  return !letters.every((c, i) => isVariant(c, replacement[i]!)) && !letters.every((c, i) => isDadZa(c, replacement[i]!));
+  return ![...word].every((c, i) => isVariant(c, replacement[i]!));
 }
 
 /** A map that forgets what was used longest ago. */
