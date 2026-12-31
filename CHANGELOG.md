@@ -55,6 +55,11 @@ news and UN text gets about as many wrong suggestions as before. (#89, #91)
 A sentence you haven't changed keeps its Arabic underlines. Before, some of them
 went away and came back after each pause. (#81)
 
+### Less memory
+
+The checker takes about 55 MB less memory while it runs: roughly 255 MB, down
+from 310. It finds the same mistakes, at about the same speed. (#93)
+
 ## [0.2.0] — 2026-12-29
 
 M1: the first release of the browser extension, for Chrome, Edge and Firefox

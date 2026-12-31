@@ -67,6 +67,24 @@ describe("readWordList", () => {
     expect(words.id("كتابي")).toBeUndefined();
     expect(readWordList("من\nفي\nمن", Uint8Array.from([1, 1, 1])).id("من")).toBe(2); // the last copy, as tinyfix-ar keeps it
   });
+
+  it("ranks a repeated entry by its first valid line", () => {
+    expect(readWordList("من\nفي\nمن\nمن", Uint8Array.from([0, 1, 1, 1])).rank("من")).toBe(3);
+  });
+
+  it("finds whole entries only: no part of one, no two at once, and no empty line", () => {
+    const some = readWordList("كتاب\n\nقلم", new Uint8Array(3).fill(1));
+    for (const word of ["كتا", "تاب", "كتابا", "كتاب\n", "\nقلم", ""]) expect(some.id(word)).toBeUndefined();
+    expect(some.rank("قلم")).toBe(3);
+    expect(readWordList("", new Uint8Array(0)).id("قلم")).toBeUndefined();
+  });
+
+  it("finds every entry of a long list at its own line", () => {
+    const letters = "ابتثجحخدذرزسشصض";
+    const long = [...letters].flatMap((a) => [...letters].flatMap((b) => [...letters].map((c) => a + b + c)));
+    const all = readWordList(long.join("\n"), new Uint8Array(long.length).fill(1));
+    expect(long.map((word) => all.id(word))).toEqual(long.map((_, line) => line));
+  });
 });
 
 describe("words the list is missing (AgDR-0034)", () => {
