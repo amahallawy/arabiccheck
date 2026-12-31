@@ -36,7 +36,7 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  */
 export const SPELLER_ID = `arabiccheck-spell@3+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
-export const DEEP_ID = "arabiccheck-slips@5+model-arabiccheck-slips-3";
+export const DEEP_ID = "arabiccheck-slips@6+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */
@@ -327,19 +327,21 @@ export async function loadArabicChecker(
   deepModel?.catch(() => undefined);
   const deepReady = deepModel?.then(() => undefined);
   deepReady?.catch(() => undefined);
-  const slips = createSlips({
-    inDictionary: (word) => words.rank(word) !== undefined || words.isMore(word),
-    levels: options.slipsLevels ?? SLIPS_LEVELS,
-    id: DEEP_ID,
-  });
-  /** What the fast check itself found, for each list `check` returned: that list may leave some of it out already. */
-  const fastOf = new WeakMap<readonly Suggestion[], readonly Suggestion[]>();
-
   const checkSentence = async (sentence: string): Promise<Suggestion[]> => {
     const { changes } = await model.fix(sentence);
     const fixes = changes.length === 0 ? [] : toSuggestions(changes, await model.judge(sentence));
     return [...fixes, ...spellSuggestions(sentence, words, changes)];
   };
+
+  const slips = createSlips({
+    inDictionary: (word) => words.rank(word) !== undefined || words.isMore(word),
+    levels: options.slipsLevels ?? SLIPS_LEVELS,
+    id: DEEP_ID,
+    // Without `inContext`: it picks among whole other words, and this only finishes a word already picked.
+    again: (texts) => batch.together(texts.map((sentence) => () => checkSentence(sentence))),
+  });
+  /** What the fast check itself found, for each list `check` returned: that list may leave some of it out already. */
+  const fastOf = new WeakMap<readonly Suggestion[], readonly Suggestion[]>();
 
   /**
    * The model's picks for the words the speller left alone, every sentence's in one call (AgDR-0014), preferring
@@ -392,8 +394,9 @@ export async function loadArabicChecker(
           deepReady,
           /**
            * The deep check (AgDR-0032): the typing-slips model reads the whole text once, adds to what the fast check
-           * found and drops the changes it finds wrong (AgDR-0033). What was remembered from an earlier deep check is
-           * decided again, so `found` should be the very list `check` returned.
+           * found and drops the changes it finds wrong (AgDR-0033). Then half-fixed words are finished (AgDR-0037).
+           * What was remembered from an earlier deep check is decided again, so `found` should be the very list
+           * `check` returned.
            */
           deepCheck: async (text: string, found: readonly Suggestion[], stale: () => boolean = () => false) => {
             const loaded = await unlessStale(deepModel, stale);

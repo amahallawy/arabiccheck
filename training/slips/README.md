@@ -109,7 +109,7 @@ In the real checker, with the fast check (`npm run eval`):
 | `ar-clean`, `ar-confusables` | | | 0 and 0 |
 | Fresh news and UN text, 52,924 words | | | 29, or 0.55 per 1,000 |
 | 1,170 held-out Wikipedia sentences, one letter swapped by ear in each | 1,046 (89.4%) | | |
-| 380 of them, with the word's hamza or `ة` left out too | 248 (65.3%) | | |
+| 380 of them, with the word's hamza or `ة` left out too | 331 (87.1%; 248 before AgDR-0037) | | |
 
 **Claude judged the news and UN changes, not a native reader.** The levels were
 chosen on the five sets, so those figures are somewhat flattering; the news and
@@ -133,8 +133,11 @@ asked before 0.3.0 is released.
   swapped letter, or words joined or split.
 - **Hamza alone is not trained.** A missing hamza was practised only together with
   a letter swapped by ear. Other hamza mistakes are left to the fast check.
-- **Two kinds of mistake in one word.** With a letter swapped by ear and a missing
-  hamza or `ة`, it often fixes only the letter.
+- **Two kinds of mistake in one word.** With a letter swapped by ear and `ه` for
+  `ة`, the model often fixes only the letter. The checker then lets the fast check
+  put the `ة` right (AgDR-0037). A missing hamza gets no such second look: of the
+  126 that miss only a hamza among the 380, it gets 99 right and leaves 23 alone, such as
+  `الماخز` for `المآخذ`.
 - **Proper names** can be turned into dictionary words. In news text, the model
   offers `للفوارق` for `للقوازق` (the Cossacks). Nothing stops another name.
 - **A rarer correct word** can be turned into a commoner one. At the chosen

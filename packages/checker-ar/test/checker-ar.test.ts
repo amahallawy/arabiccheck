@@ -541,6 +541,15 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(await pairs("جلس القط الصغير قرب باب المطبخ.")).toEqual([]);
   }, 60_000);
 
+  it("finishes a word with a swapped letter and a missing hamza or ة, also in an unchanged sentence (AgDR-0037)", async () => {
+    const pairs = (list: readonly Suggestion[]) => list.map((s) => [s.typed, s.replacement]);
+    const sentence = "قرأت الكتب المزكوره في القائمة.";
+    expect(pairs(await deepOf(sentence))).toEqual([["المزكوره", "المذكورة"]]);
+    expect(pairs(await checker.check(`عاد أبي. ${sentence} ثم أكل`))).toContainEqual(["المزكوره", "المذكورة"]);
+    // The second look may finish a change, never start one: these are correct.
+    expect(pairs(await deepOf("أنتي ذهبتي إلى المدرصة أمس."))).toEqual([["المدرصة", "المدرسة"]]);
+  }, 60_000);
+
   it("knows words the vocabulary is missing: leaves them alone, and suggests them (AgDR-0034)", async () => {
     const { moreWordsBaseUrl: _, ...fewer } = folders();
     const without = await loadArabicChecker(fewer);
