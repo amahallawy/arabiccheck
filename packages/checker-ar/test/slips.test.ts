@@ -29,7 +29,7 @@ import { readWordPiece } from "../src/wordpiece.js";
 
 const LETTERS = [..."ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي"];
 const COLUMNS = 37;
-const LEVELS = { realWord: 4, nonWord: 2, person: 5, block: 3 };
+const LEVELS = { realWord: 4, nonWord: 2, person: 5, address: 9, block: 3 };
 const one = (text: string) => tokens(text)[0]!;
 
 describe("tokens", () => {
@@ -102,6 +102,15 @@ describe("adds", () => {
   it("changes only ة/ه or ى/ي when the typed word isn't in the dictionary", () => {
     expect(adds("كتابه", { other: "كتابة", lead: 9 }, dictionary, LEVELS)).toBe(false);
     expect(adds("مدرسه", { other: "مدرسة", lead: 9 }, dictionary, LEVELS)).toBe(true);
+  });
+});
+
+describe("adds, for a form that speaks to or about women (AgDR-0040)", () => {
+  it("needs a far larger lead", () => {
+    const at = (lead: number, loses: boolean) => adds("كتبن", { other: "كتبت", lead }, () => false, LEVELS, () => loses);
+    expect(at(LEVELS.address - 0.1, true)).toBe(false);
+    expect(at(LEVELS.address, true)).toBe(true);
+    expect(at(LEVELS.nonWord, false)).toBe(true);
   });
 });
 

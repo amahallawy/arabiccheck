@@ -1,3 +1,4 @@
+import { isAddressForm } from "./address.js";
 import { FINAL_LETTER_INSIDE, MIN_RANK_RATIO, reading, type WordList } from "./spell.js";
 import { CLITICS, isSpellingVariant } from "./slips.js";
 
@@ -50,45 +51,6 @@ function unswitched(word: string, known: boolean): Set<string> {
   }
   out.delete(word);
   return out;
-}
-
-const PRONOUN = "(?:ه|ها|هم|هن|هما|ني|نا)?";
-/** تكتبي, تكتبيه and تكتبين: the verb without its ending is تكتب. */
-const FEMININE_PRESENT = new RegExp(`^ت(.{2,})ي(?:ن|${PRONOUN})$`);
-/** اكتبي, اكتبيها and حددي: the verb is يكتب, يحدد. */
-const FEMININE_IMPERATIVE = new RegExp(`^[اأإ]?(.{2,})ي${PRONOUN}$`);
-/** كتبتي and كتبتيه, the spelling of كتبتِ that many people use. */
-const FEMININE_PAST = new RegExp(`^(.{2,})تي${PRONOUN}$`);
-/** كتابكي and عليكي, for كتابكِ and عليكِ. */
-const FEMININE_PRONOUN = /^(.{2,}ك)ي$/;
-/** معكن, بيوتهن and كتبتن: the same word to or about men ends in م. */
-const PLURAL_ENDING = /^(.+[كهت])ن$/;
-/** يكتبن and تكتبن, اكتبن and كتبن: the verb is يكتب. */
-const PLURAL_PRESENT = new RegExp(`^[يت](.{2,})ن${PRONOUN}$`);
-const PLURAL_VERB = new RegExp(`^[اأإ]?(.{2,})ن${PRONOUN}$`);
-/** احملا and لا تحملا, said to two people: the verb is يحمل. */
-const DUAL_VERB = /^[اأإيت](.{2,})ا$/;
-
-/**
- * Whether `word` can speak to or about women, or to two people: a known verb or noun with such an ending. These are correct, but few are in
- * the word list, and many are one switch away from a common noun (تقرري, تقرير).
- */
-function isAddressForm(word: string, words: WordList): boolean {
-  const known = (...forms: string[]): boolean => forms.some((form) => words.rank(form) !== undefined || words.isMore(form));
-  const men = PLURAL_ENDING.exec(word)?.[1];
-  if (men !== undefined && reading(`${men}م`, words).kind === "strong") return true;
-  // أ asks a question: أتكتبين.
-  const starts = [...CLITICS].flatMap((clitic) => [clitic, `أ${clitic}`]);
-  return starts.some((start) => {
-    if (!word.startsWith(start)) return false;
-    const rest = word.slice(start.length);
-    const verb = [FEMININE_PRESENT, FEMININE_IMPERATIVE, PLURAL_PRESENT, PLURAL_VERB, DUAL_VERB].map((form) => form.exec(rest)?.[1]);
-    if (verb.some((stem) => stem !== undefined && known(`ي${stem}`, `ت${stem}`))) return true;
-    const past = FEMININE_PAST.exec(rest)?.[1];
-    if (past !== undefined && known(past, `${past}ت`)) return true;
-    const pronoun = FEMININE_PRONOUN.exec(rest)?.[1];
-    return pronoun !== undefined && reading(pronoun, words).kind === "strong";
-  });
 }
 
 /** `word`, then with ة for a last ه, then each of these with one bare alef given a hamza or a madda. */

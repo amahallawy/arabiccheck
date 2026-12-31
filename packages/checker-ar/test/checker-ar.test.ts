@@ -155,7 +155,7 @@ describe("spellSuggestions", () => {
   });
 
   it("names the speller and the word list it reads in its id", () => {
-    expect(SPELLER_ID).toBe(`arabiccheck-spell@3+${CHECKER_ID}`);
+    expect(SPELLER_ID).toBe(`arabiccheck-spell@4+${CHECKER_ID}`);
   });
 });
 
@@ -549,6 +549,20 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     // The second look may finish a change, never start one: these are correct.
     expect(pairs(await deepOf("أنتي ذهبتي إلى المدرصة أمس."))).toEqual([["المدرصة", "المدرسة"]]);
   }, 60_000);
+
+  it("leaves words to and about women alone, in both checks (AgDR-0040)", async () => {
+    for (const text of [
+      "حددي الموعد ثم توقعي النتيجة.",
+      "تكلمي بصوت أعلى من فضلك.",
+      "وصلت المعلمات إلى المدرسة ودخلن الفصل ثم جلسن في الصف الأول.",
+      "الطالبات كتبن الواجب وقرأن الدرس قبل النوم.",
+      "يا سيدات اكتبن أسماءكن في الورقة.",
+      "أنتن فزتن بالجائزة لأنكن عملتن بجد.",
+      "انتظرن الحافلة ساعة كاملة ثم رجعن إلى البيت.",
+    ]) {
+      expect(await deepOf(text), text).toEqual([]);
+    }
+  });
 
   it("puts switched letters right, and م typed for ن (AgDR-0039)", async () => {
     const pairs = (list: readonly Suggestion[]) => list.map((s) => [s.typed, s.replacement]);
