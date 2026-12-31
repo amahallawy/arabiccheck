@@ -8,6 +8,7 @@ import {
   type TinyfixAr,
   type WordJudgement,
 } from "tinyfix-ar";
+import { addressLead } from "./address.js";
 import { batching, type Batching, type Session } from "./batch.js";
 import {
   chooseInContext,
@@ -35,9 +36,9 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  * The spelling pass for words the model doesn't know (AgDR-0010), with the model choosing among its candidates
  * in the sentence when it can't (AgDR-0014), and the word list and model it reads.
  */
-export const SPELLER_ID = `arabiccheck-spell@3+${CHECKER_ID}`;
+export const SPELLER_ID = `arabiccheck-spell@4+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
-export const DEEP_ID = "arabiccheck-slips@7+model-arabiccheck-slips-3";
+export const DEEP_ID = "arabiccheck-slips@8+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */
@@ -115,7 +116,7 @@ export function spellSuggestions(
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
     const fix = spell(token.value, words);
-    if (!fix) continue;
+    if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,
       end: token.end,
@@ -164,7 +165,7 @@ export function contextAsks(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) return;
     if (found.some((s) => s.start < token.end && token.start < s.end)) return;
-    const candidates = contextCandidates(token.value, words, seen);
+    const candidates = contextCandidates(token.value, words, seen).filter((c) => addressLead(token.value, c.word, words) === 0);
     if (candidates.length === 0) return;
     out.push({ ask: { tokens: values, position, candidates }, start: token.start, end: token.end, typed });
   });
@@ -344,6 +345,7 @@ export async function loadArabicChecker(
     inDictionary: (word) => words.rank(word) !== undefined || words.isMore(word),
     levels: options.slipsLevels ?? SLIPS_LEVELS,
     id: DEEP_ID,
+    leastLead: (typed, other) => addressLead(typed, other, words),
     switched: (typed, current) => switchedWord(typed, words, current),
     // Without `inContext`: it picks among whole other words, and this only finishes a word already picked.
     again: (texts) => batch.together(texts.map((sentence) => () => checkSentence(sentence))),

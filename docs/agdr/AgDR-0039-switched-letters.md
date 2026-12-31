@@ -39,7 +39,8 @@ nothing about:
 - a word that only lacks a hamza, `ة` or `ى` (`الكبري` is `الكبرى`);
 - a feminine form of a known verb or noun, for one woman (`تقرري`, `اصنعي`,
   `تعمليه`, `كتابكي`) or several (`معكن`, `بيوتهن`, `اجلبن`), also after the `أ` of
-  a question, and a command to two people (`احملا`). These are correct, but few
+  a question, and a command to two people without a pronoun (`احملا`, but not
+  `احملاه`). These are correct, but few
   are in the word list, and many are one slip away from a common word (`تقرير`,
   `معكم`, `الجبن`). Earlier versions flagged such words; review found them. Of 27,827 forms made from the
   vocabulary's own words, none is asked about now;
@@ -117,7 +118,7 @@ No new model or file.
 
 ## Consequences
 
-- With `ي` or `ن` at the end, a slip can look like a feminine form of a verb.
+- With `ي`, `ن` or `ا` at the end, a slip can look like a feminine form of a verb.
   Then it is left alone, such as `الحكن` for `الحكم`: a missed slip costs less than
   a flagged correct word.
 - The typed word is compared only with one other word. If that is the wrong one,

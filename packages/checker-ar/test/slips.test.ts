@@ -105,6 +105,16 @@ describe("adds", () => {
   });
 });
 
+describe("adds, for a form that speaks to or about women (AgDR-0040)", () => {
+  it("needs a far larger lead", () => {
+    const at = (lead: number, least: number) => adds("خشيي", { other: "خشبي", lead }, () => false, LEVELS, () => least);
+    expect(at(7.9, 8)).toBe(false);
+    expect(at(8, 8)).toBe(true);
+    expect(at(100, Infinity)).toBe(false);
+    expect(at(LEVELS.nonWord, 0)).toBe(true);
+  });
+});
+
 describe("canBlock", () => {
   it("weighs a change of letters that keeps the length", () => {
     expect(canBlock(one("كارفور"), "كالفور")).toBe(true);

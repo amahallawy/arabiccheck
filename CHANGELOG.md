@@ -50,12 +50,20 @@ letter wrong in a sentence, it now fixes 89 of 100; the quick check alone fixes
 `المزكوره` for `المذكورة`, it gets the whole word right in 86 of 100. Correct
 news and UN text gets about as many wrong suggestions as before. (#89, #91)
 
+### Arabic: words to and about women are left alone
+
+Correct forms such as `حددي`, `كتبن` and `انتظرن` were often underlined, with
+`حددت`, `كتبت` or `انتظرت` offered instead. In 62 correct sentences to and about
+women, 15 words were underlined before, and one is now. A few forms can still be
+underlined, such as `احكي` (tell), which is also `أحكي` (I tell) without its
+hamza. (#97)
+
 ### Arabic: switched letters, and `م` typed for `ن`
 
 The checker now catches many words with two letters in the wrong order, such as
 `المدسرة` for `المدرسة`: about half of them in our test, up from 4 in 100.
 Before, it often offered a different word instead. It also fixes more words with
-`م` typed for `ن` or the other way round, such as `الكلنات` for `الكلمات`: 64 in
+`م` typed for `ن` or the other way round, such as `الكلنات` for `الكلمات`: 63 in
 100, up from 48. When the wrong order makes another real word, such as `مدنية`
 for `مدينة`, it is mostly still missed. (#95)
 
