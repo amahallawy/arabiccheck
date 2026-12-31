@@ -17,6 +17,7 @@ import {
   parts,
   Recent,
   REMEMBERED,
+  SENTENCES_PER_RUN,
   score,
   tokens,
   type SlipsModel,
@@ -234,6 +235,93 @@ describe("createSlips", () => {
     expect(run).toHaveBeenCalledTimes(2);
     await slips.check(model, "زار كارفور.", [another]);
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  describe("finishing half-fixed words (AgDR-0037)", () => {
+    /** The fast check read again: it wants each word of `wants` written another way. */
+    function finishing(wants: Readonly<Record<string, string>>) {
+      const again = vi.fn(async (texts: readonly string[]) =>
+        texts.map((text) =>
+          Object.entries(wants).flatMap(([typed, to]) => (text.includes(typed) ? [change(typed, to, text.indexOf(typed))] : [])),
+        ),
+      );
+      const slips = createSlips({ inDictionary: (w) => ["شجره", "شجرة", "الأصلية"].includes(w), levels: LEVELS, id: "slips", again });
+      return { slips, again };
+    }
+
+    it("reads a corrected sentence again, and takes ة for the last ه of a word already changed", async () => {
+      const { model } = fakeModel();
+      const { slips, again } = finishing({ شجره: "شجرة", اليه: "إليه" });
+      const text = "نعم. نظرت اليه سجره ثم الاصليه";
+      const fast = [change("الاصليه", "الأصليه", text.indexOf("الاصليه"))];
+      // اليه had no suggestion, so it still has none.
+      expect(at(await slips.check(model, text, fast))).toEqual([
+        ["سجره", "شجرة", text.indexOf("سجره")],
+        ["الاصليه", "الأصليه", text.indexOf("الاصليه")],
+      ]);
+      // Only the sentence with a change, with every change of it made.
+      expect(again.mock.calls).toEqual([[["نظرت اليه شجره ثم الأصليه"]]]);
+    });
+
+    it("finishes the fast check's own changes too", async () => {
+      const { model } = fakeModel();
+      const { slips } = finishing({ الأصليه: "الأصلية" });
+      expect(at(await slips.check(model, "هذه الاصليه", [change("الاصليه", "الأصليه", 4)]))).toEqual([["الاصليه", "الأصلية", 4]]);
+    });
+
+    it("takes no other change of the word", async () => {
+      const { model } = fakeModel();
+      const text = "هذه الاصليه";
+      const fast = [change("الاصليه", "الأصليه", 4)];
+      for (const to of ["الأصلين", "الأصل", "الاصليه", "الاصلية"]) {
+        expect(await finishing({ الأصليه: to }).slips.check(model, text, fast)).toEqual(fast);
+      }
+    });
+
+    it("remembers a finished word in an unchanged sentence, and reads that sentence again no more", async () => {
+      const { model } = fakeModel();
+      const { slips, again } = finishing({ شجره: "شجرة", الأصليه: "الأصلية" });
+      const sentence = "هذه سجره الاصليه.";
+      const fast = change("الاصليه", "الأصليه", 9);
+      await slips.check(model, sentence, [fast]);
+      const longer = `نعم! ${sentence} ثم`;
+      const later = [change("الاصليه", "الأصليه", 14)];
+      const finished = [["سجره", "شجرة", 9], ["الاصليه", "الأصلية", 14]];
+      expect(at(slips.remembered(longer, later))).toEqual(finished);
+      expect(at(await slips.check(model, longer, later))).toEqual(finished);
+      expect(again).toHaveBeenCalledTimes(1);
+      // The fast check now wants another word there: what was finished isn't it.
+      expect(at(slips.remembered(sentence, [change("الاصليه", "الأصلية", 9)]))).toEqual([["سجره", "شجرة", 4], ["الاصليه", "الأصلية", 9]]);
+      expect(at(slips.remembered(sentence, [change("الاصليه", "الأصيله", 9)]))![1]).toEqual(["الاصليه", "الأصيله", 9]);
+    });
+
+    it("reads nothing again unless a changed word ends in ه and is a word with ة, not the typed one", async () => {
+      const { model } = fakeModel();
+      const { slips, again } = finishing({});
+      await slips.check(model, "نظرت اليه", []);
+      await slips.check(model, "نظرت الى", [change("الى", "إلى", 5)]);
+      await slips.check(model, "نظرت اليه", [change("اليه", "إليه", 5)]);
+      await slips.check(model, "هذه شجرة", [change("شجرة", "شجره", 4)]);
+      expect(again).not.toHaveBeenCalled();
+    });
+
+    it("stops when a newer check has come, and then remembers nothing", async () => {
+      const { model } = fakeModel();
+      const { slips, again } = finishing({ شجره: "شجرة" });
+      expect(await slips.check(model, "هذه سجره", [], () => again.mock.calls.length > 0)).toBeUndefined();
+      expect(slips.remembered("هذه سجره", [])).toEqual([]);
+    });
+
+    it("stops between groups of sentences when a newer check has come, keeping what it had read", async () => {
+      const { model } = fakeModel();
+      const { slips, again } = finishing({ شجره: "شجرة" });
+      const text = Array.from({ length: SENTENCES_PER_RUN + 1 }, (_, i) => `هذه ${i} سجره.`).join(" ");
+      expect(await slips.check(model, text, [], () => again.mock.calls.length > 0)).toBeUndefined();
+      expect(again).toHaveBeenCalledTimes(1);
+      const all = (await slips.check(model, text, []))!;
+      expect(all.map((s) => s.replacement)).toEqual(Array(SENTENCES_PER_RUN + 1).fill("شجرة"));
+      expect(again.mock.calls.map(([texts]) => texts.length)).toEqual([SENTENCES_PER_RUN, 1]);
+    });
   });
 
   it("weighs each copy of a repeated part by its own changes", async () => {

@@ -8,7 +8,8 @@ import type { WordPiece } from "./wordpiece.js";
  * The deep check (AgDR-0032): the typing-slips model reads each sentence once and says, for every letter of every
  * word, which letter should be there. A search over those letters finds the likeliest dictionary word of the same
  * length; its lead over the typed word decides whether it is suggested. In the same way, a fast-check change whose
- * typed word the model finds much likelier is dropped (AgDR-0033).
+ * typed word the model finds much likelier is dropped (AgDR-0033). Last, the fast check reads a corrected sentence
+ * again when a corrected word may still have ه for ة (AgDR-0037).
  *
  * training/slips/text.py and rules.py are the reference: this file must read a text exactly as they do, and
  * test/slips.test.ts holds it to their output.
@@ -47,6 +48,8 @@ const CLITICS: ReadonlySet<string> = new Set(["", "و", "ف", "ل", "س", "وس"
 
 /** Parts sent to the model in one call. Between calls the check yields, so a newer one can stop it. */
 export const PARTS_PER_RUN = 4;
+/** Corrected sentences the fast check reads again in one go, for the same reason. */
+export const SENTENCES_PER_RUN = 8;
 /** How many recent parts' readings, and recent sentences' suggestions, are remembered: more for a longer text. */
 export const REMEMBERED = 400;
 
@@ -239,13 +242,15 @@ export interface SlipsOptions {
   readonly levels: SlipsLevels;
   /** The `checker` of every suggestion made here. */
   readonly id: string;
+  /** The fast check's changes to each of these sentences, read on its own. Without it no word is finished (AgDR-0037). */
+  readonly again?: (sentences: readonly string[]) => Promise<readonly (readonly Suggestion[])[]>;
   readonly yieldTurn?: () => Promise<void>;
 }
 
 /**
  * The deep check's answers, and its memory of recent text: in memory only, never stored. `fast` is everything the
- * fast check found, in text order. Each answer is the full list: `fast` without the changes the model drops, and
- * with what it adds.
+ * fast check found, sentence by sentence. Each answer is the full list: `fast` without the changes the model drops,
+ * with what it adds, and with half-fixed words finished.
  */
 export interface Slips {
   /** `fast` with what was already decided for this text's unchanged sentences. Runs no model. */
@@ -316,41 +321,121 @@ async function read(model: SlipsModel, batch: readonly Unread[], inDictionary: (
   }));
 }
 
-/** A sentence's outcome: what the model adds, and the fast check's changes it drops. */
+type Place = Pick<Suggestion, "start" | "end" | "replacement">;
+
+/** A sentence's outcome: what the model adds, the fast check's changes it drops, and the words finished (AgDR-0037). */
 interface Outcome {
   readonly added: readonly Suggestion[];
   readonly dropped: readonly Suggestion[];
+  readonly finished: readonly Finish[];
 }
 
-const spot = (s: Suggestion): string => `${s.start}:${s.end}:${s.replacement}`;
+/** A suggestion whose replacement should end in ة, not ه, by its place and that replacement. */
+type Finish = Place;
+const NOTHING: Outcome = { added: [], dropped: [], finished: [] };
+
+const spot = (s: Place): string => `${s.start}:${s.end}:${s.replacement}`;
+const sameSpots = (a: readonly Place[], b: readonly Place[]): boolean => a.map(spot).join() === b.map(spot).join();
 const sameOutcome = (a: Outcome, b: Outcome): boolean =>
-  a.added.map(spot).join() === b.added.map(spot).join() && a.dropped.map(spot).join() === b.dropped.map(spot).join();
-const moved = (list: readonly Suggestion[], by: number): Suggestion[] => list.map((s) => ({ ...s, start: s.start + by, end: s.end + by }));
+  sameSpots(a.added, b.added) && sameSpots(a.dropped, b.dropped) && sameSpots(a.finished, b.finished);
+const moved = <T extends Place>(list: readonly T[], by: number): T[] => list.map((s) => ({ ...s, start: s.start + by, end: s.end + by }));
 
 /** The full list. A word whose change was dropped gets nothing else, so additions avoid every fast change. */
-function settle(fast: readonly Suggestion[], { added, dropped }: Outcome): Suggestion[] {
+function settle(fast: readonly Suggestion[], { added, dropped, finished }: Outcome): Suggestion[] {
   const gone = new Set(dropped.map(spot));
+  const half = new Set(finished.map(spot));
   const free = added.filter((s) => !fast.some((f) => f.start < s.end && s.start < f.end));
-  return [...fast.filter((s) => !gone.has(spot(s))), ...free].sort((a, b) => a.start - b.start);
+  return [...fast.filter((s) => !gone.has(spot(s))), ...free]
+    .map((s) => (half.has(spot(s)) ? { ...s, replacement: withTaa(s.replacement) } : s))
+    .sort((a, b) => a.start - b.start);
 }
 
-export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: SlipsOptions): Slips {
+/** The same word with ة for its last letter. */
+const withTaa = (word: string): string => `${word.slice(0, -1)}ة`;
+
+/** `sentence` with every one of `list` made, in text order, and where each replacement then is. */
+function corrected(sentence: string, list: readonly Suggestion[]): { readonly text: string; readonly starts: readonly number[] } {
+  let text = "";
+  let from = 0;
+  const starts = list.map((s) => {
+    text += sentence.slice(from, s.start);
+    from = s.end;
+    text += s.replacement;
+    return text.length - s.replacement.length;
+  });
+  return { text: text + sentence.slice(from), starts };
+}
+
+/**
+ * The words of `list` that the fast check, reading the corrected sentence (`changes`), writes with ة for a last ه.
+ * It can't start a change: a word outside `list` stays alone.
+ */
+function finish(list: readonly Suggestion[], starts: readonly number[], changes: readonly Suggestion[]): Finish[] {
+  return list.flatMap(({ start, end, replacement }, i) =>
+    replacement.endsWith("ه") && changes.some((c) => c.start === starts[i] && c.typed === replacement && c.replacement === withTaa(replacement))
+      ? [{ start, end, replacement }]
+      : [],
+  );
+}
+
+export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextTask }: SlipsOptions): Slips {
   /** Each part's readings, by its words: the model reads nothing else of it. */
   const byPart = new Recent<PartReading>(REMEMBERED);
   /** Each sentence's last outcome. Its additions still hold words the fast check changed. Offsets are the sentence's. */
   const bySentence = new Recent<Outcome>(REMEMBERED);
+  /** The fast check's changes to each corrected sentence. */
+  const byCorrected = new Recent<readonly Suggestion[]>(REMEMBERED);
+  /** Whether a suggested word may be half fixed: it ends in ه, and with ة it is a word too, and not the typed one. */
+  const mayBeHalf = ({ typed, replacement }: Suggestion): boolean =>
+    replacement.endsWith("ه") && withTaa(replacement) !== typed && inDictionary(withTaa(replacement));
+
+  /** Finishes the words of these sentences' outcomes. Undefined if `stale()` turned true before that was done. */
+  async function finishing(
+    sentencesOf: readonly { readonly text: string; readonly fast: readonly Suggestion[]; readonly own: Outcome }[],
+    stale: () => boolean,
+  ): Promise<Outcome[] | undefined> {
+    if (again === undefined) return sentencesOf.map(({ own }) => own);
+    byCorrected.fit(sentencesOf.length);
+    const read = sentencesOf.map(({ text, fast, own }) => {
+      const list = settle(fast, own);
+      return { own, list, ...corrected(text, list) };
+    });
+    const changes = new Map<string, readonly Suggestion[]>();
+    const unread = new Set<string>();
+    for (const { list, text } of read) {
+      if (!list.some(mayBeHalf)) continue;
+      const known = byCorrected.get(text);
+      if (known === undefined) unread.add(text);
+      else changes.set(text, known);
+    }
+    const waiting = [...unread];
+    for (let i = 0; i < waiting.length; i += SENTENCES_PER_RUN) {
+      await yieldTurn();
+      if (stale()) return undefined;
+      const texts = waiting.slice(i, i + SENTENCES_PER_RUN);
+      const results = await again(texts);
+      texts.forEach((text, j) => {
+        changes.set(text, results[j]!);
+        byCorrected.set(text, results[j]!);
+      });
+    }
+    if (stale()) return undefined;
+    return read.map(({ own, list, text, starts }) => ({ ...own, finished: finish(list, starts, changes.get(text) ?? []) }));
+  }
 
   return {
     remembered(text, fast) {
       const added: Suggestion[] = [];
       const dropped: Suggestion[] = [];
+      const finished: Finish[] = [];
       for (const { start, end } of sentences(text)) {
         const known = bySentence.get(text.slice(start, end).trimEnd());
         if (known === undefined) continue;
         added.push(...moved(known.added, start));
         dropped.push(...moved(known.dropped, start));
+        finished.push(...moved(known.finished, start));
       }
-      return settle(fast, { added, dropped });
+      return settle(fast, { added, dropped, finished });
     },
 
     async check(model, text, fast, stale = () => false) {
@@ -421,7 +506,6 @@ export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: 
       );
       const spans = sentences(text);
       bySentence.fit(spans.length);
-      const answers = new Map<string, Outcome>();
       /** The next items of a list in text order that start before `end`. */
       const taking = (list: readonly Suggestion[]) => {
         let next = 0;
@@ -431,16 +515,25 @@ export function createSlips({ inDictionary, levels, id, yieldTurn = nextTask }: 
           return list.slice(from, next);
         };
       };
-      const [nextAdded, nextDropped] = [taking(out), taking(dropped)];
-      for (const { start, end } of spans) {
-        const own: Outcome = { added: moved(nextAdded(end), -start), dropped: moved(nextDropped(end), -start) };
+      const [nextFast, nextAdded, nextDropped] = [taking(fast), taking(out), taking(dropped)];
+      const own = await finishing(
+        spans.map(({ start, end }) => ({
+          text: text.slice(start, end).trimEnd(),
+          fast: moved(nextFast(end), -start),
+          own: { ...NOTHING, added: moved(nextAdded(end), -start), dropped: moved(nextDropped(end), -start) },
+        })),
+        stale,
+      );
+      if (own === undefined) return undefined;
+      const answers = new Map<string, Outcome>();
+      spans.forEach(({ start, end }, i) => {
         const key = text.slice(start, end).trimEnd();
         const other = answers.get(key);
         // Copies of a sentence can get different answers from their neighbours: then none is remembered.
-        answers.set(key, other === undefined || sameOutcome(other, own) ? own : { added: [], dropped: [] });
-      }
-      for (const [key, own] of answers) bySentence.set(key, own);
-      return settle(fast, { added: out, dropped });
+        answers.set(key, other === undefined || sameOutcome(other, own[i]!) ? own[i]! : NOTHING);
+      });
+      for (const [key, outcome] of answers) bySentence.set(key, outcome);
+      return settle(fast, { added: out, dropped, finished: own.flatMap(({ finished }, i) => moved(finished, spans[i]!.start)) });
     },
   };
 }
