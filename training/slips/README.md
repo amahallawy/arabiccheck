@@ -135,7 +135,9 @@ asked before 0.3.0 is released.
   a letter swapped by ear. Other hamza mistakes are left to the fast check.
 - **Two kinds of mistake in one word.** With a letter swapped by ear and `ه` for
   `ة`, the model often fixes only the letter. The checker then lets the fast check
-  put the `ة` right (AgDR-0037).
+  put the `ة` right (AgDR-0037). A missing hamza gets no such second look: of the
+  126 that miss only a hamza among the 380, it gets 99 right and leaves 23 alone, such as
+  `الماخز` for `المآخذ`.
 - **Proper names** can be turned into dictionary words. In news text, the model
   offers `للفوارق` for `للقوازق` (the Cossacks). Nothing stops another name.
 - **A rarer correct word** can be turned into a commoner one. At the chosen
