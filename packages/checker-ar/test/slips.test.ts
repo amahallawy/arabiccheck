@@ -29,7 +29,7 @@ import { readWordPiece } from "../src/wordpiece.js";
 
 const LETTERS = [..."ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي"];
 const COLUMNS = 37;
-const LEVELS = { realWord: 4, nonWord: 2, person: 5, address: 9, block: 3 };
+const LEVELS = { realWord: 4, nonWord: 2, person: 5, block: 3 };
 const one = (text: string) => tokens(text)[0]!;
 
 describe("tokens", () => {
@@ -107,10 +107,11 @@ describe("adds", () => {
 
 describe("adds, for a form that speaks to or about women (AgDR-0040)", () => {
   it("needs a far larger lead", () => {
-    const at = (lead: number, loses: boolean) => adds("كتبن", { other: "كتبت", lead }, () => false, LEVELS, () => loses);
-    expect(at(LEVELS.address - 0.1, true)).toBe(false);
-    expect(at(LEVELS.address, true)).toBe(true);
-    expect(at(LEVELS.nonWord, false)).toBe(true);
+    const at = (lead: number, least: number) => adds("خشيي", { other: "خشبي", lead }, () => false, LEVELS, () => least);
+    expect(at(7.9, 8)).toBe(false);
+    expect(at(8, 8)).toBe(true);
+    expect(at(100, Infinity)).toBe(false);
+    expect(at(LEVELS.nonWord, 0)).toBe(true);
   });
 });
 

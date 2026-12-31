@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAddressForm, losesAddressForm } from "../src/address.js";
+import { ADDRESS_LEAD, addressLead, isAddressForm, isSureForm } from "../src/address.js";
 import { readWordList, type WordList } from "../src/spell.js";
 
 /** A word list with these words, in this order. */
@@ -7,32 +7,47 @@ const list = (vocab: string, more: readonly string[] = []): WordList => {
   const words = vocab.split(" ");
   return readWordList(words.join("\n"), new Uint8Array(words.length).fill(1), (word) => more.includes(word));
 };
-const words = list("يكتب كتبت معكم يحدد حددت أكلت يأكل فزت أبلغي يبلغ فعلى يفعل كانت يلد", ["يستخد", "يدرس"]);
+const words = list("يكتب كتبت معكم عليك يحدد حددت أكلت يأكل فزت أبلغي يبلغ فعلى يفعل كانت الولايات يقال قالت يلد يعرب يقرأ يطوي يسرع يخشى", ["يدرس"]);
 
 describe("isAddressForm", () => {
-  it("knows forms to and about women by their verb", () => {
-    for (const word of ["كتبن", "وكتبن", "اكتبن", "تكتبين", "أتكتبين", "حددي", "معكن", "أكلن", "فزتن"]) {
-      expect(isAddressForm(word, words, true), word).toBe(true);
-    }
-  });
-
-  it("is sure only of longer verbs that the vocabulary has, and of no form for two people", () => {
-    for (const word of ["الدن", "يدرسن", "اكتبا"]) expect(isAddressForm(word, words, true), word).toBe(false);
-    for (const word of ["يدرسن", "اكتبا"]) expect(isAddressForm(word, words), word).toBe(true);
-    expect(isAddressForm("طاولة", words)).toBe(false);
+  it("casts a wide net, for verbs outside the vocabulary and for two people too", () => {
+    for (const word of ["كتبن", "يدرسن", "اكتبا", "أتكتبين", "معكن", "عليكي", "كتبتي"]) expect(isAddressForm(word, words), word).toBe(true);
+    for (const word of ["طاولة", "ألعربي"]) expect(isAddressForm(word, words), word).toBe(false);
   });
 });
 
-describe("losesAddressForm", () => {
-  it("finds a form turned into another word", () => {
-    expect(losesAddressForm("كتبن", "كتبت", words)).toBe(true);
-    expect(losesAddressForm("حددي", "حددت", words)).toBe(true);
-    expect(losesAddressForm("طاولت", "طاولة", words)).toBe(false);
+describe("isSureForm", () => {
+  it("knows forms to and about women by their verb or noun", () => {
+    const forms = "كتبن وكتبن اكتبن يكتبن تكتبين أتكتبين اكتبيها كتبتي كتبتيه حددي معكن عليكي أكلن فزتن اقرئي اطوي";
+    for (const word of forms.split(" ")) expect(isSureForm(word, words), word).toBe(true);
   });
 
-  it("lets a hamza, ة or ى be added, but not taken away", () => {
-    expect(losesAddressForm("ابلغي", "أبلغي", words)).toBe(false);
-    expect(losesAddressForm("فعلي", "فعلى", words)).toBe(false);
-    expect(losesAddressForm("أكلن", "اكلن", words)).toBe(true);
+  it("knows the common verbs of two letters", () => {
+    for (const word of ["قلن", "يقلن", "وقلتن", "نمتي", "خذي", "وخذيها", "قفي", "أجدن"]) expect(isSureForm(word, words), word).toBe(true);
+  });
+
+  it("leaves ordinary slips to the checks", () => {
+    // الذي, كانت, the hamza of العربي, بسرعة, إيران, and a verb and a form the vocabulary doesn't vouch for.
+    for (const word of ["الدن", "كانن", "قالن", "وقالن", "الولايان", "ألعربي", "بسرعن", "إسران", "يدرسن", "اكتبا"]) expect(isSureForm(word, words), word).toBe(false);
+  });
+});
+
+describe("addressLead", () => {
+  it("never swaps the ending of a right form, and never changes a common short one", () => {
+    expect(addressLead("كتبن", "كتبت", words)).toBe(Infinity);
+    expect(addressLead("حددي", "حددت", words)).toBe(Infinity);
+    expect(addressLead("خذي", "وجد", words)).toBe(Infinity);
+  });
+
+  it("asks much more for another word", () => {
+    expect(addressLead("كتبن", "كتبا", words)).toBe(ADDRESS_LEAD);
+    expect(addressLead("كتبن", "مكتبة", words)).toBe(ADDRESS_LEAD);
+    expect(addressLead("طاولت", "طاولة", words)).toBe(0);
+  });
+
+  it("lets a hamza, ة or ى be added, but not changed", () => {
+    expect(addressLead("ابلغي", "أبلغي", words)).toBe(0);
+    expect(addressLead("فعلي", "فعلى", words)).toBe(0);
+    expect(addressLead("اقرئي", "اقرأي", words)).toBe(ADDRESS_LEAD);
   });
 });

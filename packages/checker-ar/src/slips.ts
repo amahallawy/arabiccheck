@@ -68,8 +68,6 @@ export interface SlipsLevels {
   readonly nonWord: number;
   /** The change swaps a verb's person, whatever was typed. */
   readonly person: number;
-  /** The change turns a form that speaks to or about women into another word (AgDR-0040). */
-  readonly address: number;
   /** The typed word's lead over the fast check's replacement at which that change is dropped (AgDR-0033). */
   readonly block: number;
 }
@@ -188,13 +186,13 @@ export function adds(
   { other, lead }: Reading,
   inDictionary: (word: string) => boolean,
   levels: SlipsLevels,
-  losesAddress: (typed: string, other: string) => boolean = () => false,
+  leastLead: (typed: string, other: string) => number = () => 0,
 ): boolean {
   const real = inDictionary(typed);
   // كتابه and كتابة are both words: the choice stays with the fast check.
   if (real && foldTaaYaa(typed) === foldTaaYaa(other)) return false;
-  if (lead < levels.address && losesAddress(typed, other)) return false;
-  return lead >= (changesPerson(typed, other) ? levels.person : real ? levels.realWord : levels.nonWord);
+  const level = changesPerson(typed, other) ? levels.person : real ? levels.realWord : levels.nonWord;
+  return lead >= level && lead >= leastLead(typed, other);
 }
 
 /** A letter as it is compared for spelling variants: every hamza form alike, ة as ه and ى as ي. */
@@ -272,8 +270,8 @@ export interface SlipsOptions {
   readonly again?: (sentences: readonly string[]) => Promise<readonly (readonly Suggestion[])[]>;
   /** The word to weigh against a typed one with the slips the model can't undo itself, and the lead it needs (AgDR-0039). */
   readonly switched?: (typed: string, current?: string) => { readonly other: string; readonly level: number } | undefined;
-  /** Whether a change turns a form that speaks to or about women into another word (AgDR-0040). */
-  readonly losesAddress?: (typed: string, other: string) => boolean;
+  /** The lead a change needs whatever the levels say: more for a word to or about women (AgDR-0040). */
+  readonly leastLead?: (typed: string, other: string) => number;
   readonly yieldTurn?: () => Promise<void>;
 }
 
@@ -422,7 +420,7 @@ function corrected(sentence: string, list: readonly Suggestion[]): { readonly te
   return { text: text + sentence.slice(from), starts };
 }
 
-export function createSlips({ inDictionary, levels, id, again, switched = () => undefined, losesAddress, yieldTurn = nextTask }: SlipsOptions): Slips {
+export function createSlips({ inDictionary, levels, id, again, switched = () => undefined, leastLead, yieldTurn = nextTask }: SlipsOptions): Slips {
   /** Each part's readings, by its words: the model reads nothing else of it. */
   const byPart = new Recent<PartReading>(REMEMBERED);
   /** Each sentence's last outcome. Its additions still hold words the fast check changed. Offsets are the sentence's. */
@@ -620,7 +618,7 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
       const out = found.flatMap(({ part, key }) =>
         part.flatMap((token, j): Suggestion[] => {
           const reading = readings.get(key)!.best[j];
-          if (reading === undefined || !adds(token.word, reading, inDictionary, levels, losesAddress)) return [];
+          if (reading === undefined || !adds(token.word, reading, inDictionary, levels, leastLead)) return [];
           return [suggestion(token, reading)];
         }),
       );

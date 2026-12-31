@@ -47,14 +47,16 @@ The checker now catches words spelled by ear: `ت`/`ط`, `د`/`ض`, `ض`/`ظ`,
 `ذ`/`ز`, `س`/`ص`/`ث` and `ق`/`ك`, such as `المتبخ` for `المطبخ`. With one such
 letter wrong in a sentence, it now fixes 89 of 100; the quick check alone fixes
 66. When the same word also misses its hamza or has `ه` for `ة`, such as
-`المزكوره` for `المذكورة`, it gets the whole word right in 85 of 100. Correct
+`المزكوره` for `المذكورة`, it gets the whole word right in 86 of 100. Correct
 news and UN text gets about as many wrong suggestions as before. (#89, #91)
 
 ### Arabic: words to and about women are left alone
 
 Correct forms such as `حددي`, `كتبن` and `انتظرن` were often underlined, with
-`حددت`, `كتبت` or `انتظرت` offered instead. In 50 correct sentences to and about
-women, 22 words were underlined before, and none is now. (#97)
+`حددت`, `كتبت` or `انتظرت` offered instead. In 141 correct sentences to and about
+women, 38 words were underlined before, and 6 are now. A few forms can still be
+underlined, such as `احكي` (tell), which is also `أحكي` (I tell) without its
+hamza. (#97)
 
 ### Arabic: switched letters, and `م` typed for `ن`
 

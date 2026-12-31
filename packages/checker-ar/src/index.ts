@@ -8,7 +8,7 @@ import {
   type TinyfixAr,
   type WordJudgement,
 } from "tinyfix-ar";
-import { losesAddressForm } from "./address.js";
+import { addressLead } from "./address.js";
 import { batching, type Batching, type Session } from "./batch.js";
 import {
   chooseInContext,
@@ -48,8 +48,8 @@ export const PIECES_FILE = "vocab.txt";
  * web server sends such a file with `Content-Encoding: gzip`, and the browser would unpack it before the checker does.
  */
 export const MORE_WORDS_FILE = "words.gzip";
-/** The leads the typing-slips model suggests at, and drops a fast-check change at (chosen in AgDR-0036 and AgDR-0040). */
-export const SLIPS_LEVELS: SlipsLevels = { realWord: 3.5, nonWord: 1.25, person: 4, address: 8, block: 2 };
+/** The leads the typing-slips model suggests at, and drops a fast-check change at (chosen in AgDR-0036). */
+export const SLIPS_LEVELS: SlipsLevels = { realWord: 3.5, nonWord: 1.25, person: 4, block: 2 };
 
 /** Reads one file of the model's folder, such as "vocab.txt". */
 export type ReadFile = (file: string) => Promise<Uint8Array>;
@@ -116,7 +116,7 @@ export function spellSuggestions(
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
     const fix = spell(token.value, words);
-    if (!fix || losesAddressForm(token.value, fix.replacement, words)) continue;
+    if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,
       end: token.end,
@@ -165,7 +165,7 @@ export function contextAsks(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) return;
     if (found.some((s) => s.start < token.end && token.start < s.end)) return;
-    const candidates = contextCandidates(token.value, words, seen).filter((c) => !losesAddressForm(token.value, c.word, words));
+    const candidates = contextCandidates(token.value, words, seen).filter((c) => addressLead(token.value, c.word, words) === 0);
     if (candidates.length === 0) return;
     out.push({ ask: { tokens: values, position, candidates }, start: token.start, end: token.end, typed });
   });
@@ -345,7 +345,7 @@ export async function loadArabicChecker(
     inDictionary: (word) => words.rank(word) !== undefined || words.isMore(word),
     levels: options.slipsLevels ?? SLIPS_LEVELS,
     id: DEEP_ID,
-    losesAddress: (typed, other) => losesAddressForm(typed, other, words),
+    leastLead: (typed, other) => addressLead(typed, other, words),
     switched: (typed, current) => switchedWord(typed, words, current),
     // Without `inContext`: it picks among whole other words, and this only finishes a word already picked.
     again: (texts) => batch.together(texts.map((sentence) => () => checkSentence(sentence))),

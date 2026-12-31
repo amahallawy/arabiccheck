@@ -15,52 +15,87 @@ const PLURAL_ENDING = /^(.+[كهت])ن$/;
 /** يكتبن and تكتبن, اكتبن and كتبن: the verb is يكتب. */
 const PLURAL_PRESENT = new RegExp(`^[يت](.{2,})ن${PRONOUN}$`);
 const PLURAL_VERB = new RegExp(`^[اأإ]?(.{2,})ن${PRONOUN}$`);
-const PLURAL_PAST = new RegExp(`^([أآ].{2,})ن${PRONOUN}$`);
 /** احملا and لا تحملا, said to two people: the verb is يحمل. */
 const DUAL_VERB = /^[اأإيت](.{2,})ا$/;
 
-/** The shortest verb that makes a `sure` form: with two letters, الدن and كانن look like forms of rare verbs. */
-const SURE_STEM = 3;
+/** أ asks a question, but only of a verb in the present: أتكتبين. Before ل it is a slip for ا (ألعربي). */
+const QUESTION = /^أ(?=[تي])/;
 
 /**
  * Whether `word` can speak to or about women, or to two people: a known verb or noun with such an ending. These are
- * correct, but few are in the word list, and many are one slip away from a common word (تقرري, تقرير). With `sure`,
- * only a verb of three letters or more that the vocabulary has makes one, and no form for two people counts: enough
- * to overrule a check that already wants another word (AgDR-0040).
+ * correct, but few are in the word list, and many are one switch away from a common word (تقرري, تقرير). This is a
+ * wide net: use it only to leave a word alone that nothing else has found fault with.
  */
-export function isAddressForm(word: string, words: WordList, sure = false): boolean {
-  const known = (stem: string, ...forms: string[]): boolean =>
-    (!sure || stem.length >= SURE_STEM) && forms.some((form) => words.rank(form) !== undefined || (!sure && words.isMore(form)));
+export function isAddressForm(word: string, words: WordList): boolean {
+  const known = (...forms: string[]): boolean => forms.some((form) => words.rank(form) !== undefined || words.isMore(form));
   const men = PLURAL_ENDING.exec(word)?.[1];
-  if (men !== undefined && (sure ? words.rank(`${men}م`) !== undefined : reading(`${men}م`, words).kind === "strong")) return true;
-  // فزتن: few forms in تم are in the vocabulary, but فزت is.
-  if (men?.endsWith("ت") && men.length > 2 && words.rank(men) !== undefined) return true;
-  // أ asks a question: أتكتبين.
-  const starts = [...CLITICS].flatMap((clitic) => [clitic, `أ${clitic}`]);
-  return starts.some((start) => {
-    if (!word.startsWith(start)) return false;
+  if (men !== undefined && reading(`${men}م`, words).kind === "strong") return true;
+  return [...CLITICS, "أ"].some((start) => {
+    if (!word.startsWith(start) || (start === "أ" && !QUESTION.test(word))) return false;
     const rest = word.slice(start.length);
-    const forms = [FEMININE_PRESENT, FEMININE_IMPERATIVE, PLURAL_PRESENT, PLURAL_VERB, ...(sure ? [] : [DUAL_VERB])];
-    const verb = forms.map((form) => form.exec(rest)?.[1]);
-    if (verb.some((stem) => stem !== undefined && known(stem, `ي${stem}`, `ت${stem}`))) return true;
-    // أكلن: the verb is أكلت, and يأكل has no أ of its own to match.
-    const women = PLURAL_PAST.exec(rest)?.[1];
-    if (women !== undefined && known(women, `${women}ت`)) return true;
+    const verb = [FEMININE_PRESENT, FEMININE_IMPERATIVE, PLURAL_PRESENT, PLURAL_VERB, DUAL_VERB].map((form) => form.exec(rest)?.[1]);
+    if (verb.some((stem) => stem !== undefined && known(`ي${stem}`, `ت${stem}`))) return true;
     const past = FEMININE_PAST.exec(rest)?.[1];
-    if (past !== undefined && known(past, past, `${past}ت`)) return true;
+    if (past !== undefined && known(past, `${past}ت`)) return true;
     const pronoun = FEMININE_PRONOUN.exec(rest)?.[1];
     return pronoun !== undefined && reading(pronoun, words).kind === "strong";
   });
 }
 
-/** The letters that may be typed for a hamza, ة or ى: changing one of these is a spelling fix, not another word. */
-const BARE_LETTERS = new Set("اوهي");
+/**
+ * Common verbs that are left with two letters: قلن, يقلن, قلتن and قلتي from the first list, خذي and وخذيها from the
+ * second. A rule for every such verb would take الدن and كانن for forms of rare ones.
+ */
+const SHORT_PAST = "قل|قم|كن|عد|زر|نم|صم|فز|بع|عش|سر|طر|خف|شئ|جئ|رح|ذق|مت|تب|صن|غب|دم|طف|رد|جد|جب";
+const SHORT_COMMAND = "خذ|كل|مر|سل|ثق|قف|ضع|دع|صف|عد|رد|مد|شد|هز|لف|جر|ضم|سد|قص|حل|حط|كف|فك|صب|شم|عض|سم|صل|زن|هب";
+const SHORT_FORM = new RegExp(`^[وف]?(?:[لس]?[يت](?:${SHORT_PAST})ن|أ?(?:${SHORT_PAST})(?:ن|ت[ني])|(?:${SHORT_COMMAND})ي)${PRONOUN}$`);
+
+const SURE_PRESENT = [/^[وف]?[لس]?ت(.{3,})ين$/, new RegExp(`^[وف]?[لس]?ت(.{3,})ي${PRONOUN}$`), new RegExp(`^[وف]?[لس]?[يت](.{3,})ن${PRONOUN}$`)];
+/** Not قالن, though يقال is a verb: that is قلن. */
+const SURE_VERB = new RegExp(`^[وف]?[اأ]?(.{3,})(?:ي|(?<!^[وف]?.ا.)ن)${PRONOUN}$`);
+const SURE_PAST = new RegExp(`^[وف]?(.{3,})(?:ن|ت[ين])${PRONOUN}$`);
+/** اطوي: the verb is يطوي. */
+const WEAK_COMMAND = new RegExp(`^[وف]?ا(.{2,})ي${PRONOUN}$`);
 
 /**
- * Whether changing `typed` to `replacement` turns a `sure` form into another word (كتبن, كتبت). A hamza, ة or ى that was
- * left out may still be added (ابلغي, أبلغي).
+ * Whether `word` is surely such a form: sure enough to overrule a check that already wants another word (AgDR-0040).
+ * Its verb has three letters or more and is in the vocabulary, or is one of the common short ones.
  */
-export function losesAddressForm(typed: string, replacement: string, words: WordList): boolean {
-  const spelling = isSpellingVariant(typed, replacement) && [...typed].every((letter, i) => letter === replacement[i] || BARE_LETTERS.has(letter));
-  return !spelling && isAddressForm(typed, words, true);
+export function isSureForm(word: string, words: WordList): boolean {
+  const ranked = (...forms: string[]): boolean => forms.some((form) => words.rank(form) !== undefined);
+  if (SHORT_FORM.test(word)) return true;
+  const men = PLURAL_ENDING.exec(word)?.[1];
+  // فزتن: few forms in تم are in the vocabulary, but فزت is.
+  if (men !== undefined && (ranked(`${men}م`) || (men.endsWith("ت") && men.length > 2 && ranked(men)))) return true;
+  const pronoun = FEMININE_PRONOUN.exec(word)?.[1];
+  if (pronoun !== undefined && ranked(pronoun)) return true;
+  /** اقرئي: the verb is يقرأ. */
+  const verb = (stem: string | undefined): boolean =>
+    stem !== undefined && ranked(`ي${stem}`, `ت${stem}`, ...(stem.endsWith("ئ") ? [`ي${stem.slice(0, -1)}أ`] : []));
+  const present = word.replace(QUESTION, "");
+  if (SURE_PRESENT.some((form) => verb(form.exec(present)?.[1])) || verb(SURE_VERB.exec(word)?.[1])) return true;
+  // أكلن: the verb is أكلت, and يأكل has no أ of its own to match. كانن isn't a form of كانت: that is كن.
+  // Nor is الولايان one of الولايات, a noun.
+  const past = SURE_PAST.exec(word)?.[1];
+  if (past !== undefined && !/^ال|ا.?$/.test(past) && ranked(`${past}ت`)) return true;
+  const weak = WEAK_COMMAND.exec(word)?.[1];
+  return weak !== undefined && ranked(`ي${weak}ي`, `ي${weak}ى`, `ي${weak}و`);
+}
+
+/** The letters that may be typed for a hamza, ة or ى: changing one of these is a spelling fix, not another word. */
+const BARE_LETTERS = new Set("اوهي");
+/** The lead the deep check needs to change a sure form: its wrong changes of known verbs reached 6.0. */
+export const ADDRESS_LEAD = 8;
+
+/**
+ * The lead needed to change `typed` into `other`: 0 unless `typed` is a sure form. A hamza, ة or ى that was left out may
+ * still be added (ابلغي, أبلغي). Another ending of the same verb (كتبن, كتبت) and a change of a common short form need more than
+ * any lead: both words are right.
+ */
+export function addressLead(typed: string, other: string, words: WordList): number {
+  if (isSpellingVariant(typed, other) && [...typed].every((letter, i) => letter === other[i] || BARE_LETTERS.has(letter))) return 0;
+  if (!isSureForm(typed, words)) return 0;
+  const changed = typed.length === other.length ? [...typed].flatMap((letter, i) => (letter === other[i] ? [] : [`${letter}${other[i]}`])) : [];
+  const ending = changed.length === 1 && /^[ني][تنيى]$/.test(changed[0]!);
+  return ending || SHORT_FORM.test(typed) ? Infinity : ADDRESS_LEAD;
 }
