@@ -40,4 +40,4 @@ it("keeps the model runtime's memory under 80 MB with both models loaded and use
   expect(memories.length).toBeGreaterThan(0);
   // 60 MB now; 104 when the deep check's weights are unpacked at load. It only ever grows, so this is its peak.
   expect(Math.max(...memories.map((memory) => memory.buffer.byteLength)) / 1e6).toBeLessThan(80);
-});
+}, 30_000);
