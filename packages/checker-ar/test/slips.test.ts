@@ -18,6 +18,7 @@ import {
   Recent,
   REMEMBERED,
   SENTENCES_PER_RUN,
+  SWITCH_CONTEXT,
   score,
   tokens,
   type SlipsModel,
@@ -406,6 +407,103 @@ describe("createSlips", () => {
     const { model, run } = fakeModel();
     expect(await make().check(model, "  ", [])).toEqual([]);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  describe("switched letters (AgDR-0039)", () => {
+    /** A model that finds every letter of a word in `doubts` less likely than it could be, by the given amount. */
+    function doubtingModel(doubts: Record<string, number>) {
+      const run = vi.fn(async (feeds: Record<string, { data: unknown; dims: readonly number[] }>) => {
+        const { data, dims } = feeds["letters"]!;
+        const ids = data as BigInt64Array;
+        const out = new Float32Array(ids.length * COLUMNS).fill(-20);
+        for (let from = 0; from < ids.length; from += 16) {
+          const row = [...ids.slice(from, from + 16)].map(Number);
+          const word = row.map((id) => LETTERS[id - 1] ?? "").join("");
+          row.forEach((id, i) => {
+            if (id >= 1 && id <= 36) out[(from + i) * COLUMNS + id] = -(doubts[word] ?? 0);
+          });
+        }
+        return { logprobs: { data: out, dims: [dims[0]!, dims[1]!, 16, COLUMNS] } };
+      });
+      return { model: { ...fakeModel().model, session: { run, release: async () => undefined } } as unknown as SlipsModel, run };
+    }
+    const switching = (yieldTurn?: () => Promise<void>) => {
+      const switched = vi.fn((typed: string, current?: string) =>
+        typed === "الطيرق" && current !== "الطريق" ? { other: "الطريق", level: 2 } : undefined,
+      );
+      const slips = createSlips({ inDictionary: (w) => ["الطريق", "الطيري"].includes(w), levels: { ...LEVELS, block: 100 }, id: "slips", switched, ...(yieldTurn ? { yieldTurn } : {}) });
+      return { slips, switched };
+    };
+    const text = "سار في الطيرق اليوم";
+
+    it("suggests the word when it leads by its level in the sentence read with it", async () => {
+      const { model, run } = doubtingModel({ الطيرق: 0.5 });
+      const list = await switching().slips.check(model, text, []);
+      expect(list).toEqual([
+        { start: 7, end: 13, typed: "الطيرق", replacement: "الطريق", lang: "ar", kind: "spelling", detail: "typo", score: 3, scoreKind: "margin", checker: "slips" },
+      ]);
+      expect(run).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves the word alone when it doesn't lead by enough", async () => {
+      expect(await switching().slips.check(doubtingModel({ الطيرق: 0.3 }).model, text, [])).toEqual([]);
+      expect(await switching().slips.check(doubtingModel({ الطيرق: 3, الطريق: 3 }).model, text, [])).toEqual([]);
+    });
+
+    it("reads nothing again when no word may be switched, or when the typed word is too likely to be passed", async () => {
+      const { model, run } = doubtingModel({ الطيرق: 0.3 });
+      await switching().slips.check(model, "سار في الطريق اليوم", []);
+      expect(run).toHaveBeenCalledTimes(1);
+      await switching().slips.check(model, text, []);
+      expect(run).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads again only the words around, and words that are far apart on their own", async () => {
+      const { model, run } = doubtingModel({ الطيرق: 0.5 });
+      const near = Array.from({ length: SWITCH_CONTEXT }, () => "نعم").join(" ");
+      const far = `${near} ${near} نعم`;
+      const long = `${far} الطيرق ${near} الطيرق ${far} الطيرق ${far}`;
+      const list = await switching().slips.check(model, long, []);
+      expect(list!.map((s) => s.start)).toEqual([...long.matchAll(/الطيرق/g)].map((m) => m.index));
+      const [rows, width] = run.mock.calls[1]![0]["letters"]!.dims;
+      expect([rows, width]).toEqual([2, 3 * SWITCH_CONTEXT + 2]);
+      expect(run).toHaveBeenCalledTimes(2);
+    });
+
+    it("takes the place of another suggestion for that word, and says which one it was weighed against", async () => {
+      const { model } = doubtingModel({ الطيرق: 0.5 });
+      const { slips, switched } = switching();
+      const other = change("اليوم", "اليومَ", 14);
+      expect(at(await slips.check(model, text, [change("الطيرق", "الطيري", 7), other]))).toEqual([["الطيرق", "الطريق", 7], ["اليوم", "اليومَ", 14]]);
+      expect(switched).toHaveBeenCalledWith("الطيرق", "الطيري");
+    });
+
+    it("doesn't touch a word that is only part of another suggestion", async () => {
+      const { model } = doubtingModel({ الطيرق: 0.5 });
+      const wide = change("في الطيرق", "بالطيرق", 4);
+      expect(await switching().slips.check(model, text, [wide])).toEqual([wide]);
+    });
+
+    it("keeps the suggestion in an unchanged sentence, and doesn't read it again", async () => {
+      const { model, run } = doubtingModel({ الطيرق: 0.5 });
+      const { slips } = switching();
+      await slips.check(model, `${text}.`, []);
+      const longer = `نعم! ${text}. ثم`;
+      const fast = [change("الطيرق", "الطيري", 12)];
+      expect(at(slips.remembered(longer, fast))).toEqual([["الطيرق", "الطريق", 12]]);
+      await slips.check(model, `${text}.`, []);
+      expect(run).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops before the second reading when a newer check is waiting", async () => {
+      const { model, run } = doubtingModel({ الطيرق: 0.5 });
+      let turns = 0;
+      const { slips } = switching(async () => {
+        turns++;
+      });
+      expect(await slips.check(model, text, [], () => turns >= 2)).toBeUndefined();
+      expect(run).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

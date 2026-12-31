@@ -104,12 +104,14 @@ In the real checker, with the fast check (`npm run eval`):
 | Set | Fixed | Precision | False alarms |
 |---|---|---|---|
 | `ar-owner-1000` | 254 of 325 (78.2%) | 95.5% | 1 |
-| `ar-owner-text` | 612 of 676 (90.5%) | 97.5% | 0 |
-| `ar-errors` | 173 of 209 (82.8%) | 97.7% | 0 |
+| `ar-owner-text` | 612 of 676 (90.5%) | 97.0% | 0 |
+| `ar-errors` | 174 of 209 (83.3%) | 97.2% | 0 |
 | `ar-clean`, `ar-confusables` | | | 0 and 0 |
 | Fresh news and UN text, 52,924 words | | | 29, or 0.55 per 1,000 |
-| 1,170 held-out Wikipedia sentences, one letter swapped by ear in each | 1,046 (89.4%) | | |
-| 380 of them, with the word's hamza or `ة` left out too | 331 (87.1%; 248 before AgDR-0037) | | |
+| 1,170 held-out Wikipedia sentences, one letter swapped by ear in each | 1,043 (89.1%; 1,046 before AgDR-0039) | | |
+| 380 of them, with the word's hamza or `ة` left out too | 325 (85.5%; 248 before AgDR-0037) | | |
+| 600 held-out Wikipedia sentences, two neighbouring letters switched in one word | 316 (52.7%; 22 before AgDR-0039) | | |
+| 300 held-out Wikipedia sentences, `م` typed for `ن` or `ن` for `م` | 195 (65.0%; 145 before AgDR-0039) | | |
 
 **Claude judged the news and UN changes, not a native reader.** The levels were
 chosen on the five sets, so those figures are somewhat flattering; the news and
@@ -129,14 +131,17 @@ asked before 0.3.0 is released.
 
 ## Known limits
 
-- **Same length only.** It replaces letters. It can't fix a missing, extra or
-  swapped letter, or words joined or split.
+- **Same length only.** It replaces letters. It can't fix a missing or extra
+  letter, or words joined or split.
+- **Switched letters are not trained.** The checker puts them back and asks the
+  model about the whole word (AgDR-0039). It doesn't ask about a typed word that
+  is in the vocabulary, such as `مدنية` for `مدينة`.
 - **Hamza alone is not trained.** A missing hamza was practised only together with
   a letter swapped by ear. Other hamza mistakes are left to the fast check.
 - **Two kinds of mistake in one word.** With a letter swapped by ear and `ه` for
   `ة`, the model often fixes only the letter. The checker then lets the fast check
   put the `ة` right (AgDR-0037). A missing hamza gets no such second look: of the
-  126 that miss only a hamza among the 380, it gets 99 right and leaves 23 alone, such as
+  126 that miss only a hamza among the 380, it got 99 right and left 23 alone (before AgDR-0039), such as
   `الماخز` for `المآخذ`.
 - **Proper names** can be turned into dictionary words. In news text, the model
   offers `للفوارق` for `للقوازق` (the Cossacks). Nothing stops another name.

@@ -47,8 +47,17 @@ The checker now catches words spelled by ear: `ت`/`ط`, `د`/`ض`, `ض`/`ظ`,
 `ذ`/`ز`, `س`/`ص`/`ث` and `ق`/`ك`, such as `المتبخ` for `المطبخ`. With one such
 letter wrong in a sentence, it now fixes 89 of 100; the quick check alone fixes
 66. When the same word also misses its hamza or has `ه` for `ة`, such as
-`المزكوره` for `المذكورة`, it gets the whole word right in 87 of 100. Correct
+`المزكوره` for `المذكورة`, it gets the whole word right in 86 of 100. Correct
 news and UN text gets about as many wrong suggestions as before. (#89, #91)
+
+### Arabic: switched letters, and `م` typed for `ن`
+
+The checker now catches many words with two letters in the wrong order, such as
+`المدسرة` for `المدرسة`: about half of them in our test, up from 4 in 100.
+Before, it often offered a different word instead. It also fixes more words with
+`م` typed for `ن` or the other way round, such as `الكلنات` for `الكلمات`: 65 in
+100, up from 48. When the wrong order makes another real word, such as `مدنية`
+for `مدينة`, it is mostly still missed. (#95)
 
 ### Underlines no longer blink while you type
 

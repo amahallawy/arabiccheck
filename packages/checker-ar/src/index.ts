@@ -24,6 +24,7 @@ import { readMoreWords } from "./more-words.js";
 import { sentences } from "./sentences.js";
 import { createSlips, type SlipsLevels, type SlipsModel } from "./slips.js";
 import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
+import { switchedWord } from "./switched.js";
 import { readWordPiece } from "./wordpiece.js";
 
 export type { SlipsLevels } from "./slips.js";
@@ -36,7 +37,7 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  */
 export const SPELLER_ID = `arabiccheck-spell@3+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
-export const DEEP_ID = "arabiccheck-slips@6+model-arabiccheck-slips-3";
+export const DEEP_ID = "arabiccheck-slips@7+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */
@@ -343,6 +344,7 @@ export async function loadArabicChecker(
     inDictionary: (word) => words.rank(word) !== undefined || words.isMore(word),
     levels: options.slipsLevels ?? SLIPS_LEVELS,
     id: DEEP_ID,
+    switched: (typed, current) => switchedWord(typed, words, current),
     // Without `inContext`: it picks among whole other words, and this only finishes a word already picked.
     again: (texts) => batch.together(texts.map((sentence) => () => checkSentence(sentence))),
   });
@@ -400,7 +402,8 @@ export async function loadArabicChecker(
           deepReady,
           /**
            * The deep check (AgDR-0032): the typing-slips model reads the whole text once, adds to what the fast check
-           * found and drops the changes it finds wrong (AgDR-0033). Then half-fixed words are finished (AgDR-0037).
+           * found and drops the changes it finds wrong (AgDR-0033). Then switched letters are put
+           * right (AgDR-0039), and half-fixed words are finished (AgDR-0037).
            * What was remembered from an earlier deep check is decided again, so `found` should be the very list
            * `check` returned.
            */
