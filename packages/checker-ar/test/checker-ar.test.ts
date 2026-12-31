@@ -559,7 +559,15 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(pairs(await deepOf("كتب الطالب بعض الكلنات في دفتره."))).toEqual([["الكلنات", "الكلمات"]]);
     // نعامل is a verb, not معامل; أنتي and ذهبتي are correct.
     expect(await deepOf("نعامل الضيوف باحترام ونقاوم الكسل ونعامل الجيران مثلهم.")).toEqual([]);
-    expect(await deepOf("أنتي ذهبتي وكتبتي الدرس ونمتي مبكرا.")).toEqual([]);
+    for (const feminine of [
+      "أنتي ذهبتي وكتبتي الدرس ونمتي مبكرا.",
+      "اصنعي لنا الشاي من فضلك.",
+      "أريد منك أن تقرري اليوم.",
+      "لا تحطمي اللعبة يا ليلى.",
+      "هل يمكنك أن تصممي لي شعارا؟",
+    ]) {
+      expect(await deepOf(feminine), feminine).toEqual([]);
+    }
   }, 60_000);
 
   it("knows words the vocabulary is missing: leaves them alone, and suggests them (AgDR-0034)", async () => {

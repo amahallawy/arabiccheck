@@ -64,6 +64,13 @@ describe("switchedWord", () => {
     expect(switchedWord("نعامل", at({ معامل: 9000 }))?.other).toBe("معامل");
   });
 
+  it("never touches a feminine form of a known verb or noun", () => {
+    const forms = at({ يقرر: 900, تقرير: 300, يصنع: 800, صانعي: 5000, يعمل: 100, تعلمية: 6000, ذهب: 90, ذهبيته: 9000, كتابك: 700, كتابيك: 60, يحدد: 500, حديد: 400 });
+    for (const word of ["تقرري", "وتقرري", "اصنعي", "تعمليه", "ذهبتيه", "كتابكي", "حددي"]) expect(switchedWord(word, forms), word).toBeUndefined();
+    // Without the verb it is a slip like any other.
+    expect(switchedWord("تقرري", at({ تقرير: 300 }))?.other).toBe("تقرير");
+  });
+
   it("never suggests a word with ة or ى inside it", () => {
     expect(switchedWord("شجرتة", at({ شجرةت: 90 }))).toBeUndefined();
   });
@@ -74,6 +81,8 @@ describe("switchedWord", () => {
     expect(switchedWord("الطيرق", some, "الطبري")).toBeUndefined();
     expect(switchedWord("الطيرق", some, "الطيرف")?.other).toBe("الطريق");
     expect(switchedWord("الطيرق", at({ غيره: 1 }, ["الطريق"]), "الطيري")).toBeUndefined();
+    expect(switchedWord("الطيرق", at({ الطريق: 700, مدير: 900 }), "ومدير")?.other).toBe("الطريق");
+    expect(switchedWord("الطيرق", some, "في الطريق")).toBeUndefined();
     // امه is أمه with its hamza left out, not أنه.
     expect(switchedWord("امه", at({ أنه: 280, أمه: 4300 }), "أمه")).toBeUndefined();
     expect(switchedWord("الطيرق", some, "الطريق")).toBeUndefined();

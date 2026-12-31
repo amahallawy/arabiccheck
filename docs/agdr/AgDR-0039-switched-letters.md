@@ -29,13 +29,18 @@ of the other word read in the same place. The difference is the lead.
 ### Which words are asked about
 
 `switched.ts` puts back each pair of neighbours (4 letters or more) and each
-`م`/`ن` (3 or more), also with a missing `ة` or one missing hamza. It takes the
+`م`/`ن` (3 or more), also with a missing `ة` or
+one hamza missing from an alef. It takes the
 dictionary word that needs the fewest changes, then the most common. It asks
 nothing about:
 
 - a word of the vocabulary. So `مدنية` for `مدينة` is still missed: of 812 such
   words in news text, the model was wrong too often;
 - a word that only lacks a hamza, `ة` or `ى` (`الكبري` is `الكبرى`);
+- a feminine form of a known verb or noun (`تقرري`, `اصنعي`, `تعمليه`, `كتابكي`).
+  These are correct, but few are in the word list, and many are one switch away
+  from a common noun (`تقرير`). A first version flagged such words; review found
+  it. Of 9,952 forms made from the vocabulary's verbs, none is asked about now;
 - the `ن` that starts a known verb (`نعامل` is not `معامل`);
 - a short word, when the other word is rare: 10 right against 7 wrong.
 
@@ -53,23 +58,29 @@ nothing about:
 `الدخمة` can be `الخدمة` or `الضخمة`, and the model finds both equally likely. The
 other suggestion stays unless the switched word is at least 4 times as common,
 the ratio the speller already uses. At 2 times, 3 fixes on `ar-owner-text` were
-lost.
+lost. A single word that isn't in the vocabulary counts as very rare, even when
+its stem is common: counting the stem kept 5 more fixes among the 380 below, but
+lost 22 of the 600 switched words. A suggestion of two words always stays.
 
 ### Only four words on each side
 
 Reading whole sentences again took 263 ms per 100 words when every sentence had
 a switched word. With 4 words on each side it takes 184 ms, and the answers are
-nearly the same: 2 of 900 practice words changed.
+nearly the same: 2 of 900 practice words changed. All possible switches in those
+words, and the other suggestions, are put in for that one reading, so one can
+affect another. The typed word's score comes from the first reading, with the
+sentence as typed.
 
 ## Results
 
 The held-out sentences are Wikipedia sentences the model never saw, and were not
-used to choose anything but the last rule above (short, rare words).
+used to set the leads. They did decide two rules: leaving short, rare words
+alone, and how a suggestion outside the vocabulary is ranked.
 
 | Set | Before | Now |
 |---|---|---|
-| 600 held-out words, two letters switched | 22 (4%) | **316 (53%)** |
-| — another word suggested, still wrong | 112 | 54 |
+| 600 held-out words, two letters switched | 22 (4%) | **314 (52%)** |
+| — another word suggested, still wrong | 112 | 55 |
 | 300 held-out words, `م`/`ن` | 145 (48%) | **195 (65%)** |
 | — another word suggested, still wrong | 25 | 19 |
 | `ar-owner-1000`, `ar-owner-text`, `ar-errors` | 254, 612, 173 | 254, 612, 174 |
@@ -84,7 +95,7 @@ flattering. A new text is needed for a fair one.
 
 **News and UN text.** On 54,020 new words, run once after the levels were set, it
 added 2 suggestions: a name (`شولا`) and a word already broken in the source. On
-271,369 used-up words it added 14 and removed none. Half of the 14 put right a
+271,369 used-up words it added 13 and removed none. 6 of the 13 put right a
 real slip in the text (`عسركية`, `الصدراة`, `الخميسن`); 6 are wrong, and 1 changes a
 real slip into the wrong word. Claude judged these, not a native reader.
 
@@ -104,6 +115,8 @@ No new model or file.
 
 ## Consequences
 
+- With `ي` at the end, a switched word can look like a feminine form of a verb.
+  Then it is left alone: a missed slip costs less than a flagged correct word.
 - The typed word is compared only with one other word. If that is the wrong one,
   the right one is never asked about.
 - Suggestions made this way carry the deep check's id, `arabiccheck-slips@7`.

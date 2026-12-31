@@ -15,6 +15,8 @@ import {
   leadOf,
   letterIds,
   parts,
+  PARTS_PER_RUN,
+  PARTS_PER_SCAN,
   Recent,
   REMEMBERED,
   SENTENCES_PER_RUN,
@@ -493,6 +495,19 @@ describe("createSlips", () => {
       expect(at(slips.remembered(longer, fast))).toEqual([["الطيرق", "الطريق", 12]]);
       await slips.check(model, `${text}.`, []);
       expect(run).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops looking through a long text when a newer check is waiting", async () => {
+      const { model } = doubtingModel({});
+      let turns = 0;
+      const { slips, switched } = switching(async () => {
+        turns++;
+      });
+      // One more part than is looked through in one go. The model reads them all in `reading` turns first.
+      const long = Array.from({ length: PARTS_PER_SCAN + 1 }, (_, i) => `${"نعم ".repeat(12)}${i}.`).join(" ");
+      const reading = Math.ceil((PARTS_PER_SCAN + 1) / PARTS_PER_RUN);
+      expect(await slips.check(model, long, [], () => turns > reading)).toBeUndefined();
+      expect(switched).toHaveBeenCalledTimes(PARTS_PER_SCAN * 12);
     });
 
     it("stops before the second reading when a newer check is waiting", async () => {

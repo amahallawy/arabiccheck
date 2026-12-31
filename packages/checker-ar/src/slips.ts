@@ -51,6 +51,8 @@ export const CLITICS: ReadonlySet<string> = new Set(["", "و", "ف", "ل", "س",
 export const PARTS_PER_RUN = 4;
 /** The words on each side that are read again with a switched word: with more, the answers were the same (AgDR-0039). */
 export const SWITCH_CONTEXT = 4;
+/** Parts looked through for such words in one go, before a newer check may stop it. */
+export const PARTS_PER_SCAN = 20;
 /** Those short stretches sent to the model in one call. */
 export const STRETCHES_PER_RUN = 8;
 /** Corrected sentences the fast check reads again in one go, for the same reason. */
@@ -479,7 +481,7 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
 
   /**
    * The words with switched letters, or م for ن (AgDR-0039). The words around each are read again with it put right
-   * and the other suggestions (`list`) made, so that one mistake doesn't hide another. Undefined if `stale()` turned
+   * and the other suggestions (`list`) and possible switches made, so that one mistake doesn't hide another. Undefined if `stale()` turned
    * true before that was done.
    */
   async function switching(
@@ -489,7 +491,7 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
     stale: () => boolean,
   ): Promise<Suggestion[] | undefined> {
     const bySpan = new Map(list.map((s) => [`${s.start}:${s.end}`, s]));
-    const asked = read.flatMap(({ part, own }) => {
+    const ask = ({ part, own }: (typeof read)[number]) => {
       const wanted = part.map((token, j) => {
         if (!isCheckable(token)) return undefined;
         const current = bySpan.get(`${token.start}:${token.end}`);
@@ -508,7 +510,15 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
         const asks = places.map((j) => ({ token: part[j]!, own: own[j]!, want: wanted[j]!, at: j - from }));
         return { asks, words, key: words.map(({ word }) => word).join(" ") };
       });
-    });
+    };
+    const asked: ReturnType<typeof ask>[number][] = [];
+    for (const [i, part] of read.entries()) {
+      if (i > 0 && i % PARTS_PER_SCAN === 0) {
+        await yieldTurn();
+        if (stale()) return undefined;
+      }
+      asked.push(...ask(part));
+    }
     byPlaced.fit(asked.length);
     const scores = new Map<string, readonly number[]>();
     const unread = new Map<string, readonly Token[]>();

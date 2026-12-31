@@ -52,6 +52,36 @@ function unswitched(word: string, known: boolean): Set<string> {
   return out;
 }
 
+const PRONOUN = "(?:ه|ها|هم|هن|هما|ني|نا)?";
+/** تكتبي, تكتبيه and تكتبين: the verb without its ending is تكتب. */
+const FEMININE_PRESENT = new RegExp(`^ت(.{2,})ي(?:ن|${PRONOUN})$`);
+/** اكتبي, اكتبيها and حددي: the verb is يكتب, يحدد. */
+const FEMININE_IMPERATIVE = new RegExp(`^[اأإ]?(.{2,})ي${PRONOUN}$`);
+/** كتبتي and كتبتيه, the spelling of كتبتِ that many people use. */
+const FEMININE_PAST = new RegExp(`^(.{2,})تي${PRONOUN}$`);
+/** كتابكي and عليكي, for كتابكِ and عليكِ. */
+const FEMININE_PRONOUN = /^(.{2,}ك)ي$/;
+
+/**
+ * Whether `word` can speak to a woman: a known verb or noun with a feminine ending. These are correct, but few are in
+ * the word list, and many are one switch away from a common noun (تقرري, تقرير).
+ */
+function isFeminine(word: string, words: WordList): boolean {
+  const known = (...forms: string[]): boolean => forms.some((form) => words.rank(form) !== undefined || words.isMore(form));
+  return [...CLITICS].some((clitic) => {
+    if (!word.startsWith(clitic)) return false;
+    const rest = word.slice(clitic.length);
+    const present = FEMININE_PRESENT.exec(rest)?.[1];
+    if (present !== undefined && known(`ت${present}`, `ي${present}`)) return true;
+    const imperative = FEMININE_IMPERATIVE.exec(rest)?.[1];
+    if (imperative !== undefined && known(`ي${imperative}`, `ت${imperative}`)) return true;
+    const past = FEMININE_PAST.exec(rest)?.[1];
+    if (past !== undefined && known(past, `${past}ت`)) return true;
+    const pronoun = FEMININE_PRONOUN.exec(rest)?.[1];
+    return pronoun !== undefined && reading(pronoun, words).kind === "strong";
+  });
+}
+
 /** `word`, then with ة for a last ه, then each of these with one bare alef given a hamza or a madda. */
 function spelledFully(word: string): string[] {
   const endings = word.endsWith("ه") ? [word, `${word.slice(0, -1)}ة`] : [word];
@@ -79,7 +109,7 @@ function onlyLacksHamza(word: string, words: WordList): boolean {
 export function switchedWord(typed: string, words: WordList, current?: string): Switched | undefined {
   if (words.rank(typed) !== undefined) return undefined;
   if (current !== undefined && isSpellingVariant(typed, current)) return undefined;
-  if (onlyLacksHamza(typed, words)) return undefined;
+  if (onlyLacksHamza(typed, words) || isFeminine(typed, words)) return undefined;
   const known = reading(typed, words).kind === "strong";
   let best: { other: string; changes: number; rank: number } | undefined;
   for (const word of unswitched(typed, known)) {
@@ -96,7 +126,12 @@ export function switchedWord(typed: string, words: WordList, current?: string): 
   const { other, rank } = best;
   const long = typed.length >= LONG_WORD;
   if (rank > COMMON_RANK && (known || !long)) return undefined;
-  if (current !== undefined && (rank === Infinity || rank * MIN_RANK_RATIO > (words.rank(current) ?? Infinity))) return undefined;
+  if (current !== undefined) {
+    // Two words (في الطريق) have no rank to compare with. A single word that has none counts as very rare, also when
+    // only its stem is common: counting the stem kept more wrong suggestions than right ones (AgDR-0039).
+    if (rank === Infinity || current.includes(" ")) return undefined;
+    if (rank * MIN_RANK_RATIO > (words.rank(current) ?? Infinity)) return undefined;
+  }
   if (known) return { other, level: SWITCH_LEVELS.known };
   const { common, longCommon, longRare } = SWITCH_LEVELS;
   return { other, level: !long ? common : rank <= COMMON_RANK ? longCommon : longRare };

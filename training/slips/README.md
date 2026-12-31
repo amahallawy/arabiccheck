@@ -110,7 +110,7 @@ In the real checker, with the fast check (`npm run eval`):
 | Fresh news and UN text, 52,924 words | | | 29, or 0.55 per 1,000 |
 | 1,170 held-out Wikipedia sentences, one letter swapped by ear in each | 1,043 (89.1%; 1,046 before AgDR-0039) | | |
 | 380 of them, with the word's hamza or `ة` left out too | 325 (85.5%; 248 before AgDR-0037) | | |
-| 600 held-out Wikipedia sentences, two neighbouring letters switched in one word | 316 (52.7%; 22 before AgDR-0039) | | |
+| 600 held-out Wikipedia sentences, two neighbouring letters switched in one word | 314 (52.3%; 22 before AgDR-0039) | | |
 | 300 held-out Wikipedia sentences, `م` typed for `ن` or `ن` for `م` | 195 (65.0%; 145 before AgDR-0039) | | |
 
 **Claude judged the news and UN changes, not a native reader.** The levels were
