@@ -53,8 +53,8 @@ news and UN text gets about as many wrong suggestions as before. (#89, #91)
 ### Arabic: words to and about women are left alone
 
 Correct forms such as `حددي`, `كتبن` and `انتظرن` were often underlined, with
-`حددت`, `كتبت` or `انتظرت` offered instead. In 141 correct sentences to and about
-women, 38 words were underlined before, and 6 are now. A few forms can still be
+`حددت`, `كتبت` or `انتظرت` offered instead. In 62 correct sentences to and about
+women, 15 words were underlined before, and 2 after this change. A few forms can still be
 underlined, such as `احكي` (tell), which is also `أحكي` (I tell) without its
 hamza. (#97)
 

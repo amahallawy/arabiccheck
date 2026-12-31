@@ -22,8 +22,8 @@ they are rarer than the word next to them.
 | **A stricter version of that rule, and a high lead for the deep check** | Keeps nearly all fixes | Forms of rare and very short verbs aren't covered |
 
 A form counts when its verb has three letters or more and is in the vocabulary
-(`يكتب` for `كتبن`, `يقرأ` for `اقرئي`), or its `كم`/`هم`/`تم` form or its `ت` form
-is (`معكم` for `معكن`, `فزت` for `فزتن`). Forms for two people don't count here.
+(`يكتب` for `كتبن`, `يقرأ` for `اقرئي`), or its `كم`/`هم`/`تم` form
+is (`معكم` for `معكن`). Forms for two people don't count here.
 
 Many everyday verbs are left with two letters (`قلن`, `خذي`, `قفي`). A rule for
 all of them takes `الدن` and `كانن` for forms of rare verbs, so the common ones are
@@ -50,6 +50,7 @@ a verb in the present.
 
 | | Before | Now |
 |---|---|---|
+| 62 new natural sentences to or about women, 376 words, by the reviewer | 15 flagged | **2** |
 | 141 natural sentences to or about women, 742 words, by the reviewer | 38 flagged | **6** |
 | 50 more, 280 words, by the author | 22 flagged | **0** |
 | `ar-owner-1000`, `ar-owner-text`, `ar-errors` fixed | 254, 612, 174 | 254, 609, 174 |
@@ -62,11 +63,12 @@ a verb in the present.
 | The owner's last test text, 367 mistakes | 285 | 285 |
 | News and UN text, 271,369 words | | 2 right suggestions lost (`شهدنها`, `وبنن`), none added |
 
-Both sets of sentences were written by Claude and led to parts of the rule, so
-they are not a fair test of it. On the 141, the first version still flagged 18.
+All the sentences were written by Claude. The 141 and the 50 led to parts of the
+rule, so only the 62 are a fair test. Of the 2 still flagged there, `وافقن` was a
+bug, since fixed: the first `و` of a verb was taken for "and". The other is `لبناتي`.
 
 A made test of one wrong letter in the 20,000 most common words: of 457,188 that
-the speller fixes, 656 are now left alone, nearly all of them with `ن` or `ي` at the end.
+the speller fixes, 653 are now left alone, most of them with `ن` or `ي` at the end.
 
 ## Consequences
 

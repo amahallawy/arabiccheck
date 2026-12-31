@@ -22,13 +22,18 @@ describe("isSureForm", () => {
     for (const word of forms.split(" ")) expect(isSureForm(word, words), word).toBe(true);
   });
 
+  it("doesn't take the first letter of a verb for و or ف", () => {
+    const some = list("يوافق وافقت يواصل واصلت يفاوض فاوضت يكتب");
+    for (const word of ["وافقن", "وافقي", "وافقتي", "ووافقن", "واصلن", "فاوضن", "وكتبن"]) expect(isSureForm(word, some), word).toBe(true);
+  });
+
   it("knows the common verbs of two letters", () => {
     for (const word of ["قلن", "يقلن", "وقلتن", "نمتي", "خذي", "وخذيها", "قفي", "أجدن"]) expect(isSureForm(word, words), word).toBe(true);
   });
 
   it("leaves ordinary slips to the checks", () => {
     // الذي, كانت, the hamza of العربي, بسرعة, إيران, and a verb and a form the vocabulary doesn't vouch for.
-    for (const word of ["الدن", "كانن", "قالن", "وقالن", "الولايان", "ألعربي", "بسرعن", "إسران", "يدرسن", "اكتبا"]) expect(isSureForm(word, words), word).toBe(false);
+    for (const word of ["الدن", "كانن", "قالن", "وقالن", "الولايان", "الولايتن", "جدن", "ألعربي", "بسرعن", "إسران", "يدرسن", "اكتبا"]) expect(isSureForm(word, words), word).toBe(false);
   });
 });
 
@@ -40,6 +45,8 @@ describe("addressLead", () => {
   });
 
   it("asks much more for another word", () => {
+    // Not the ending: the last ن is.
+    expect(addressLead("ينتبن", "يتتبن", list("ينتب"))).toBe(ADDRESS_LEAD);
     expect(addressLead("كتبن", "كتبا", words)).toBe(ADDRESS_LEAD);
     expect(addressLead("كتبن", "مكتبة", words)).toBe(ADDRESS_LEAD);
     expect(addressLead("طاولت", "طاولة", words)).toBe(0);

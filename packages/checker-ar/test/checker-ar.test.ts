@@ -189,6 +189,12 @@ describe("contextAsks", () => {
     expect(contextAsks("ذهب قنـل", tie, [])).toEqual([]);
   });
 
+  it("doesn't ask about a form of a known verb that speaks about women (AgDR-0040)", () => {
+    const listed = (vocab: string) => readWordList(vocab, new Uint8Array(vocab.split("\n").length).fill(1));
+    expect(contextAsks("كتبن", listed("كتين\nكنبن"), [])).toHaveLength(1);
+    expect(contextAsks("كتبن", listed("كتين\nكنبن\nيكتب"), [])).toEqual([]);
+  });
+
   it("counts the listed words the text uses, leaving out words the check changes (#28)", () => {
     const texts = ["ذهب قبل الى البيت", "قبل قنل ذهب"];
     const fix = toSuggestions([change({ start: 8, end: 11 })], [judgement({ start: 8, end: 11 })]);
