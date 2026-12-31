@@ -71,19 +71,67 @@ export const CONTEXT_MIN_LENGTH = 3;
 /** Arabic letters only: hamza to ghain and faa to yaa, with no tatweel, diacritics or extended letters. */
 const ARABIC_WORD = /^[ء-غف-ي]+$/;
 
+/**
+ * Reads the vocabulary, one word per line. The words stay in the one string they came in, found through a hash
+ * table of line numbers (AgDR-0038): two Maps of 100,000 strings take 10 MB, this takes under 3.
+ */
 export function readWordList(vocab: string, valid: Uint8Array, isMore: (word: string) => boolean = () => false): WordList {
-  const lines = vocab.split(/\r?\n/);
-  if (lines.at(-1) === "") lines.pop();
-  if (valid.length !== lines.length) {
-    throw new Error(`valid.u8 has ${valid.length} entries but vocab.txt has ${lines.length} words`);
+  const text = vocab.replaceAll("\r\n", "\n");
+  let count = 0;
+  for (let at = 0; at < text.length; count++) at = lineEnd(text, at) + 1;
+  if (valid.length !== count) throw new Error(`valid.u8 has ${valid.length} entries but vocab.txt has ${count} words`);
+
+  /** Where each line starts, and where one after the last would. */
+  const starts = new Uint32Array(count + 1);
+  for (let line = 0; line < count; line++) starts[line + 1] = lineEnd(text, starts[line]!) + 1;
+
+  // At least twice as many slots as words, so a free one is never far. A slot holds a line number plus 1; 0 is free.
+  const slots = new Uint32Array(2 ** Math.ceil(Math.log2(2 * count + 1)));
+  const last = slots.length - 1;
+  for (let line = 0; line < count; line++) {
+    if (starts[line + 1]! - 1 === starts[line]) continue; // an empty line is no word
+    let slot = hash(text, starts[line]!, starts[line + 1]! - 1) & last;
+    while (slots[slot] !== 0) slot = (slot + 1) & last;
+    slots[slot] = line + 1;
   }
-  const ids = new Map<string, number>();
-  const ranks = new Map<string, number>();
-  lines.forEach((word, i) => {
-    ids.set(word, i); // the last line of a repeated entry, as tinyfix-ar's Lexicon keeps it
-    if (valid[i] === 1 && ARABIC_WORD.test(word) && !ranks.has(word)) ranks.set(word, i + 1);
-  });
-  return { rank: (word) => ranks.get(word), inVocabulary: (word) => ids.has(word), isMore, id: (word) => ids.get(word) };
+
+  const isAt = (word: string, line: number): boolean => {
+    const start = starts[line]!;
+    return starts[line + 1]! - 1 - start === word.length && text.startsWith(word, start);
+  };
+  /** The word's last line, as tinyfix-ar's Lexicon keeps it for a repeated entry; or its first valid one. */
+  const find = (word: string, validOnly: boolean): number | undefined => {
+    let found: number | undefined;
+    for (let slot = hash(word, 0, word.length) & last; slots[slot] !== 0; slot = (slot + 1) & last) {
+      const line = slots[slot]! - 1;
+      if (!isAt(word, line)) continue;
+      if (!validOnly) found = line;
+      else if (valid[line] === 1) return line;
+    }
+    return found;
+  };
+
+  return {
+    rank: (word) => {
+      const line = find(word, true);
+      return line === undefined || !ARABIC_WORD.test(word) ? undefined : line + 1;
+    },
+    inVocabulary: (word) => find(word, false) !== undefined,
+    isMore,
+    id: (word) => find(word, false),
+  };
+}
+
+function lineEnd(text: string, from: number): number {
+  const end = text.indexOf("\n", from);
+  return end === -1 ? text.length : end;
+}
+
+/** FNV-1a over UTF-16 code units, with the high bits folded in, since only the low ones pick a slot. */
+function hash(text: string, start: number, end: number): number {
+  let h = 0x811c9dc5;
+  for (let i = start; i < end; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return h ^ (h >>> 15);
 }
 
 // --- Clitics and inflections -------------------------------------------------------------------

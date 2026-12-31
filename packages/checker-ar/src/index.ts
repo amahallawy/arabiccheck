@@ -244,6 +244,12 @@ async function loadModelInputs(read: ReadFile): Promise<{ shape: ModelShape; kin
   return { shape: readShape(decode(manifest)), kinds: readKinds(decode(kinds)) };
 }
 
+/**
+ * Constant folding would unpack the deep check's int8 weights to floats while the model loads, and a page never gets
+ * WebAssembly memory back: 44 MB for a 14 MB model, to run it about 3% faster (AgDR-0038).
+ */
+const WITHOUT_FOLDING = { extra: { optimization: { disable_specified_optimizers: "ConstantFolding" } } };
+
 /** onnxruntime-web, set up for this checker's sessions. */
 interface WebRuntime {
   /** The runtime, for tensors. */
@@ -269,7 +275,7 @@ async function webRuntime(wasmPaths: string | undefined): Promise<WebRuntime> {
     batch: batching(ort, setUp),
     createSession: (model) => {
       setUp();
-      return ort.InferenceSession.create(model);
+      return ort.InferenceSession.create(model, WITHOUT_FOLDING);
     },
   };
 }
