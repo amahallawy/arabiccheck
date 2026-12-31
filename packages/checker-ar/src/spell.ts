@@ -231,7 +231,7 @@ export function reading(word: string, words: WordList): Reading {
  * ranks as a rival: it usually means the typed word is that stem written correctly, and without it a worse
  * candidate would win (ذروتهم → ذروتهك).
  */
-const FINAL_LETTER_INSIDE = /[ةى]./;
+export const FINAL_LETTER_INSIDE = /[ةى]./;
 
 /**
  * How a candidate correction stands in the list: as a whole word, or, more strictly than `isKnown`, as

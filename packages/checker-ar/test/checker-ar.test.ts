@@ -550,6 +550,31 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(pairs(await deepOf("أنتي ذهبتي إلى المدرصة أمس."))).toEqual([["المدرصة", "المدرسة"]]);
   }, 60_000);
 
+  it("puts switched letters right, and م typed for ن (AgDR-0039)", async () => {
+    const pairs = (list: readonly Suggestion[]) => list.map((s) => [s.typed, s.replacement]);
+    // The fast check offers المديرة (the manager) here.
+    const sentence = "عاد الأولاد من المدسرة بعد الظهر.";
+    expect(pairs(await deepOf(sentence))).toEqual([["المدسرة", "المدرسة"]]);
+    expect(pairs(await checker.check(`نعم! ${sentence} ثم أكل`))).toEqual([["المدسرة", "المدرسة"]]);
+    expect(pairs(await deepOf("كتب الطالب بعض الكلنات في دفتره."))).toEqual([["الكلنات", "الكلمات"]]);
+    // نعامل is a verb, not معامل; أنتي and ذهبتي are correct.
+    expect(await deepOf("نعامل الضيوف باحترام ونقاوم الكسل ونعامل الجيران مثلهم.")).toEqual([]);
+    for (const feminine of [
+      "أنتي ذهبتي وكتبتي الدرس ونمتي مبكرا.",
+      "اصنعي لنا الشاي من فضلك.",
+      "أريد منك أن تقرري اليوم.",
+      "لا تحطمي اللعبة يا ليلى.",
+      "هل يمكنك أن تصممي لي شعارا؟",
+      "سنذهب معكن إلى المتحف.",
+      "أنتن أمهاتنا ونحن نفخر بكن.",
+      "احلقن حول المعلمة.",
+      "احملا الحقائب إلى السيارة.",
+      "احكما بالعدل بين الناس.",
+    ]) {
+      expect(await deepOf(feminine), feminine).toEqual([]);
+    }
+  }, 60_000);
+
   it("knows words the vocabulary is missing: leaves them alone, and suggests them (AgDR-0034)", async () => {
     const { moreWordsBaseUrl: _, ...fewer } = folders();
     const without = await loadArabicChecker(fewer);

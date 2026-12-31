@@ -9,7 +9,8 @@ import type { WordPiece } from "./wordpiece.js";
  * word, which letter should be there. A search over those letters finds the likeliest dictionary word of the same
  * length; its lead over the typed word decides whether it is suggested. In the same way, a fast-check change whose
  * typed word the model finds much likelier is dropped (AgDR-0033). Last, the fast check reads a corrected sentence
- * again when a corrected word may still have ه for ة (AgDR-0037).
+ * again when a corrected word may still have ه for ة (AgDR-0037). A sentence with a word that may have two letters
+ * switched, or م for ن, is read once more with that word put right (AgDR-0039).
  *
  * training/slips/text.py and rules.py are the reference: this file must read a text exactly as they do, and
  * test/slips.test.ts holds it to their output.
@@ -44,10 +45,16 @@ const LETTERS_PER_POSITION = 6;
 
 /** Imperfect-tense prefixes: swapping them after a clitic changes the verb's person, which is often a choice. */
 const PREFIX_LETTERS: ReadonlySet<string> = new Set("يتنأ");
-const CLITICS: ReadonlySet<string> = new Set(["", "و", "ف", "ل", "س", "وس", "فس", "ول", "فل", "ولي", "ب"]);
+export const CLITICS: ReadonlySet<string> = new Set(["", "و", "ف", "ل", "س", "وس", "فس", "ول", "فل", "ولي", "ب"]);
 
 /** Parts sent to the model in one call. Between calls the check yields, so a newer one can stop it. */
 export const PARTS_PER_RUN = 4;
+/** The words on each side that are read again with a switched word: with more, the answers were the same (AgDR-0039). */
+export const SWITCH_CONTEXT = 4;
+/** Parts looked through for such words in one go, before a newer check may stop it. */
+export const PARTS_PER_SCAN = 20;
+/** Those short stretches sent to the model in one call. */
+export const STRETCHES_PER_RUN = 8;
 /** Corrected sentences the fast check reads again in one go, for the same reason. */
 export const SENTENCES_PER_RUN = 8;
 /** How many recent parts' readings, and recent sentences' suggestions, are remembered: more for a longer text. */
@@ -120,6 +127,11 @@ export function parts(all: readonly Token[]): Token[][] {
   }
   if (part.length > 0) out.push(part);
   return out;
+}
+
+/** How likely the model finds a token's own letters: 0 is certain, and lower is less likely. */
+function ownScore(word: string, logprobs: Float32Array, at: number): number {
+  return letterIds(word).reduce((sum, id, i) => sum + (id < COLUMNS ? logprobs[at + i * COLUMNS + id]! : 0), 0);
 }
 
 /** How much likelier the model finds `other` than `typed`, two Arabic words of the same length. */
@@ -198,7 +210,12 @@ const isVariant = (a: string, b: string): boolean =>
 export function canBlock(token: Token, replacement: string): boolean {
   const { typed, word } = token;
   if (!isCheckable(token) || typed !== word || replacement.length !== word.length || !isArabic(replacement)) return false;
-  return ![...word].every((c, i) => isVariant(c, replacement[i]!));
+  return !isSpellingVariant(word, replacement);
+}
+
+/** Whether two words differ at most in hamza, ة/ه or ى/ي. */
+export function isSpellingVariant(a: string, b: string): boolean {
+  return a.length === b.length && [...a].every((c, i) => isVariant(c, b[i]!));
 }
 
 /** A map that forgets what was used longest ago. */
@@ -244,6 +261,8 @@ export interface SlipsOptions {
   readonly id: string;
   /** The fast check's changes to each of these sentences, read on its own. Without it no word is finished (AgDR-0037). */
   readonly again?: (sentences: readonly string[]) => Promise<readonly (readonly Suggestion[])[]>;
+  /** The word to weigh against a typed one with the slips the model can't undo itself, and the lead it needs (AgDR-0039). */
+  readonly switched?: (typed: string, current?: string) => { readonly other: string; readonly level: number } | undefined;
   readonly yieldTurn?: () => Promise<void>;
 }
 
@@ -297,8 +316,12 @@ interface Asked {
 }
 const askKey = ({ token, replacement }: Asked): string => `${token} ${replacement}`;
 
-/** What the model said of a part: each token's reading, if another word leads, and the lead of each word asked about. */
+/**
+ * What the model said of a part: each token's reading, if another word leads, how likely it finds each token as
+ * typed, and the lead of each word asked about.
+ */
 interface PartReading {
+  readonly own: readonly number[];
   readonly best: readonly (Reading | undefined)[];
   readonly leads: ReadonlyMap<string, number>;
 }
@@ -312,6 +335,7 @@ interface Unread {
 async function read(model: SlipsModel, batch: readonly Unread[], inDictionary: (word: string) => boolean): Promise<PartReading[]> {
   const { logprobs, at } = await score(model, batch.map(({ part }) => part));
   return batch.map(({ part, asked }, row) => ({
+    own: part.map(({ word }, j) => ownScore(word, logprobs, at(row, j))),
     best: part.map((token, j) => {
       if (!isCheckable(token) || prefersTyped(token.word, logprobs, at(row, j))) return undefined;
       const best = bestWord(token.word, logprobs, at(row, j), inDictionary);
@@ -321,31 +345,52 @@ async function read(model: SlipsModel, batch: readonly Unread[], inDictionary: (
   }));
 }
 
+/** Places in text order, in groups whose words around them would overlap. */
+function stretches(places: readonly number[]): number[][] {
+  const out: number[][] = [];
+  for (const place of places) {
+    const last = out.at(-1);
+    if (last !== undefined && place - last.at(-1)! <= 2 * SWITCH_CONTEXT) last.push(place);
+    else out.push([place]);
+  }
+  return out;
+}
+
 type Place = Pick<Suggestion, "start" | "end" | "replacement">;
 
-/** A sentence's outcome: what the model adds, the fast check's changes it drops, and the words finished (AgDR-0037). */
+/**
+ * A sentence's outcome: what the model adds, the fast check's changes it drops, the words whose switched letters are
+ * put right (AgDR-0039), and the words finished (AgDR-0037).
+ */
 interface Outcome {
   readonly added: readonly Suggestion[];
+  readonly switched: readonly Suggestion[];
   readonly dropped: readonly Suggestion[];
   readonly finished: readonly Finish[];
 }
 
 /** A suggestion whose replacement should end in ة, not ه, by its place and that replacement. */
 type Finish = Place;
-const NOTHING: Outcome = { added: [], dropped: [], finished: [] };
+const NOTHING: Outcome = { added: [], switched: [], dropped: [], finished: [] };
 
 const spot = (s: Place): string => `${s.start}:${s.end}:${s.replacement}`;
 const sameSpots = (a: readonly Place[], b: readonly Place[]): boolean => a.map(spot).join() === b.map(spot).join();
 const sameOutcome = (a: Outcome, b: Outcome): boolean =>
-  sameSpots(a.added, b.added) && sameSpots(a.dropped, b.dropped) && sameSpots(a.finished, b.finished);
+  sameSpots(a.added, b.added) && sameSpots(a.switched, b.switched) && sameSpots(a.dropped, b.dropped) && sameSpots(a.finished, b.finished);
 const moved = <T extends Place>(list: readonly T[], by: number): T[] => list.map((s) => ({ ...s, start: s.start + by, end: s.end + by }));
 
-/** The full list. A word whose change was dropped gets nothing else, so additions avoid every fast change. */
-function settle(fast: readonly Suggestion[], { added, dropped, finished }: Outcome): Suggestion[] {
+const overlap = (a: Place, b: Place): boolean => a.start < b.end && b.start < a.end;
+
+/**
+ * The full list. A word whose change was dropped gets nothing else from `added`, so additions avoid every fast
+ * change. A switched word takes the place of whatever else was suggested for it.
+ */
+function settle(fast: readonly Suggestion[], { added, switched, dropped, finished }: Outcome): Suggestion[] {
   const gone = new Set(dropped.map(spot));
   const half = new Set(finished.map(spot));
-  const free = added.filter((s) => !fast.some((f) => f.start < s.end && s.start < f.end));
-  return [...fast.filter((s) => !gone.has(spot(s))), ...free]
+  const free = added.filter((s) => !fast.some((f) => overlap(f, s)));
+  const others = [...fast.filter((s) => !gone.has(spot(s))), ...free];
+  return [...others.filter((s) => !switched.some((w) => overlap(w, s))), ...switched]
     .map((s) => (half.has(spot(s)) ? { ...s, replacement: withTaa(s.replacement) } : s))
     .sort((a, b) => a.start - b.start);
 }
@@ -366,11 +411,13 @@ function corrected(sentence: string, list: readonly Suggestion[]): { readonly te
   return { text: text + sentence.slice(from), starts };
 }
 
-export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextTask }: SlipsOptions): Slips {
+export function createSlips({ inDictionary, levels, id, again, switched = () => undefined, yieldTurn = nextTask }: SlipsOptions): Slips {
   /** Each part's readings, by its words: the model reads nothing else of it. */
   const byPart = new Recent<PartReading>(REMEMBERED);
   /** Each sentence's last outcome. Its additions still hold words the fast check changed. Offsets are the sentence's. */
   const bySentence = new Recent<Outcome>(REMEMBERED);
+  /** How likely the model finds each token of a stretch read with switched words put right (AgDR-0039). */
+  const byPlaced = new Recent<readonly number[]>(REMEMBERED);
   /** The fast check's changes to each corrected sentence. */
   const byCorrected = new Recent<readonly Suggestion[]>(REMEMBERED);
   /** Whether a suggested word may be half fixed: it ends in ه, and with ة it is a word too, and not the typed one. */
@@ -418,19 +465,104 @@ export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextT
     return read.map(({ own, list, text, starts }) => ({ ...own, finished: finish(list, starts, changes.get(text) ?? []) }));
   }
 
+  /** The suggestion of `other` for a token. */
+  const suggestion = (token: Token, { other, lead }: Reading): Suggestion => ({
+    start: token.start,
+    end: token.end,
+    typed: token.typed,
+    replacement: other,
+    lang: "ar",
+    kind: inDictionary(token.word) ? "real-word" : "spelling",
+    detail: "typo",
+    score: lead,
+    scoreKind: "margin",
+    checker: id,
+  });
+
+  /**
+   * The words with switched letters, or م for ن (AgDR-0039). The words around each are read again with it put right
+   * and the other suggestions (`list`) and possible switches made, so that one mistake doesn't hide another. Undefined if `stale()` turned
+   * true before that was done.
+   */
+  async function switching(
+    model: SlipsModel,
+    read: readonly { readonly part: readonly Token[]; readonly own: readonly number[] }[],
+    list: readonly Suggestion[],
+    stale: () => boolean,
+  ): Promise<Suggestion[] | undefined> {
+    const bySpan = new Map(list.map((s) => [`${s.start}:${s.end}`, s]));
+    const ask = ({ part, own }: (typeof read)[number]) => {
+      const wanted = part.map((token, j) => {
+        if (!isCheckable(token)) return undefined;
+        const current = bySpan.get(`${token.start}:${token.end}`);
+        if (current === undefined && list.some((s) => overlap(s, { ...token, replacement: "" }))) return undefined;
+        const want = switched(token.word, current?.replacement);
+        // No word can score above 0, so this one's lead can't reach the level.
+        return want === undefined || -own[j]! < want.level ? undefined : want;
+      });
+      const placed = part.map((token, j) => {
+        const word = wanted[j]?.other ?? bySpan.get(`${token.start}:${token.end}`)?.replacement;
+        return word !== undefined && isArabic(word) ? { ...token, typed: word, word } : token;
+      });
+      return stretches(wanted.flatMap((want, j) => (want === undefined ? [] : [j]))).map((places) => {
+        const from = Math.max(0, places[0]! - SWITCH_CONTEXT);
+        const words = placed.slice(from, places.at(-1)! + SWITCH_CONTEXT + 1);
+        const asks = places.map((j) => ({ token: part[j]!, own: own[j]!, want: wanted[j]!, at: j - from }));
+        return { asks, words, key: words.map(({ word }) => word).join(" ") };
+      });
+    };
+    const asked: ReturnType<typeof ask>[number][] = [];
+    for (const [i, part] of read.entries()) {
+      if (i > 0 && i % PARTS_PER_SCAN === 0) {
+        await yieldTurn();
+        if (stale()) return undefined;
+      }
+      asked.push(...ask(part));
+    }
+    byPlaced.fit(asked.length);
+    const scores = new Map<string, readonly number[]>();
+    const unread = new Map<string, readonly Token[]>();
+    for (const { key, words } of asked) {
+      const known = byPlaced.get(key);
+      if (known === undefined) unread.set(key, words);
+      else scores.set(key, known);
+    }
+    const waiting = [...unread].sort(([, a], [, b]) => a.length - b.length);
+    for (let i = 0; i < waiting.length; i += STRETCHES_PER_RUN) {
+      await yieldTurn();
+      if (stale()) return undefined;
+      const batch = waiting.slice(i, i + STRETCHES_PER_RUN);
+      const { logprobs, at } = await score(model, batch.map(([, words]) => words));
+      batch.forEach(([key, words], row) => {
+        const own = words.map(({ word }, j) => ownScore(word, logprobs, at(row, j)));
+        scores.set(key, own);
+        byPlaced.set(key, own);
+      });
+    }
+    if (stale()) return undefined;
+    return asked.flatMap(({ asks, key }) =>
+      asks.flatMap(({ token, own, want, at }) => {
+        const lead = scores.get(key)![at]! - own;
+        return lead >= want.level ? [suggestion(token, { other: want.other, lead })] : [];
+      }),
+    );
+  }
+
   return {
     remembered(text, fast) {
       const added: Suggestion[] = [];
+      const right: Suggestion[] = [];
       const dropped: Suggestion[] = [];
       const finished: Finish[] = [];
       for (const { start, end } of sentences(text)) {
         const known = bySentence.get(text.slice(start, end).trimEnd());
         if (known === undefined) continue;
         added.push(...moved(known.added, start));
+        right.push(...moved(known.switched, start));
         dropped.push(...moved(known.dropped, start));
         finished.push(...moved(known.finished, start));
       }
-      return settle(fast, { added, dropped, finished });
+      return settle(fast, { added, switched: right, dropped, finished });
     },
 
     async check(model, text, fast, stale = () => false) {
@@ -478,20 +610,7 @@ export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextT
         part.flatMap((token, j): Suggestion[] => {
           const reading = readings.get(key)!.best[j];
           if (reading === undefined || !adds(token.word, reading, inDictionary, levels)) return [];
-          return [
-            {
-              start: token.start,
-              end: token.end,
-              typed: token.typed,
-              replacement: reading.other,
-              lang: "ar",
-              kind: inDictionary(token.word) ? "real-word" : "spelling",
-              detail: "typo",
-              score: reading.lead,
-              scoreKind: "margin",
-              checker: id,
-            },
-          ];
+          return [suggestion(token, reading)];
         }),
       );
       const dropped = found.flatMap(({ key, changes }) =>
@@ -499,6 +618,13 @@ export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextT
           change !== undefined && readings.get(key)!.leads.get(askKey({ token, replacement: change.replacement }))! <= -levels.block ? [change] : [],
         ),
       );
+      const right = await switching(
+        model,
+        found.map(({ part, key }) => ({ part, own: readings.get(key)!.own })),
+        settle(fast, { ...NOTHING, added: out, dropped }),
+        stale,
+      );
+      if (right === undefined) return undefined;
       const spans = sentences(text);
       bySentence.fit(spans.length);
       /** The next items of a list in text order that start before `end`. */
@@ -510,12 +636,17 @@ export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextT
           return list.slice(from, next);
         };
       };
-      const [nextFast, nextAdded, nextDropped] = [taking(fast), taking(out), taking(dropped)];
+      const [nextFast, nextAdded, nextRight, nextDropped] = [taking(fast), taking(out), taking(right), taking(dropped)];
       const own = await finishing(
         spans.map(({ start, end }) => ({
           text: text.slice(start, end).trimEnd(),
           fast: moved(nextFast(end), -start),
-          own: { ...NOTHING, added: moved(nextAdded(end), -start), dropped: moved(nextDropped(end), -start) },
+          own: {
+            ...NOTHING,
+            added: moved(nextAdded(end), -start),
+            switched: moved(nextRight(end), -start),
+            dropped: moved(nextDropped(end), -start),
+          },
         })),
         stale,
       );
@@ -528,7 +659,7 @@ export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextT
         answers.set(key, other === undefined || sameOutcome(other, own[i]!) ? own[i]! : NOTHING);
       });
       for (const [key, outcome] of answers) bySentence.set(key, outcome);
-      return settle(fast, { added: out, dropped, finished: own.flatMap(({ finished }, i) => moved(finished, spans[i]!.start)) });
+      return settle(fast, { added: out, switched: right, dropped, finished: own.flatMap(({ finished }, i) => moved(finished, spans[i]!.start)) });
     },
   };
 }
