@@ -295,6 +295,14 @@ describe("createSlips", () => {
       expect(at(slips.remembered(sentence, [change("الاصليه", "الأصيله", 9)]))![1]).toEqual(["الاصليه", "الأصيله", 9]);
     });
 
+    it("never gives the typed word back, even when another word has the sentence read again", async () => {
+      const { model } = fakeModel();
+      const { slips, again } = finishing({ شجره: "شجرة", الأصليه: "الأصلية" });
+      const kept = change("الأصلية", "الأصليه", 9);
+      expect(at(await slips.check(model, "هذه سجره الأصلية", [kept]))).toEqual([["سجره", "شجرة", 4], ["الأصلية", "الأصليه", 9]]);
+      expect(again).toHaveBeenCalledTimes(1);
+    });
+
     it("reads nothing again unless a changed word ends in ه and is a word with ة, not the typed one", async () => {
       const { model } = fakeModel();
       const { slips, again } = finishing({});

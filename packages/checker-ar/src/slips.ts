@@ -366,18 +366,6 @@ function corrected(sentence: string, list: readonly Suggestion[]): { readonly te
   return { text: text + sentence.slice(from), starts };
 }
 
-/**
- * The words of `list` that the fast check, reading the corrected sentence (`changes`), writes with ة for a last ه.
- * It can't start a change: a word outside `list` stays alone.
- */
-function finish(list: readonly Suggestion[], starts: readonly number[], changes: readonly Suggestion[]): Finish[] {
-  return list.flatMap(({ start, end, replacement }, i) =>
-    replacement.endsWith("ه") && changes.some((c) => c.start === starts[i] && c.typed === replacement && c.replacement === withTaa(replacement))
-      ? [{ start, end, replacement }]
-      : [],
-  );
-}
-
 export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextTask }: SlipsOptions): Slips {
   /** Each part's readings, by its words: the model reads nothing else of it. */
   const byPart = new Recent<PartReading>(REMEMBERED);
@@ -388,6 +376,13 @@ export function createSlips({ inDictionary, levels, id, again, yieldTurn = nextT
   /** Whether a suggested word may be half fixed: it ends in ه, and with ة it is a word too, and not the typed one. */
   const mayBeHalf = ({ typed, replacement }: Suggestion): boolean =>
     replacement.endsWith("ه") && withTaa(replacement) !== typed && inDictionary(withTaa(replacement));
+
+  /**
+   * The words of `list` that the fast check, reading the corrected sentence (`changes`), writes with ة for a last ه.
+   * It can't start a change: a word outside `list` stays alone.
+   */
+  const finish = (list: readonly Suggestion[], starts: readonly number[], changes: readonly Suggestion[]): Finish[] =>
+    list.filter((s, i) => mayBeHalf(s) && changes.some((c) => c.start === starts[i] && c.typed === s.replacement && c.replacement === withTaa(s.replacement)));
 
   /** Finishes the words of these sentences' outcomes. Undefined if `stale()` turned true before that was done. */
   async function finishing(
