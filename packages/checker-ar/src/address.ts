@@ -54,7 +54,8 @@ const SHORT_FORM = new RegExp(`^(?:[لس]?[يت](?:${SHORT_PAST}|جد)ن|أجد�
 const SURE_PRESENT = [/^[لس]?ت(.{3,})ين$/, new RegExp(`^[لس]?ت(.{3,})ي${PRONOUN}$`), new RegExp(`^[لس]?[يت](.{3,})ن${PRONOUN}$`)];
 /** Not قالن, though يقال is a verb: that is قلن. */
 const SURE_VERB = new RegExp(`^[اأ]?(.{3,})(?:ي|(?<!^.ا.)ن)${PRONOUN}$`);
-const SURE_PAST = new RegExp(`^(.{3,})(?:ن|ت[ين])${PRONOUN}$`);
+/** The shortest verb that fits: كتبتن is كتب + تن, not كتبت + ن. */
+const SURE_PAST = new RegExp(`^(.{3,}?)(?:ن|ت[ين])${PRONOUN}$`);
 /** اطوي: the verb is يطوي. */
 const WEAK_COMMAND = new RegExp(`^ا(.{2,})ي${PRONOUN}$`);
 

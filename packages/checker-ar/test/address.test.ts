@@ -22,6 +22,12 @@ describe("isSureForm", () => {
     for (const word of forms.split(" ")) expect(isSureForm(word, words), word).toBe(true);
   });
 
+  it("knows a past form by its ت form when the vocabulary has no other", () => {
+    const some = list("أحببت ظننت كتبت البيت");
+    for (const word of ["أحببتن", "وظننتن", "كتبتن", "كتبتي", "كتبن"]) expect(isSureForm(word, some), word).toBe(true);
+    expect(isSureForm("البيتن", some)).toBe(false);
+  });
+
   it("doesn't take the first letter of a verb for و or ف", () => {
     const some = list("يوافق وافقت يواصل واصلت يفاوض فاوضت يكتب");
     for (const word of ["وافقن", "وافقي", "وافقتي", "ووافقن", "واصلن", "فاوضن", "وكتبن"]) expect(isSureForm(word, some), word).toBe(true);

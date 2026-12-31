@@ -68,7 +68,7 @@ rule, so only the 62 are a fair test. Of the 2 still flagged there, `وافقن`
 bug, since fixed: the first `و` of a verb was taken for "and". The other is `لبناتي`.
 
 A made test of one wrong letter in the 20,000 most common words: of 457,188 that
-the speller fixes, 653 are now left alone, most of them with `ن` or `ي` at the end.
+the speller fixes, 654 are now left alone, most of them with `ن` or `ي` at the end.
 
 ## Consequences
 
