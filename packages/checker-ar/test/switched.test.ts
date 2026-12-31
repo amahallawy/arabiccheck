@@ -67,6 +67,8 @@ describe("switchedWord", () => {
   it("never touches a feminine form of a known verb or noun", () => {
     const forms = at({ يقرر: 900, تقرير: 300, يصنع: 800, صانعي: 5000, يعمل: 100, تعلمية: 6000, ذهب: 90, ذهبيته: 9000, كتابك: 700, كتابيك: 60, يحدد: 500, حديد: 400 });
     for (const word of ["تقرري", "وتقرري", "اصنعي", "تعمليه", "ذهبتيه", "كتابكي", "حددي"]) expect(switchedWord(word, forms), word).toBeUndefined();
+    const plurals = at({ معكم: 300, يجلب: 900, الجبن: 5000, بيوتهم: 800, كتبتم: 9003, يحلق: 9004, الحقن: 4000, يثير: 901, تأثيري: 9001, يعلم: 50, يعمل: 40, يعملن: 9002 });
+    for (const word of ["معكن", "اجلبن", "بيوتهن", "كتبتن", "احلقن", "يعلمن", "أتثيري"]) expect(switchedWord(word, plurals), word).toBeUndefined();
     // Without the verb it is a slip like any other.
     expect(switchedWord("تقرري", at({ تقرير: 300 }))?.other).toBe("تقرير");
   });

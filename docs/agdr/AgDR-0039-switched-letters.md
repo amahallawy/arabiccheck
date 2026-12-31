@@ -37,10 +37,12 @@ nothing about:
 - a word of the vocabulary. So `مدنية` for `مدينة` is still missed: of 812 such
   words in news text, the model was wrong too often;
 - a word that only lacks a hamza, `ة` or `ى` (`الكبري` is `الكبرى`);
-- a feminine form of a known verb or noun (`تقرري`, `اصنعي`, `تعمليه`, `كتابكي`).
-  These are correct, but few are in the word list, and many are one switch away
-  from a common noun (`تقرير`). A first version flagged such words; review found
-  it. Of 9,952 forms made from the vocabulary's verbs, none is asked about now;
+- a feminine form of a known verb or noun, for one woman (`تقرري`, `اصنعي`,
+  `تعمليه`, `كتابكي`) or several (`معكن`, `بيوتهن`, `اجلبن`), also after the `أ` of
+  a question. These are correct, but few are in the word list, and many are one
+  slip away from a common word (`تقرير`, `معكم`, `الجبن`). Two earlier versions
+  flagged such words; review found them. Of 25,339 forms made from the
+  vocabulary's own words, none is asked about now;
 - the `ن` that starts a known verb (`نعامل` is not `معامل`);
 - a short word, when the other word is rare: 10 right against 7 wrong.
 
@@ -79,16 +81,16 @@ alone, and how a suggestion outside the vocabulary is ranked.
 
 | Set | Before | Now |
 |---|---|---|
-| 600 held-out words, two letters switched | 22 (4%) | **314 (52%)** |
-| — another word suggested, still wrong | 112 | 55 |
-| 300 held-out words, `م`/`ن` | 145 (48%) | **195 (65%)** |
+| 600 held-out words, two letters switched | 22 (4%) | **309 (52%)** |
+| — another word suggested, still wrong | 112 | 56 |
+| 300 held-out words, `م`/`ن` | 145 (48%) | **192 (64%)** |
 | — another word suggested, still wrong | 25 | 19 |
 | `ar-owner-1000`, `ar-owner-text`, `ar-errors` | 254, 612, 173 | 254, 612, 174 |
 | Precision on them | 95.5%, 97.5%, 97.7% | 95.5%, 97.0%, 97.2% |
 | False alarms on them, and on the clean sets | 1, 0, 0; 0, 0 | the same |
 | 1,170 words with one letter swapped by ear | 1,046 | 1,043 |
 | 380 of them with a missing hamza or `ة` too | 331 (87%) | 325 (86%) |
-| The owner's last test text, 366 mistakes | 259 (70.8%) | 288 (78.7%) |
+| The owner's last test text, 367 mistakes | 259 (70.6%) | 285 (77.7%) |
 
 The last test text is what showed this problem, so its new figure is
 flattering. A new text is needed for a fair one.
@@ -115,7 +117,7 @@ No new model or file.
 
 ## Consequences
 
-- With `ي` at the end, a switched word can look like a feminine form of a verb.
+- With `ي` or `ن` at the end, a slip can look like a feminine form of a verb.
   Then it is left alone: a missed slip costs less than a flagged correct word.
 - The typed word is compared only with one other word. If that is the wrong one,
   the right one is never asked about.

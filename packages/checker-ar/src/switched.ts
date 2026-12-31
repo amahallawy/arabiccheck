@@ -61,20 +61,27 @@ const FEMININE_IMPERATIVE = new RegExp(`^[اأإ]?(.{2,})ي${PRONOUN}$`);
 const FEMININE_PAST = new RegExp(`^(.{2,})تي${PRONOUN}$`);
 /** كتابكي and عليكي, for كتابكِ and عليكِ. */
 const FEMININE_PRONOUN = /^(.{2,}ك)ي$/;
+/** معكن, بيوتهن and كتبتن: the same word to or about men ends in م. */
+const PLURAL_ENDING = /^(.+[كهت])ن$/;
+/** يكتبن and تكتبن, اكتبن and كتبن: the verb is يكتب. */
+const PLURAL_PRESENT = new RegExp(`^[يت](.{2,})ن${PRONOUN}$`);
+const PLURAL_VERB = new RegExp(`^[اأإ]?(.{2,})ن${PRONOUN}$`);
 
 /**
- * Whether `word` can speak to a woman: a known verb or noun with a feminine ending. These are correct, but few are in
+ * Whether `word` can speak to or about women: a known verb or noun with a feminine ending. These are correct, but few are in
  * the word list, and many are one switch away from a common noun (تقرري, تقرير).
  */
 function isFeminine(word: string, words: WordList): boolean {
   const known = (...forms: string[]): boolean => forms.some((form) => words.rank(form) !== undefined || words.isMore(form));
-  return [...CLITICS].some((clitic) => {
-    if (!word.startsWith(clitic)) return false;
-    const rest = word.slice(clitic.length);
-    const present = FEMININE_PRESENT.exec(rest)?.[1];
-    if (present !== undefined && known(`ت${present}`, `ي${present}`)) return true;
-    const imperative = FEMININE_IMPERATIVE.exec(rest)?.[1];
-    if (imperative !== undefined && known(`ي${imperative}`, `ت${imperative}`)) return true;
+  const men = PLURAL_ENDING.exec(word)?.[1];
+  if (men !== undefined && reading(`${men}م`, words).kind === "strong") return true;
+  // أ asks a question: أتكتبين.
+  const starts = [...CLITICS].flatMap((clitic) => [clitic, `أ${clitic}`]);
+  return starts.some((start) => {
+    if (!word.startsWith(start)) return false;
+    const rest = word.slice(start.length);
+    const verb = [FEMININE_PRESENT, FEMININE_IMPERATIVE, PLURAL_PRESENT, PLURAL_VERB].map((form) => form.exec(rest)?.[1]);
+    if (verb.some((stem) => stem !== undefined && known(`ي${stem}`, `ت${stem}`))) return true;
     const past = FEMININE_PAST.exec(rest)?.[1];
     if (past !== undefined && known(past, `${past}ت`)) return true;
     const pronoun = FEMININE_PRONOUN.exec(rest)?.[1];

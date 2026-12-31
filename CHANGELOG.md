@@ -55,7 +55,7 @@ news and UN text gets about as many wrong suggestions as before. (#89, #91)
 The checker now catches many words with two letters in the wrong order, such as
 `المدسرة` for `المدرسة`: about half of them in our test, up from 4 in 100.
 Before, it often offered a different word instead. It also fixes more words with
-`م` typed for `ن` or the other way round, such as `الكلنات` for `الكلمات`: 65 in
+`م` typed for `ن` or the other way round, such as `الكلنات` for `الكلمات`: 64 in
 100, up from 48. When the wrong order makes another real word, such as `مدنية`
 for `مدينة`, it is mostly still missed. (#95)
 
