@@ -69,6 +69,8 @@ describe("switchedWord", () => {
     for (const word of ["تقرري", "وتقرري", "اصنعي", "تعمليه", "ذهبتيه", "كتابكي", "حددي"]) expect(switchedWord(word, forms), word).toBeUndefined();
     const plurals = at({ معكم: 300, يجلب: 900, الجبن: 5000, بيوتهم: 800, كتبتم: 9003, يحلق: 9004, الحقن: 4000, يثير: 901, تأثيري: 9001, يعلم: 50, يعمل: 40, يعملن: 9002 });
     for (const word of ["معكن", "اجلبن", "بيوتهن", "كتبتن", "احلقن", "يعلمن", "أتثيري"]) expect(switchedWord(word, plurals), word).toBeUndefined();
+    const duals = at({ يحمل: 300, حاملا: 5000 });
+    expect(switchedWord("احملا", duals)).toBeUndefined();
     // Without the verb it is a slip like any other.
     expect(switchedWord("تقرري", at({ تقرير: 300 }))?.other).toBe("تقرير");
   });

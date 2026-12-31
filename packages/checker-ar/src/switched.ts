@@ -66,12 +66,14 @@ const PLURAL_ENDING = /^(.+[كهت])ن$/;
 /** يكتبن and تكتبن, اكتبن and كتبن: the verb is يكتب. */
 const PLURAL_PRESENT = new RegExp(`^[يت](.{2,})ن${PRONOUN}$`);
 const PLURAL_VERB = new RegExp(`^[اأإ]?(.{2,})ن${PRONOUN}$`);
+/** احملا and لا تحملا, said to two people: the verb is يحمل. */
+const DUAL_VERB = /^[اأإيت](.{2,})ا$/;
 
 /**
- * Whether `word` can speak to or about women: a known verb or noun with a feminine ending. These are correct, but few are in
+ * Whether `word` can speak to or about women, or to two people: a known verb or noun with such an ending. These are correct, but few are in
  * the word list, and many are one switch away from a common noun (تقرري, تقرير).
  */
-function isFeminine(word: string, words: WordList): boolean {
+function isAddressForm(word: string, words: WordList): boolean {
   const known = (...forms: string[]): boolean => forms.some((form) => words.rank(form) !== undefined || words.isMore(form));
   const men = PLURAL_ENDING.exec(word)?.[1];
   if (men !== undefined && reading(`${men}م`, words).kind === "strong") return true;
@@ -80,7 +82,7 @@ function isFeminine(word: string, words: WordList): boolean {
   return starts.some((start) => {
     if (!word.startsWith(start)) return false;
     const rest = word.slice(start.length);
-    const verb = [FEMININE_PRESENT, FEMININE_IMPERATIVE, PLURAL_PRESENT, PLURAL_VERB].map((form) => form.exec(rest)?.[1]);
+    const verb = [FEMININE_PRESENT, FEMININE_IMPERATIVE, PLURAL_PRESENT, PLURAL_VERB, DUAL_VERB].map((form) => form.exec(rest)?.[1]);
     if (verb.some((stem) => stem !== undefined && known(`ي${stem}`, `ت${stem}`))) return true;
     const past = FEMININE_PAST.exec(rest)?.[1];
     if (past !== undefined && known(past, `${past}ت`)) return true;
@@ -116,7 +118,7 @@ function onlyLacksHamza(word: string, words: WordList): boolean {
 export function switchedWord(typed: string, words: WordList, current?: string): Switched | undefined {
   if (words.rank(typed) !== undefined) return undefined;
   if (current !== undefined && isSpellingVariant(typed, current)) return undefined;
-  if (onlyLacksHamza(typed, words) || isFeminine(typed, words)) return undefined;
+  if (onlyLacksHamza(typed, words) || isAddressForm(typed, words)) return undefined;
   const known = reading(typed, words).kind === "strong";
   let best: { other: string; changes: number; rank: number } | undefined;
   for (const word of unswitched(typed, known)) {

@@ -39,9 +39,9 @@ nothing about:
 - a word that only lacks a hamza, `ة` or `ى` (`الكبري` is `الكبرى`);
 - a feminine form of a known verb or noun, for one woman (`تقرري`, `اصنعي`,
   `تعمليه`, `كتابكي`) or several (`معكن`, `بيوتهن`, `اجلبن`), also after the `أ` of
-  a question. These are correct, but few are in the word list, and many are one
-  slip away from a common word (`تقرير`, `معكم`, `الجبن`). Two earlier versions
-  flagged such words; review found them. Of 25,339 forms made from the
+  a question, and a command to two people (`احملا`). These are correct, but few
+  are in the word list, and many are one slip away from a common word (`تقرير`,
+  `معكم`, `الجبن`). Earlier versions flagged such words; review found them. Of 27,827 forms made from the
   vocabulary's own words, none is asked about now;
 - the `ن` that starts a known verb (`نعامل` is not `معامل`);
 - a short word, when the other word is rare: 10 right against 7 wrong.
@@ -81,9 +81,9 @@ alone, and how a suggestion outside the vocabulary is ranked.
 
 | Set | Before | Now |
 |---|---|---|
-| 600 held-out words, two letters switched | 22 (4%) | **309 (52%)** |
+| 600 held-out words, two letters switched | 22 (4%) | **306 (51%)** |
 | — another word suggested, still wrong | 112 | 56 |
-| 300 held-out words, `م`/`ن` | 145 (48%) | **192 (64%)** |
+| 300 held-out words, `م`/`ن` | 145 (48%) | **191 (64%)** |
 | — another word suggested, still wrong | 25 | 19 |
 | `ar-owner-1000`, `ar-owner-text`, `ar-errors` | 254, 612, 173 | 254, 612, 174 |
 | Precision on them | 95.5%, 97.5%, 97.7% | 95.5%, 97.0%, 97.2% |
@@ -118,7 +118,8 @@ No new model or file.
 ## Consequences
 
 - With `ي` or `ن` at the end, a slip can look like a feminine form of a verb.
-  Then it is left alone: a missed slip costs less than a flagged correct word.
+  Then it is left alone, such as `الحكن` for `الحكم`: a missed slip costs less than
+  a flagged correct word.
 - The typed word is compared only with one other word. If that is the wrong one,
   the right one is never asked about.
 - Suggestions made this way carry the deep check's id, `arabiccheck-slips@7`.

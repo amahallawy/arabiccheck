@@ -568,6 +568,8 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
       "سنذهب معكن إلى المتحف.",
       "أنتن أمهاتنا ونحن نفخر بكن.",
       "احلقن حول المعلمة.",
+      "احملا الحقائب إلى السيارة.",
+      "احكما بالعدل بين الناس.",
     ]) {
       expect(await deepOf(feminine), feminine).toEqual([]);
     }
