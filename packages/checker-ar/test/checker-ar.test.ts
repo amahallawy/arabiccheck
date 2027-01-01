@@ -594,6 +594,14 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     }
   });
 
+  it("writes إن after قال, unless a comma or a line stands between (AgDR-0045)", async () => {
+    const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement]);
+    expect(await pairs("قال المدير أن الأمر بسيط.")).toEqual([["أن", "إن"]]);
+    for (const text of ["قال المدير، أن الأمر بسيط.", "قال المدير\nأن الأمر بسيط.", "قال المدير أن، الأمر بسيط.", "والسبب كما قال المدير أن الأمر بسيط."]) {
+      expect(await pairs(text), text).toEqual([]);
+    }
+  });
+
   it("adds the final ا to verbs about them, and leaves the city of Kano alone (AgDR-0044)", async () => {
     const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement]);
     expect(await pairs("صفقو له طويلا.")).toEqual([["صفقو", "صفقوا"]]);

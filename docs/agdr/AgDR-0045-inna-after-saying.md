@@ -27,9 +27,12 @@ A step in the speller, in `inna.ts`. `أن` or `ان`, alone or with a pronoun, 
   forms. Not `قل`, which may mean "rarely" (`قل أن تجد`), and not `القول`.
 - **Only the speaker or the listener stands between them**: a person from a list
   (`المدير`, `أبي`, `محمد`) and a word such as `له`. Only spaces may separate the words.
-- **`ما` or `الذي` doesn't stand before the verb**: `أفضل ما قال أن الحياة قصيرة`.
-- **A noun follows, when it has no pronoun**: a word with `ال`, or one such as `هذا`, `هناك` or
-  `كل`. `أن التزم` and `أن العب` stay, since `يلتزم` and `يلعب` are words.
+- **The verb isn't inside a longer sentence**: none of the five words before it is `كما`, `ما`,
+  `فيما`, `الذي` or the like. In `والسبب كما قال الوزير أن الأسعار ارتفعت`, `أن` belongs to
+  `السبب`; `أقل ما يمكن أن يقال أنه رائع` is allowed too.
+- **A statement follows, when it has no pronoun**: a word with `ال`, or one from a list such as
+  `هذا`, `هناك`, `كل`, `في` or a name. `أن التزم` and `أن العب` stay, since `يلتزم` and `يلعب`
+  are words. After `له` and the like `كل` and `من` stay too, as they may be commands.
 
 ## Results
 
@@ -42,9 +45,17 @@ A step in the speller, in `inna.ts`. `أن` or `ان`, alone or with a pronoun, 
 
 The sentences were written along with the rule, so they aren't a fair test of it.
 
+An independent review blocked the first version, which looked for `ما` only right before the
+verb and changed `والسبب كما قال الوزير أن`. Of the review's 118 correct sentences this
+version changes 3, all of which can be read as right or open to debate
+(`قال له المعلم أن على الطلاب الحضور`). It fixes 26 of the review's 42 mistakes, up from 6.
+
 ## Consequences
 
 - A speaker not on the list is missed: `قال فيلدرز أن`. So is a noun without `ال` after
   `أن`, unless it is listed.
+- After `كما` or `ما` a real mistake is missed: `كما قال المدير أن العمل انتهى`.
+- Punctuation stops the rule: `قال: أن الأمر بسيط` stays as typed.
+- An aside without commas is read as the speech: `والمهم قال المدير أن الجميع بخير`.
 - `قال أن الحق معه` stays, since `يلحق` is a word.
 - The id becomes `arabiccheck-spell@9`.

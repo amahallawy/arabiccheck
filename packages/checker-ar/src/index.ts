@@ -22,7 +22,7 @@ import {
   type ModelShape,
 } from "./context.js";
 import { iVerbFix } from "./i-verbs.js";
-import { innaFix } from "./inna.js";
+import { INNA_CONTEXT, innaFix, THAT } from "./inna.js";
 import { readMoreWords } from "./more-words.js";
 import { sentences } from "./sentences.js";
 import { createSlips, isSpellingVariant, type SlipsLevels, type SlipsModel } from "./slips.js";
@@ -118,10 +118,10 @@ export function spellSuggestions(
 ): Suggestion[] {
   const out: Suggestion[] = [];
   const { tokens } = tokenize(text);
-  /** Up to four words before token `i`, the nearest first, as far as only spaces stand between them. */
-  const wordsBefore = (i: number): string[] => {
+  /** Up to `most` words before token `i`, the nearest first, as far as only spaces stand between them. */
+  const wordsBefore = (i: number, most: number): string[] => {
     const before: string[] = [];
-    for (let at = i; at > 0 && before.length < 4; at--) {
+    for (let at = i; at > 0 && before.length < most; at--) {
       const [last, token] = [tokens[at - 1], tokens[at]];
       if (!last || !token || !/^[^\S\r\n]+$/.test(text.slice(last.end, token.start))) break;
       before.push(last.value);
@@ -137,10 +137,9 @@ export function spellSuggestions(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
-    const before = wordsBefore(i);
     const fix =
-      innaFix(token.value, before, wordAfter(i), words) ??
-      iVerbFix(token.value, before, words) ??
+      (THAT.test(token.value) ? innaFix(token.value, wordsBefore(i, INNA_CONTEXT), wordAfter(i), words) : undefined) ??
+      iVerbFix(token.value, wordsBefore(i, 3), words) ??
       theyVerbFix(token.value, words) ??
       spell(token.value, words) ??
       variantFix(token.value, words);
