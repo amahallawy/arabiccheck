@@ -49,6 +49,9 @@ describe("variantFix, for a word the list doesn't have", () => {
   it("leaves alone a verb in ى with its object, and سنري (we will show)", () => {
     expect(fixed("زكاه", at({ زكاة: 9 }))).toBeUndefined();
     expect(fixed("القضاه", at({ القضاة: 9 }))).toBe("القضاة");
+    // استباحه is a verb (violated him); only a noun as common as استراحة is taken for one.
+    expect(fixed("استباحه", at({ استباحة: MAX_RANK + 1 }))).toBeUndefined();
+    expect(fixed("استراحه", at({ استراحة: MAX_RANK }))).toBe("استراحة");
     expect(fixed("سنري", at({ سنرى: 9 }))).toBeUndefined();
   });
 

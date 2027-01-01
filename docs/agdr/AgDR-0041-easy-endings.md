@@ -25,10 +25,10 @@ than the next.
 | The typed word is | Changed when |
 |---|---|
 | unknown, hamza left out (`واردت`) | it can't be a command of a known verb: `اكتبها` is right as it is, and `أكتبها` is another word |
-| unknown, `ه` for `ة` (`متداخله`) | it has `ال`, or the word without `ه` is unlisted or rarer than the variant. So `مقرره` (his rapporteur) stays. Nor is a word in `اه` without `ال` changed: `زكاه` is "praised him" |
+| unknown, `ه` for `ة` (`متداخله`) | it has `ال`, or the word without `ه` is unlisted or rarer than the variant. So `مقرره` (his rapporteur) stays. Nor is a word in `اه` without `ال` changed: `زكاه` is "praised him". Nor is a word like `استباحه` (violated him), unless the noun is common (`استراحة`) |
 | unknown, `ى` and `ي` (`ويأتى`) | the variant is among the 20,000 most common words. `تدنى` is right, and the list lacks it. `سنري` (we will show) stays too |
 | listed, but 50 times rarer than the variant (`جامعه`) | tinyfix-ar prefers the variant by 4.5 or more in the sentence |
-| one of 19 such words that hardly anyone means (`مره`, `دايما`) | always |
+| one of 16 such words that hardly anyone means (`مره`, `دايما`) | always |
 | `الي` | always: to `إلي` when tinyfix-ar scores it less than 2.5 under `إلى`, else to `إلى` |
 
 Alternatives for rare listed words:
@@ -38,7 +38,7 @@ Alternatives for rare listed words:
 | Change them by frequency alone | No model run | `منطقه` (his logic), `دوله` (its states) and `قيمه` (his values) are right in some sentences, and were changed |
 | Change only those 150 times rarer without asking | No list | The first version did. `جامعه` (his mosque) is 158 times rarer than `جامعة`, and right |
 | Ask the sentence for all of them | One rule | The model is unsure about `واحده` (leads from 0.4), which is hardly ever meant as "his one" |
-| **A list of those hardly anyone means, the sentence for the others** | Keeps both groups right | Only 43 words are this rare, so each was judged by hand, by Claude |
+| **A list of those hardly anyone means, the sentence for the others** | Keeps both groups right | Only about 45 words are this rare, so each was judged by hand, by Claude |
 
 The lead of 4.5 comes from about 130 sentences. Where the word was right, 2 of about
 60 had more (`دوله`, `قصه`); where it was wrong, about a third of those in `ه` had
@@ -46,7 +46,8 @@ less, and stay missed.
 
 **Review found the first version wrong**: it changed 22 words in 29 correct
 sentences with commands, and words such as `جامعه`. The news text has almost no
-commands, so the measurements hadn't shown it.
+commands, so the measurements hadn't shown it. A second review found `يؤدى` (is
+performed) among the words always changed.
 
 The line of 50 is above `مجموعه` (its total), which is 28 times rarer than `مجموعة`
 and often right.
@@ -78,6 +79,7 @@ Two more changes:
 | 41 correct sentences with "his" words, 211 words | 9 flagged | 9 flagged |
 | 29 correct sentences with commands, 127 words, by the reviewer | 3 flagged | 3 flagged |
 | 213 more correct sentences by the reviewer, 1,215 words, many aimed at the rare words | 26 flagged | 28 flagged |
+| 134 more, 620 words, by the reviewer after the rules were changed | 17 flagged | 20 flagged |
 | Correct sentences to and about women, 1,398 words | 7 flagged | 7 flagged |
 
 **The third text is no longer a fair test**: its missed words showed what to
@@ -89,13 +91,15 @@ name with its hamza. Two are wrong: the name `اسكوبار`, and `للملاي
 given the wrong word.
 
 Claude wrote all the sentences. The reviewer's led to parts of the rule, so they are
-no longer a fair test of it. The two new flags are `واحده` for "his only one".
+no longer a fair test of it. The new flags are `واحده` for "his only one" three
+times, `اقليه`, and one each of two more rare words (`جيده`, `متي`).
 
 ## Consequences
 
 - A right but rare word can still be changed, such as `غرفه` (his rooms) in some
   sentences.
 - A missing hamza stays when the word can also be a command: `اعبر` for `أعبر`.
+- A command whose verb the word list lacks is changed: `اقليه` (fry it) to `أقلية`.
 - `آلي` (automatic) typed as `الي` is changed to `إلى` or `إلي`, which is wrong.
 - `إلي` typed as `الي` is still often taken for `إلى`.
 - Words where both readings are common stay as typed, such as `متعبه`.

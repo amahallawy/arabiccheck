@@ -14,9 +14,9 @@ import { MAX_RANK, MAX_SCORE, MIN_RANK_RATIO, type ContextCandidate, type SpellD
 export const RARE_WORD_RATIO = 50;
 /**
  * The rare words hardly anyone means, so the sentence isn't asked. Frequency can't tell them from the others: جامعه (his
- * mosque) is 158 times rarer than جامعة, and right.
+ * mosque) is 158 times rarer than جامعة, and right. So is يؤدى (is performed).
  */
-const NEVER_MEANT = new Set("مره واحده جيده قوه الاجابه ابي اين اسيا اكتوبر اغسطس اجمالي واضاف الاولمبية رييس دايما متي وهى يؤدى يرجي".split(" "));
+const NEVER_MEANT = new Set("مره واحده الاجابه ابي اين اسيا اكتوبر اغسطس اجمالي واضاف الاولمبية رييس دايما متي وهى يرجي".split(" "));
 /** How far the model must prefer the variant of the others: منطقه (his logic) and غرفه (his rooms) are mostly under it. */
 export const RARE_WORD_LEAD = 4.5;
 const MIN_LENGTH = 3;
@@ -27,6 +27,8 @@ const BEFORE_ALEF = /^[وف]?(?:[بك]?ال|لل|[بلك])?$/;
 const ARTICLE = /^[وف]?(?:[بك]?ال|لل)./;
 /** زكاه (praised him): a verb in ى takes its ه after ا. */
 const VERB_WITH_HIM = /اه$/;
+/** استباحه (violated him) is a past verb, and استراحه is استراحة (a rest): only a common noun is taken for one. */
+const HOLLOW = /^[وف]?ا.+ا.ه$/;
 /** سنري (we will show) is as right as سنرى (we will see). */
 const SHOWS = /[أيتن]ري$/;
 /** A command, which has no hamza: اكتب, واكتبها, اجمعوا. Before its last letter it has no ا, as اضافه (إضافة) does. */
@@ -158,7 +160,9 @@ export function variantFix(word: string, words: WordList): SpellFix | undefined 
     if (own !== undefined) return NEVER_MEANT.has(word);
     if (variant.endsWith(last)) return true;
     if (last !== "ه") return rank <= MAX_RANK && !SHOWS.test(word);
-    return ARTICLE.test(word) || (!VERB_WITH_HIM.test(word) && (stem === undefined || stem > rank));
+    if (ARTICLE.test(word)) return true;
+    if (HOLLOW.test(word) && rank > MAX_RANK) return false;
+    return !VERB_WITH_HIM.test(word) && (stem === undefined || stem > rank);
   };
   const found = clearVariant(word, words);
   if (found === undefined || !likely(found.variant.word, found.variant.rank)) return undefined;
