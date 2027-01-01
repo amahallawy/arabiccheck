@@ -67,9 +67,9 @@ Two more changes:
 
 | | Before | Now |
 |---|---|---|
-| The owner's third test text, 333 mistakes | 255 (76.6%) | 278 (83.5%) |
-| Precision on it | 93.1% | 93.9% |
-| The owner's second test text, 367 mistakes | 285 (77.7%) | 296 (80.7%) |
+| The owner's third test text, 333 mistakes | 254 (76.3%) | 277 (83.2%) |
+| Precision on it | 92.7% | 93.6% |
+| The owner's second test text, 368 mistakes | 286 (77.7%) | 297 (80.7%) |
 | `ar-errors` fixed, of 209 | 174 | 179 |
 | `ar-owner-text`, `ar-owner-1000` fixed | 609, 254 | 609, 253 |
 | False alarms on them, and on the clean sets | 0, 1, 0; 0, 0 | the same |
@@ -81,6 +81,9 @@ Two more changes:
 | 213 more correct sentences by the reviewer, 1,215 words, many aimed at the rare words | 26 flagged | 28 flagged |
 | 134 more, 620 words, by the reviewer after the rules were changed | 17 flagged | 20 flagged |
 | Correct sentences to and about women, 1,398 words | 7 flagged | 7 flagged |
+
+The figures for these two texts follow the owner's corrections to the answer keys,
+made after this was merged.
 
 **The third text is no longer a fair test**: its missed words showed what to
 build. The rest of the gain has to be checked on a new text.

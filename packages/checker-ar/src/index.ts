@@ -21,6 +21,7 @@ import {
   type KindIds,
   type ModelShape,
 } from "./context.js";
+import { iVerbFix } from "./i-verbs.js";
 import { readMoreWords } from "./more-words.js";
 import { sentences } from "./sentences.js";
 import { createSlips, isSpellingVariant, type SlipsLevels, type SlipsModel } from "./slips.js";
@@ -35,10 +36,10 @@ export type { SlipsLevels } from "./slips.js";
 export const CHECKER_ID = "tinyfix-ar@1.0.0";
 /**
  * The spelling pass for words the model doesn't know (AgDR-0010), with the model choosing among its candidates
- * in the sentence when it can't (AgDR-0014), the spelling variants both let through (AgDR-0041), and the word list and
- * model it reads.
+ * in the sentence when it can't (AgDR-0014), the spelling variants both let through (AgDR-0041), "I" verbs without their
+ * hamza (AgDR-0042), and the word list and model it reads.
  */
-export const SPELLER_ID = `arabiccheck-spell@5+${CHECKER_ID}`;
+export const SPELLER_ID = `arabiccheck-spell@6+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
 export const DEEP_ID = "arabiccheck-slips@9+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
@@ -104,9 +105,9 @@ export function toSuggestions(changes: readonly Change[], judgements: readonly W
 
 /**
  * Spelling suggestions for the Arabic words in `text` that are outside the model's vocabulary and that the
- * model hasn't changed (`taken`), and for a few it knows that hardly anyone means (AgDR-0041). A word typed with
- * diacritics, tatweel or presentation forms gets none: the replacement is in normalized form and would drop the
- * user's own marks.
+ * model hasn't changed (`taken`), for a few it knows that hardly anyone means (AgDR-0041), and for "I" verbs without
+ * their hamza (AgDR-0042). A word typed with diacritics, tatweel or presentation forms gets none: the replacement is
+ * in normalized form and would drop the user's own marks.
  */
 export function spellSuggestions(
   text: string,
@@ -114,11 +115,18 @@ export function spellSuggestions(
   taken: readonly { readonly start: number; readonly end: number }[],
 ): Suggestion[] {
   const out: Suggestion[] = [];
-  for (const token of tokenize(text).tokens) {
+  const { tokens } = tokenize(text);
+  /** The word before token `i`, when only spaces stand between them. */
+  const wordBefore = (i: number): string | undefined => {
+    const [last, token] = [tokens[i - 1], tokens[i]];
+    return last && token && /^[^\S\r\n]+$/.test(text.slice(last.end, token.start)) ? last.value : undefined;
+  };
+  for (const [i, token] of tokens.entries()) {
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
-    const fix = spell(token.value, words) ?? variantFix(token.value, words);
+    const before = wordBefore(i);
+    const fix = iVerbFix(token.value, before, before === undefined ? undefined : wordBefore(i - 1), words) ?? spell(token.value, words) ?? variantFix(token.value, words);
     if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,
