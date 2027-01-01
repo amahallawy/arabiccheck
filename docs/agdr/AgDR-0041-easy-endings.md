@@ -92,7 +92,7 @@ given the wrong word.
 
 Claude wrote all the sentences. The reviewer's led to parts of the rule, so they are
 no longer a fair test of it. The new flags are `واحده` for "his only one" three
-times, `اقليه`, and one each of two more rare words (`جيده`, `متي`).
+times, and `اقليه` and the name `متي` once each.
 
 ## Consequences
 
