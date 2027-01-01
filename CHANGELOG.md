@@ -13,7 +13,8 @@ when that version ships.
 
 `طلب مني أن اشغل المحرك` and `لم انم` are now corrected to `أشغل` and `أنم`. They were
 left alone because `اشغل` is also a correct command. After words such as `أن`, `لم`,
-`لا` or `أنا` it is hardly ever one. Commands elsewhere stay as you typed them. (#101)
+`لا` or `أنا` it is hardly ever one. Commands elsewhere stay as you typed them. Common
+phrases such as `لا اعتقد` and `أريد أن انتظر` are corrected too. (#101, #103)
 
 ### Arabic typing slips: about twice as many are caught
 

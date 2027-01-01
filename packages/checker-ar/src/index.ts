@@ -39,7 +39,7 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  * in the sentence when it can't (AgDR-0014), the spelling variants both let through (AgDR-0041), "I" verbs without their
  * hamza (AgDR-0042), and the word list and model it reads.
  */
-export const SPELLER_ID = `arabiccheck-spell@6+${CHECKER_ID}`;
+export const SPELLER_ID = `arabiccheck-spell@7+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
 export const DEEP_ID = "arabiccheck-slips@9+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
@@ -116,17 +116,21 @@ export function spellSuggestions(
 ): Suggestion[] {
   const out: Suggestion[] = [];
   const { tokens } = tokenize(text);
-  /** The word before token `i`, when only spaces stand between them. */
-  const wordBefore = (i: number): string | undefined => {
-    const [last, token] = [tokens[i - 1], tokens[i]];
-    return last && token && /^[^\S\r\n]+$/.test(text.slice(last.end, token.start)) ? last.value : undefined;
+  /** Up to three words before token `i`, the nearest first, as far as only spaces stand between them. */
+  const wordsBefore = (i: number): string[] => {
+    const before: string[] = [];
+    for (let at = i; at > 0 && before.length < 3; at--) {
+      const [last, token] = [tokens[at - 1], tokens[at]];
+      if (!last || !token || !/^[^\S\r\n]+$/.test(text.slice(last.end, token.start))) break;
+      before.push(last.value);
+    }
+    return before;
   };
   for (const [i, token] of tokens.entries()) {
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
-    const before = wordBefore(i);
-    const fix = iVerbFix(token.value, before, before === undefined ? undefined : wordBefore(i - 1), words) ?? spell(token.value, words) ?? variantFix(token.value, words);
+    const fix = iVerbFix(token.value, wordsBefore(i), words) ?? spell(token.value, words) ?? variantFix(token.value, words);
     if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,
