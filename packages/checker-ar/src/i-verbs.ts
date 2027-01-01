@@ -18,15 +18,16 @@ const THAT = set("ان أن وان وأن بأن بان حتى حتي");
 /** أن after these may open a command: أوحى إليه أن اصنع, أشرت له أن اسكت. After إلى and a name too. */
 const TO_SOMEONE = /^(?:[اإ]لي(?:|ه|ها|هم|هن|هما|ك|كم|كن|كما|نا)|ل(?:ه|ها|هم|هن|هما))$/;
 const TO = set("إلى الى");
-/** After these and أن only "I" can follow: أريد أن انتظر, طلب مني أن اتصل, قبل أن اتصل. */
+/** After these and أن the verb is "I": أريد أن انتظر. Not after قبل: قبل أن اكتشف النفط. */
 const I_WANT_THAT = set(
   "اريد أريد واريد وأريد اردت أردت واردت وأردت احب أحب اود أود احاول أحاول حاولت وحاولت قررت وقررت استطيع أستطيع استطعت " +
-    "اتمنى أتمنى تمنيت نسيت مني منى يمكنني يمكننى علي قبل وقبل",
+    "يمكنني يمكننى",
 );
-/** After these and أن comes what has happened: بعد أن اشترى, often typed اشتري. */
-const AFTER_THAT = set("بعد وبعد منذ ومنذ");
-/** A form no past verb has: استطيع (he could is استطاع), and اشتري (he bought is اشترى). */
-const PRESENT_ONLY = /^(?:ست.ي.(?:هما|ها|هم|هن|ك|ه)?|.ت.ي|ست..ي|ن..ي)$/;
+/** So it is after one of these, its second word and أن: طلب مني أن اتصل, يجب علي أن انتظر. */
+const OF_ME: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["مني", set("طلب وطلب طلبت وطلبت طلبوا يطلب تطلب يريد تريد اراد أراد ارادت أرادت")],
+  ["علي", set("يجب ويجب ينبغي وينبغي")],
+]);
 /** After لا these are hardly ever the past. */
 const I_DO_NOT: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["اعتقد", NOT],
@@ -65,12 +66,16 @@ function maybePast(rest: string, ranked: (form: string) => boolean): boolean {
   return PAST.test(rest) || [rest, bare].some((stem) => stem !== undefined && (SHORT_PAST.test(stem) || withTaa(stem)));
 }
 
-/** Whether only the present can follow, never a past verb of someone else. `earlier` and `first` stand before `before`. */
-function onlyPresent(rest: string, before: string, earlier = "", first = ""): boolean {
+/**
+ * Whether the verb is taken to be in the present, so that looking like a past verb doesn't matter. `earlier` and `first`
+ * stand before `before`.
+ */
+function presentMeant(word: string, before: string, earlier = "", first = ""): boolean {
   if (WAS.has(before)) return !WHEREVER.has(earlier === "ما" ? first : earlier);
-  if (PRESENT_FOLLOWS.has(before) || I_DO_NOT.get(`ا${rest}`)?.has(before)) return true;
-  if (THAT.has(before) && before !== "حتى" && before !== "حتي" && I_WANT_THAT.has(earlier)) return true;
-  return PRESENT_ONLY.test(rest) && before !== "حتى" && before !== "حتي" && !AFTER_THAT.has(earlier);
+  if (PRESENT_FOLLOWS.has(before) || I_DO_NOT.get(word)?.has(before)) return true;
+  // أحب أن انتهى: ى shows a past verb.
+  if (!THAT.has(before) || before.startsWith("حت") || word.endsWith("ى")) return false;
+  return I_WANT_THAT.has(earlier) || OF_ME.get(earlier)?.has(first) === true;
 }
 
 /** `word` with its hamza, when the words before it (`context`, the nearest first) show it is an "I" verb. */
@@ -83,7 +88,7 @@ export function iVerbFix(word: string, context: readonly string[], words: WordLi
   const ranked = (form: string): boolean => words.rank(form) !== undefined;
   const known = (form: string): boolean => ranked(form) || words.isMore(form);
   const rest = word.slice(1);
-  const present = onlyPresent(rest, before, earlier, first);
+  const present = presentMeant(word, before, earlier, first);
   // اخرجن, a command to women: both يخرجن and يخرج are words.
   if (that && /^.{3,}ن$/.test(rest) && known(`ي${rest.slice(0, -1)}`)) return undefined;
   if (NOUN.test(rest) || (ARTICLE.test(rest) && !PRONOUN.test(rest))) return undefined;
