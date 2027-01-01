@@ -116,13 +116,17 @@ export function spellSuggestions(
 ): Suggestion[] {
   const out: Suggestion[] = [];
   const { tokens } = tokenize(text);
+  /** The word before token `i`, when only spaces stand between them. */
+  const wordBefore = (i: number): string | undefined => {
+    const [last, token] = [tokens[i - 1], tokens[i]];
+    return last && token && /^[^\S\r\n]+$/.test(text.slice(last.end, token.start)) ? last.value : undefined;
+  };
   for (const [i, token] of tokens.entries()) {
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
-    const last = tokens[i - 1];
-    const before = last !== undefined && /^\s+$/.test(text.slice(last.end, token.start)) ? last.value : undefined;
-    const fix = iVerbFix(token.value, before, words) ?? spell(token.value, words) ?? variantFix(token.value, words);
+    const before = wordBefore(i);
+    const fix = iVerbFix(token.value, before, before === undefined ? undefined : wordBefore(i - 1), words) ?? spell(token.value, words) ?? variantFix(token.value, words);
     if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,

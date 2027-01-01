@@ -587,8 +587,8 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement]);
     expect(await pairs("طلب مني أن اشغل المحرك.")).toEqual([["اشغل", "أشغل"]]);
     expect(await pairs("لم انم جيدا أمس.")).toEqual([["انم", "أنم"]]);
-    expect(await pairs("لا اشترى شيئا من هنا.")).toEqual([["اشترى", "أشتري"]]);
-    for (const text of ["اشغل المحرك الآن.", "قلت له لا، اكتب بالقلم الأزرق.", "بعد أن انتقل الرجل إلى المدينة وجد عملا.", "لا باع ولا اشترى."]) {
+    expect(await pairs("أنا اشترى الخبز كل يوم.")).toEqual([["اشترى", "أشتري"]]);
+    for (const text of ["اشغل المحرك الآن.", "قلت له لا، اكتب بالقلم الأزرق.", "بعد أن انتقل الرجل إلى المدينة وجد عملا.", "لا باع ولا اشترى.", "بعد أن اهتز المبنى خرج الناس.", "قلت لهم أن اذهبوا إلى بيوتكم.", "غضب حتى احمر وجهه."]) {
       expect(await pairs(text), text).toEqual([]);
     }
   });
