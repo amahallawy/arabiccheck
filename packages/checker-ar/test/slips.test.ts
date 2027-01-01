@@ -224,6 +224,22 @@ describe("createSlips", () => {
     expect(await slips.check(model, "هذه سجرة", [change("سجرة", "سجدة", 4)])).toEqual([]);
   });
 
+  it("lets a fast-check change give way to what the model wants, when told to (AgDR-0041)", async () => {
+    const { model } = fakeModel();
+    const text = "هذه سجرة وتلك سجرة";
+    const last = text.lastIndexOf("سجرة");
+    const fast = [change("سجرة", "سجرى", 4), change("سجرة", "سجره", last)];
+    const slips = createSlips({
+      inDictionary: (w) => w === "شجرة",
+      levels: LEVELS,
+      id: "slips",
+      yields: (own, other) => own.replacement === "سجرى" && other.replacement === "شجرة",
+    });
+    const wanted = [["سجرة", "شجرة", 4], ["سجرة", "سجره", last]];
+    expect(at(await slips.check(model, text, fast))).toEqual(wanted);
+    expect(at(slips.remembered(text, fast))).toEqual(wanted);
+  });
+
   it("keeps a change the typed word doesn't lead by enough", async () => {
     const { model } = fakeModel();
     const slips = createSlips({ inDictionary: () => false, levels: { ...LEVELS, block: 21 }, id: "slips" });

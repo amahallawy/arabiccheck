@@ -103,13 +103,13 @@ In the real checker, with the fast check (`npm run eval`):
 
 | Set | Fixed | Precision | False alarms |
 |---|---|---|---|
-| `ar-owner-1000` | 254 of 325 (78.2%) | 95.5% | 1 |
+| `ar-owner-1000` | 253 of 325 (77.8%) | 95.1% | 1 |
 | `ar-owner-text` | 609 of 676 (90.1%) | 96.8% | 0 |
-| `ar-errors` | 174 of 209 (83.3%) | 97.2% | 0 |
+| `ar-errors` | 179 of 209 (85.6%) | 97.3% | 0 |
 | `ar-clean`, `ar-confusables` | | | 0 and 0 |
 | Fresh news and UN text, 52,924 words | | | 29, or 0.55 per 1,000 |
 | 1,170 held-out Wikipedia sentences, one letter swapped by ear in each | 1,041 (89.0%; 1,046 before AgDR-0039) | | |
-| 380 of them, with the word's hamza or `ة` left out too | 325 (85.5%; 248 before AgDR-0037) | | |
+| 380 of them, with the word's hamza or `ة` left out too | 326 (85.8%; 248 before AgDR-0037) | | |
 | 600 held-out Wikipedia sentences, two neighbouring letters switched in one word | 306 (51.0%; 22 before AgDR-0039) | | |
 | 300 held-out Wikipedia sentences, `م` typed for `ن` or `ن` for `م` | 190 (63.3%; 145 before AgDR-0039) | | |
 

@@ -22,8 +22,8 @@ they are rarer than the word next to them.
 | **A stricter version of that rule, and a high lead for the deep check** | Keeps nearly all fixes | Forms of rare and very short verbs aren't covered |
 
 A form counts when its verb has three letters or more and is in the vocabulary
-(`يكتب` for `كتبن`, `يقرأ` for `اقرئي`), or its `كم`/`هم`/`تم` form
-is (`معكم` for `معكن`). Forms for two people don't count here.
+(`يكتب` for `كتبن`, `يقرأ` for `اقرئي`, `كتبت` for `كتبتن`), or its
+`كم`/`هم`/`تم` form is (`معكم` for `معكن`). Forms for two people don't count here.
 
 Many everyday verbs are left with two letters (`قلن`, `خذي`, `قفي`). A rule for
 all of them takes `الدن` and `كانن` for forms of rare verbs, so the common ones are

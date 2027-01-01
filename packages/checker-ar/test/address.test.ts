@@ -7,7 +7,7 @@ const list = (vocab: string, more: readonly string[] = []): WordList => {
   const words = vocab.split(" ");
   return readWordList(words.join("\n"), new Uint8Array(words.length).fill(1), (word) => more.includes(word));
 };
-const words = list("يكتب كتبت معكم عليك يحدد حددت أكلت يأكل فزت أبلغي يبلغ فعلى يفعل كانت الولايات يقال قالت يلد يعرب يقرأ يطوي يسرع يخشى", ["يدرس"]);
+const words = list("يكتب كتبت معكم عليك يحدد حددت أكلت يأكل فزت أبلغي يبلغ فعلى يفعل كانت الولايات يحيا يقال قالت يلد يعرب يقرأ يطوي يسرع يخشى", ["يدرس"]);
 
 describe("isAddressForm", () => {
   it("casts a wide net, for verbs outside the vocabulary and for two people too", () => {
@@ -39,7 +39,7 @@ describe("isSureForm", () => {
 
   it("leaves ordinary slips to the checks", () => {
     // الذي, كانت, the hamza of العربي, بسرعة, إيران, and a verb and a form the vocabulary doesn't vouch for.
-    for (const word of ["الدن", "كانن", "قالن", "وقالن", "الولايان", "الولايتن", "جدن", "ألعربي", "بسرعن", "إسران", "يدرسن", "اكتبا"]) expect(isSureForm(word, words), word).toBe(false);
+    for (const word of ["الدن", "كانن", "قالن", "وقالن", "حيانه", "حياننا", "الولايان", "الولايتن", "جدن", "ألعربي", "بسرعن", "إسران", "يدرسن", "اكتبا"]) expect(isSureForm(word, words), word).toBe(false);
   });
 });
 

@@ -52,8 +52,8 @@ const SHORT_COMMAND = "خذ|كل|مر|سل|ثق|قف|ضع|دع|صف|عد|رد|م
 const SHORT_FORM = new RegExp(`^(?:[لس]?[يت](?:${SHORT_PAST}|جد)ن|أجدن|أ?(?:${SHORT_PAST})(?:ن|ت[ني])|(?:${SHORT_COMMAND})ي)${PRONOUN}$`);
 
 const SURE_PRESENT = [/^[لس]?ت(.{3,})ين$/, new RegExp(`^[لس]?ت(.{3,})ي${PRONOUN}$`), new RegExp(`^[لس]?[يت](.{3,})ن${PRONOUN}$`)];
-/** Not قالن, though يقال is a verb: that is قلن. */
-const SURE_VERB = new RegExp(`^[اأ]?(.{3,})(?:ي|(?<!^.ا.)ن)${PRONOUN}$`);
+/** Not قالن, though يقال is a verb: that is قلن. Nor حيان: after ا, this ن takes ي (يحيين). */
+const SURE_VERB = new RegExp(`^[اأ]?(.{3,})(?:ي|(?<!^.ا.|ا)ن)${PRONOUN}$`);
 /** The shortest verb that fits: كتبتن is كتب + تن, not كتبت + ن. */
 const SURE_PAST = new RegExp(`^(.{3,}?)(?:ن|ت[ين])${PRONOUN}$`);
 /** اطوي: the verb is يطوي. */
