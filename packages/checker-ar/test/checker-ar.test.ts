@@ -155,7 +155,7 @@ describe("spellSuggestions", () => {
   });
 
   it("names the speller and the word list it reads in its id", () => {
-    expect(SPELLER_ID).toBe(`arabiccheck-spell@5+${CHECKER_ID}`);
+    expect(SPELLER_ID).toBe(`arabiccheck-spell@6+${CHECKER_ID}`);
   });
 });
 
@@ -581,6 +581,16 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(await pairs("تغيرت حيانه بعد السفر.")).toEqual([["حيانه", "حياته"]]);
     // The deep check is sure of another word.
     expect(await pairs("عملت سنوات في منضمه دولية.")).toEqual([["منضمه", "منظمة"]]);
+  });
+
+  it("adds the hamza to an \"I\" verb only where a command can't stand (AgDR-0042)", async () => {
+    const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement]);
+    expect(await pairs("طلب مني أن اشغل المحرك.")).toEqual([["اشغل", "أشغل"]]);
+    expect(await pairs("لم انم جيدا أمس.")).toEqual([["انم", "أنم"]]);
+    expect(await pairs("لا اشترى شيئا من هنا.")).toEqual([["اشترى", "أشتري"]]);
+    for (const text of ["اشغل المحرك الآن.", "قلت له لا، اكتب بالقلم الأزرق.", "بعد أن انتقل الرجل إلى المدينة وجد عملا.", "لا باع ولا اشترى."]) {
+      expect(await pairs(text), text).toEqual([]);
+    }
   });
 
   it("leaves alone correct words that only look like them (AgDR-0041)", async () => {

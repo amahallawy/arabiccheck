@@ -9,6 +9,12 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic: "I" verbs get their missing hamza in more places
+
+`طلب مني أن اشغل المحرك` and `لم انم` are now corrected to `أشغل` and `أنم`. They were
+left alone because `اشغل` is also a correct command. After words such as `أن`, `لم`,
+`لا` or `أنا` it can't be one. Commands elsewhere stay as you typed them. (#101)
+
 ### Arabic typing slips: about twice as many are caught
 
 A new model reads each Arabic sentence and catches many more wrong letters,
