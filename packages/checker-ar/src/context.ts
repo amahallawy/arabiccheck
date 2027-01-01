@@ -48,6 +48,7 @@ const KIND_NAME: Readonly<Record<SpellDetail, string>> = {
   hamza: "hamza",
   taa_marbuta: "taa_marbuta",
   alif_maqsura: "alif_maqsura",
+  alif_fariqa: "alif_fariqa",
   sound_alike: "sound_alike",
   dots: "typo",
   keyboard: "typo",

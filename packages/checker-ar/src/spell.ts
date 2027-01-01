@@ -9,7 +9,7 @@
  */
 
 /** The class of a one-letter edit, named as tinyfix-ar names its edit kinds where it has one. */
-export type SpellDetail = "hamza" | "taa_marbuta" | "alif_maqsura" | "sound_alike" | "dots" | "keyboard";
+export type SpellDetail = "hamza" | "taa_marbuta" | "alif_maqsura" | "alif_fariqa" | "sound_alike" | "dots" | "keyboard";
 
 export interface SpellFix {
   readonly replacement: string;
@@ -284,6 +284,7 @@ const KEY_PAIRS = (() => {
 /** Dots before neighbouring keys: a letter of the right shape with the wrong dots is the likelier slip. */
 const COST: Readonly<Record<SpellDetail, number>> = {
   hamza: 1,
+  alif_fariqa: 1,
   taa_marbuta: 1,
   alif_maqsura: 1,
   sound_alike: 2,

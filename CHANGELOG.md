@@ -9,6 +9,11 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic: the silent `ا` at the end of `كانوا`
+
+`كانو`, `جلسو` and `لم يكتبو` are now corrected to `كانوا`, `جلسوا` and `يكتبوا`. Words that
+rightly end in `و` stay: `لاعبو الفريق`, `يدعو`, and the city of `كانو`. (#105)
+
 ### Arabic: "I" verbs get their missing hamza in more places
 
 `طلب مني أن اشغل المحرك` and `لم انم` are now corrected to `أشغل` and `أنم`. They were
