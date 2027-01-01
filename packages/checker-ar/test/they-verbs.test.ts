@@ -4,9 +4,10 @@ import { theyVerbCandidates, theyVerbFix } from "../src/they-verbs.js";
 import { chooseVariant, THEY_LEAD } from "../src/variants.js";
 
 const vocab = [
-  ..."كانوا جلسوا جلست يكتب يكتبوا يكتبون يجدوا قالوا قالت لعبوا لعبت لاعبوا لاعبت لاعبون اجعلوا يجعل تزوجوا تزوجت تعاون تعاونوا تعاونت جوشوا ساموا سامت ادعوا يدع أدعو يدعو يدعوا يصح يصبو نصبوا نصبت نشروا نشرت طالبوا طالبت الطالب شاهدوا شاهدت قلبه قلبوا قلبت لكانوا لكانت".split(" "),
+  ..."كانوا وكانوا جلسوا جلست يكتب يكتبوا يكتبون يجدوا قالوا قالت لعبوا لعبت لاعبوا لاعبت لاعبون اجعلوا يجعل تزوجوا تزوجت تعاون تعاونوا تعاونت جوشوا ساموا سامت ادعوا يدع أدعو يدعو يدعوا يصح يصبو نصبوا نصبت نشروا نشرت طالبوا طالبت الطالب شاهدوا شاهدت قلبه قلبوا قلبت لكانوا لكانت".split(" "),
   ...Array.from({ length: 40 }, () => "حشو"),
   "كانو",
+  "وكانو",
 ];
 const larger = new Set("صفقوا صفقت اعتذروا اعتذرت لعبون لعبو مصنعوا مصنعت مصنعون يصحوا عملاقوا أوكيناوا".split(" "));
 const words = readWordList(vocab.join("\n"), new Uint8Array(vocab.length).fill(1), (word) => larger.has(word));
@@ -33,8 +34,10 @@ describe("theyVerbCandidates", () => {
     };
     const asked = ask("لأنهم كانو متعبين");
     expect(asked).toEqual([{ word: "كانوا", detail: "alif_fariqa", rank: 1, seen: 0 }]);
-    for (const text of ["- كانو يلعبون", "جلسوا كانو يلعبون", "إذا كانو موجودين", "الذين كانو -"]) expect(ask(text), text).toEqual(asked);
-    for (const text of ["- كانو مدينة", "- كانو -", "أهالي كانو يتحدثون", "لو كانو أقرب", "مطار كانو -", "هم يدعو -", "هم جلسو -", "هم قالت -"]) {
+    for (const text of ["- كانو يلعبون", "إذا كانو موجودين", "الذين كانو -"]) expect(ask(text), text).toEqual(asked);
+    expect(ask("جلسوا وكانو يلعبون").map((c) => c.word)).toEqual(["وكانوا"]);
+    expect(ask("لاغوس وكانو يتحدثون")).toEqual([]);
+    for (const text of ["- كانو مدينة", "- كانو -", "أهالي كانو يتحدثون", "زاروا كانو يعرفون", "يقصدون كانو يبيعون", "لو كانو أقرب", "مطار كانو -", "هم يدعو -", "هم جلسو -", "هم قالت -"]) {
       expect(ask(text), text).toEqual([]);
     }
     expect(chooseVariant(asked, { typed: 0, scores: [THEY_LEAD] })?.replacement).toBe("كانوا");

@@ -35,7 +35,10 @@ const THEY_BEFORE = new Set(
 /** The city can follow these too (لو كانو أقرب), so the next word must be about them: إذا كانو موجودين. */
 const IF_BEFORE = new Set("لو ولو اذا إذا فاذا فإذا واذا وإذا بينما وبينما".split(" "));
 const PLURAL = /..(ون|ين)$/;
-/** At the start, or after another verb about them, such a verb after it says so: كانو يلعبون. Not in أهالي كانو يتحدثون. */
+/**
+ * At the start such a verb after it says so: كانو يلعبون. So it does for وكانو after another verb about them (ضحكوا وكانو
+ * يلعبون), but not for كانو, which may be where they went: الذين زاروا كانو يعرفون. Nor in أهالي كانو يتحدثون.
+ */
 const THEY_AFTER = /^ي..+ون$/;
 const THEY_VERB_BEFORE = /..وا$|^ي..+ون$/;
 
@@ -46,7 +49,7 @@ const THEY_VERB_BEFORE = /..وا$|^ي..+ون$/;
 export function theyVerbCandidates(word: string, before: string | undefined, after: string | undefined, words: WordList): ContextCandidate[] {
   const next = after ?? "";
   const they =
-    before === undefined || THEY_VERB_BEFORE.test(before)
+    before === undefined || (word.startsWith("و") && THEY_VERB_BEFORE.test(before))
       ? THEY_AFTER.test(next)
       : THEY_BEFORE.has(before) || (IF_BEFORE.has(before) && PLURAL.test(next));
   const own = they && word.endsWith("و") ? words.rank(word) : undefined;

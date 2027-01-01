@@ -39,8 +39,8 @@ A step in the speller before the letter swaps, in `they-verbs.ts`. An unlisted w
 
 `كانو` and `وكانو` are listed words. They change only when a word beside them speaks for
 the verb: one such as `لأنهم`, `الذين` or `عندما` before; `إذا`, `لو` or `بينما` before and
-a word in `ون` or `ين` after; or, at the start of a sentence or after another verb about
-them, a verb such as `يلعبون` after. Then tinyfix-ar judges the sentence, and must
+a word in `ون` or `ين` after; or a verb such as `يلعبون` after, at the start of a sentence or,
+for `وكانو`, after another verb about them. Then tinyfix-ar judges the sentence, and must
 prefer `كانوا` by 1.7.
 
 ## Results
@@ -67,7 +67,10 @@ fixed 31 more.
 ## Consequences
 
 - `سهرو` stays as typed: neither list has `سهروا`. So does `كانو` with nothing beside it
-  to go by: `الأولاد كانو هنا`.
+  to go by, even when a verb follows: `العمال كانو يعملون`, `لقد كانو`.
+- Verbs with the shape of a doer stay too: `سافرو`, `ساعدو`, `غادرو`.
+- The city can still change after `لو`, `إذا` or `بينما` when a word in `ون` or `ين` follows:
+  `بينما كانو ملايين السكان`.
 - A plural noun neither list has in `ون`, a name that looks like a verb, or a dialect word
   such as `درسو` can get an `ا`.
 - The id becomes `arabiccheck-spell@8`.
