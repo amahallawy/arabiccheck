@@ -67,6 +67,15 @@ Before, it often offered a different word instead. It also fixes more words with
 100, up from 48. When the wrong order makes another real word, such as `مدنية`
 for `مدينة`, it is mostly still missed. (#95)
 
+### Arabic: `الي`, and more missing hamzas, `ة` and `ى`
+
+`الي` is now corrected, to `إلى` (to) or `إلي` (to me), whichever fits the
+sentence. Other easy mistakes that were passed over are caught too: `مره` for
+`مرة`, `متداخله` for `متداخلة`, `واردت` for `وأردت` and `ويأتى` for `ويأتي`. Words
+that only look like them, such as `مجموعه` (its total) and `مقرره` (his
+rapporteur), are left alone. In correct news and UN text this adds about one
+wrong suggestion per 45,000 words. (#99)
+
 ### Underlines no longer blink while you type
 
 A sentence you haven't changed keeps its Arabic underlines. Before, some of them

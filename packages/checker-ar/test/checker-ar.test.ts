@@ -155,7 +155,7 @@ describe("spellSuggestions", () => {
   });
 
   it("names the speller and the word list it reads in its id", () => {
-    expect(SPELLER_ID).toBe(`arabiccheck-spell@4+${CHECKER_ID}`);
+    expect(SPELLER_ID).toBe(`arabiccheck-spell@5+${CHECKER_ID}`);
   });
 });
 
@@ -565,6 +565,33 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
       "يا سيدات اكتبن أسماءكن في الورقة.",
       "أنتن فزتن بالجائزة لأنكن عملتن بجد.",
       "انتظرن الحافلة ساعة كاملة ثم رجعن إلى البيت.",
+    ]) {
+      expect(await deepOf(text), text).toEqual([]);
+    }
+  });
+
+  it("puts easy endings and hamzas right that the model never judges (AgDR-0041)", async () => {
+    const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement]);
+    expect(await pairs("سافر أخي الي القاهرة أمس.")).toEqual([["الي", "إلى"]]);
+    expect(await pairs("نظرت الطفلة الي وابتسمت لي.")).toEqual([["الي", "إلي"]]);
+    expect(await pairs("رأيت الخيوط متداخله في الصندوق.")).toEqual([["متداخله", "متداخلة"]]);
+    expect(await pairs("هذه اول مره أزور فيها البحر.")).toEqual([["اول", "أول"], ["مره", "مرة"]]);
+    expect(await pairs("سكن العامل في منطقه بعيدة.")).toEqual([["منطقه", "منطقة"]]);
+    expect(await pairs("تغيرت حيانه بعد السفر.")).toEqual([["حيانه", "حياته"]]);
+    // The deep check is sure of another word.
+    expect(await pairs("عملت سنوات في منضمه دولية.")).toEqual([["منضمه", "منظمة"]]);
+  });
+
+  it("leaves alone correct words that only look like them (AgDR-0041)", async () => {
+    for (const text of [
+      "اجتمع المقرر الخاص مع مقرره المساعد.",
+      "بلغ مجموعه عشرين دينارا.",
+      "عرف الرجل طريقه إلى البيت.",
+      "زار علي أخاه في يونيه.",
+      "لم يقنعني منطقه في هذه المسألة.",
+      "يدافع الرجل عن قيمه ومبادئه.",
+      "تدنى مستوى الطلاب كثيرا.",
+      "امشي ببطء يا أمي حتى لا تقعي.",
     ]) {
       expect(await deepOf(text), text).toEqual([]);
     }

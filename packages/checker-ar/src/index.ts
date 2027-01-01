@@ -23,9 +23,10 @@ import {
 } from "./context.js";
 import { readMoreWords } from "./more-words.js";
 import { sentences } from "./sentences.js";
-import { createSlips, type SlipsLevels, type SlipsModel } from "./slips.js";
+import { createSlips, isSpellingVariant, type SlipsLevels, type SlipsModel } from "./slips.js";
 import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
 import { switchedWord } from "./switched.js";
+import { chooseTo, OTHER_WORD_LEAD, variantCandidates, variantFix } from "./variants.js";
 import { readWordPiece } from "./wordpiece.js";
 
 export type { SlipsLevels } from "./slips.js";
@@ -34,11 +35,12 @@ export type { SlipsLevels } from "./slips.js";
 export const CHECKER_ID = "tinyfix-ar@1.0.0";
 /**
  * The spelling pass for words the model doesn't know (AgDR-0010), with the model choosing among its candidates
- * in the sentence when it can't (AgDR-0014), and the word list and model it reads.
+ * in the sentence when it can't (AgDR-0014), the spelling variants both let through (AgDR-0041), and the word list and
+ * model it reads.
  */
-export const SPELLER_ID = `arabiccheck-spell@4+${CHECKER_ID}`;
+export const SPELLER_ID = `arabiccheck-spell@5+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
-export const DEEP_ID = "arabiccheck-slips@8+model-arabiccheck-slips-3";
+export const DEEP_ID = "arabiccheck-slips@9+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
 export const SLIPS_FILE = "slips-int8.onnx";
 /** The word pieces the model reads, bert-mini-arabic's, in their own folder: another source and licence. */
@@ -102,8 +104,9 @@ export function toSuggestions(changes: readonly Change[], judgements: readonly W
 
 /**
  * Spelling suggestions for the Arabic words in `text` that are outside the model's vocabulary and that the
- * model hasn't changed (`taken`). A word typed with diacritics, tatweel or presentation forms gets none:
- * the replacement is in normalized form and would drop the user's own marks.
+ * model hasn't changed (`taken`), and for a few it knows that hardly anyone means (AgDR-0041). A word typed with
+ * diacritics, tatweel or presentation forms gets none: the replacement is in normalized form and would drop the
+ * user's own marks.
  */
 export function spellSuggestions(
   text: string,
@@ -115,7 +118,7 @@ export function spellSuggestions(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
-    const fix = spell(token.value, words);
+    const fix = spell(token.value, words) ?? variantFix(token.value, words);
     if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,
@@ -165,7 +168,9 @@ export function contextAsks(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) return;
     if (found.some((s) => s.start < token.end && token.start < s.end)) return;
-    const candidates = contextCandidates(token.value, words, seen).filter((c) => addressLead(token.value, c.word, words) === 0);
+    const candidates = [...variantCandidates(token.value, words), ...contextCandidates(token.value, words, seen)].filter(
+      (c) => addressLead(token.value, c.word, words) === 0,
+    );
     if (candidates.length === 0) return;
     out.push({ ask: { tokens: values, position, candidates }, start: token.start, end: token.end, typed });
   });
@@ -346,6 +351,12 @@ export async function loadArabicChecker(
     levels: options.slipsLevels ?? SLIPS_LEVELS,
     id: DEEP_ID,
     leastLead: (typed, other) => addressLead(typed, other, words),
+    yields: (fast, { replacement, score }) =>
+      fast.checker === SPELLER_ID &&
+      score >= OTHER_WORD_LEAD &&
+      !isSpellingVariant(fast.replacement, replacement) &&
+      spell(fast.typed, words) === undefined &&
+      variantFix(fast.typed, words)?.replacement === fast.replacement,
     switched: (typed, current) => switchedWord(typed, words, current),
     // Without `inContext`: it picks among whole other words, and this only finishes a word already picked.
     again: (texts) => batch.together(texts.map((sentence) => () => checkSentence(sentence))),
@@ -375,7 +386,7 @@ export async function loadArabicChecker(
     if (!(scores instanceof Float32Array)) throw new Error("The Arabic model didn't return float scores.");
     readScores(asks, scores, shape).forEach((scored, i) => {
       const a = asked[i]!;
-      const choice = chooseInContext(a.ask.candidates, scored);
+      const choice = chooseTo(a.ask.candidates, scored) ?? chooseInContext(a.ask.candidates, scored);
       if (choice) out[a.part]!.push(contextSuggestion(a, choice));
     });
     return out;

@@ -272,8 +272,11 @@ export interface SlipsOptions {
   readonly switched?: (typed: string, current?: string) => { readonly other: string; readonly level: number } | undefined;
   /** The lead a change needs whatever the levels say: more for a word to or about women (AgDR-0040). */
   readonly leastLead?: (typed: string, other: string) => number;
+  /** Whether a fast-check change gives way to what the model wants for that word instead (AgDR-0041). */
+  readonly yields?: Yields;
   readonly yieldTurn?: () => Promise<void>;
 }
+type Yields = (fast: Suggestion, added: Suggestion) => boolean;
 
 /**
  * The deep check's answers, and its memory of recent text: in memory only, never stored. `fast` is everything the
@@ -392,9 +395,10 @@ const overlap = (a: Place, b: Place): boolean => a.start < b.end && b.start < a.
 
 /**
  * The full list. A word whose change was dropped gets nothing else from `added`, so additions avoid every fast
- * change. A switched word takes the place of whatever else was suggested for it.
+ * change, save one that yields to them (AgDR-0041). A switched word takes the place of whatever else was suggested for it.
  */
-function settle(fast: readonly Suggestion[], { added, switched, dropped, finished }: Outcome): Suggestion[] {
+function settle(all: readonly Suggestion[], { added, switched, dropped, finished }: Outcome, yields: Yields): Suggestion[] {
+  const fast = all.filter((f) => !added.some((s) => overlap(f, s) && yields(f, s)));
   const gone = new Set(dropped.map(spot));
   const half = new Set(finished.map(spot));
   const free = added.filter((s) => !fast.some((f) => overlap(f, s)));
@@ -420,7 +424,8 @@ function corrected(sentence: string, list: readonly Suggestion[]): { readonly te
   return { text: text + sentence.slice(from), starts };
 }
 
-export function createSlips({ inDictionary, levels, id, again, switched = () => undefined, leastLead, yieldTurn = nextTask }: SlipsOptions): Slips {
+export function createSlips({ inDictionary, levels, id, again, switched = () => undefined, leastLead, yields = () => false, yieldTurn = nextTask }: SlipsOptions): Slips {
+  const settled = (fast: readonly Suggestion[], outcome: Outcome): Suggestion[] => settle(fast, outcome, yields);
   /** Each part's readings, by its words: the model reads nothing else of it. */
   const byPart = new Recent<PartReading>(REMEMBERED);
   /** Each sentence's last outcome. Its additions still hold words the fast check changed. Offsets are the sentence's. */
@@ -448,7 +453,7 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
     if (again === undefined) return sentencesOf.map(({ own }) => own);
     byCorrected.fit(sentencesOf.length);
     const read = sentencesOf.map(({ text, fast, own }) => {
-      const list = settle(fast, own);
+      const list = settled(fast, own);
       return { own, list, ...corrected(text, list) };
     });
     const changes = new Map<string, readonly Suggestion[]>();
@@ -571,7 +576,7 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
         dropped.push(...moved(known.dropped, start));
         finished.push(...moved(known.finished, start));
       }
-      return settle(fast, { added, switched: right, dropped, finished });
+      return settled(fast, { added, switched: right, dropped, finished });
     },
 
     async check(model, text, fast, stale = () => false) {
@@ -630,7 +635,7 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
       const right = await switching(
         model,
         found.map(({ part, key }) => ({ part, own: readings.get(key)!.own })),
-        settle(fast, { ...NOTHING, added: out, dropped }),
+        settled(fast, { ...NOTHING, added: out, dropped }),
         stale,
       );
       if (right === undefined) return undefined;
@@ -668,7 +673,7 @@ export function createSlips({ inDictionary, levels, id, again, switched = () => 
         answers.set(key, other === undefined || sameOutcome(other, own[i]!) ? own[i]! : NOTHING);
       });
       for (const [key, outcome] of answers) bySentence.set(key, outcome);
-      return settle(fast, { added: out, switched: right, dropped, finished: own.flatMap(({ finished }, i) => moved(finished, spans[i]!.start)) });
+      return settled(fast, { added: out, switched: right, dropped, finished: own.flatMap(({ finished }, i) => moved(finished, spans[i]!.start)) });
     },
   };
 }
