@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_RANK, readWordList, type WordList } from "../src/spell.js";
-import { CERTAIN_RATIO, chooseTo, RARE_WORD_RATIO, TO_ME_TOLERANCE, variantCandidates, variantFix } from "../src/variants.js";
+import { chooseVariant, isVariantAsk, RARE_WORD_LEAD, RARE_WORD_RATIO, TO_ME_TOLERANCE, variantCandidates, variantFix } from "../src/variants.js";
 
 /** A word list with each word at the given rank; `known` are in it as known misspellings, `more` in the larger list. */
 function at(ranks: Record<string, number>, { known = [], more = [] }: { known?: string[]; more?: string[] } = {}): WordList {
@@ -37,6 +37,21 @@ describe("variantFix, for a word the list doesn't have", () => {
     expect(fixed("لاننى", at({ لأنني: 9 }))).toBe("لأنني");
   });
 
+  it("leaves a command alone, which is right without a hamza", () => {
+    const words = at({ يكتب: 1, أكتب: 2, أكتبها: 3, وأكتب: 4, أكتبوا: 5, يربط: 6, أربطة: 7, يلهم: 8, الهمة: 9, يقضي: 10, أقض: 11 });
+    for (const word of ["اكتب", "اكتبها", "واكتب", "اكتبوا", "اربطه", "الهمه", "اقض"]) expect(fixed(word, words), word).toBeUndefined();
+    // No command has ا before its last letter, though يضاف is a verb.
+    expect(fixed("اضافه", at({ إضافة: 9, يضاف: 10 }))).toBe("إضافة");
+    // وأردت isn't a command: there is no يردت.
+    expect(fixed("واردت", at({ وأردت: 9, يرد: 10 }))).toBe("وأردت");
+  });
+
+  it("leaves alone a verb in ى with its object, and سنري (we will show)", () => {
+    expect(fixed("زكاه", at({ زكاة: 9 }))).toBeUndefined();
+    expect(fixed("القضاه", at({ القضاة: 9 }))).toBe("القضاة");
+    expect(fixed("سنري", at({ سنرى: 9 }))).toBeUndefined();
+  });
+
   it("needs one variant to be clearly the most frequent", () => {
     expect(fixed("انها", at({ إنها: 10, أنها: 20 }))).toBeUndefined();
     expect(variantFix("انها", at({ إنها: 10, أنها: 80 }))).toMatchObject({ replacement: "إنها", score: 3 });
@@ -51,16 +66,29 @@ describe("variantFix, for a word the list doesn't have", () => {
 });
 
 describe("a rare listed word with a much more frequent variant", () => {
-  const rare = (ratio: number) => at({ مرة: 4, مره: 4 * ratio });
+  const rare = (ratio: number) => at({ جامعة: 4, جامعه: 4 * ratio });
 
-  it("is changed outright only when hardly anyone means it", () => {
-    expect(fixed("مره", rare(CERTAIN_RATIO))).toBe("مرة");
-    expect(fixed("مره", rare(CERTAIN_RATIO - 1))).toBeUndefined();
+  it("is changed outright only when hardly anyone means it, however rare it is", () => {
+    const words = at({ مرة: 4, مره: 400, واحدة: 5, واحده: 500, يحدو: 6 });
+    expect(fixed("مره", words)).toBe("مرة");
+    expect(variantCandidates("مره", words)).toEqual([]);
+    expect(fixed("واحده", words)).toBe("واحدة");
+    expect(fixed("جامعه", rare(900))).toBeUndefined();
   });
 
-  it("is put to the sentence from a lower ratio", () => {
-    expect(variantCandidates("مره", rare(RARE_WORD_RATIO))).toEqual([{ word: "مرة", detail: "taa_marbuta", rank: 4, seen: 0 }]);
-    expect(variantCandidates("مره", rare(RARE_WORD_RATIO - 1))).toEqual([]);
+  it("is otherwise put to the sentence, when it is rare enough", () => {
+    expect(variantCandidates("جامعه", rare(RARE_WORD_RATIO))).toEqual([{ word: "جامعة", detail: "taa_marbuta", rank: 4, seen: 0 }]);
+    expect(variantCandidates("جامعه", rare(RARE_WORD_RATIO - 1))).toEqual([]);
+    expect(isVariantAsk("جامعه", rare(50))).toBe(true);
+    expect(isVariantAsk("جامغه", rare(50))).toBe(false);
+  });
+
+  it("is changed only when the model clearly prefers the variant", () => {
+    const asked = variantCandidates("جامعه", rare(RARE_WORD_RATIO));
+    const lead = (by: number) => chooseVariant(asked, { typed: 1, scores: [1 + by] });
+    expect(lead(RARE_WORD_LEAD)).toEqual({ replacement: "جامعة", detail: "taa_marbuta", margin: RARE_WORD_LEAD });
+    expect(lead(RARE_WORD_LEAD - 0.1)).toBeUndefined();
+    expect(lead(NaN)).toBeUndefined();
   });
 
   it("asks nothing for an unlisted word, or a command to a woman", () => {
@@ -72,7 +100,7 @@ describe("a rare listed word with a much more frequent variant", () => {
 describe("الي", () => {
   const words = at({ إلى: 2, إلي: 9, الي: 900 });
   const both = variantCandidates("الي", words);
-  const choose = (to: number, toMe: number) => chooseTo(both, { typed: 0, scores: [to, toMe] })?.replacement;
+  const choose = (to: number, toMe: number) => chooseVariant(both, { typed: 0, scores: [to, toMe] })?.replacement;
 
   it("is never changed without the sentence", () => {
     expect(fixed("الي", words)).toBeUndefined();
@@ -83,12 +111,7 @@ describe("الي", () => {
   it("is إلي when the model finds that likely enough, and otherwise إلى", () => {
     expect(choose(5, 5 - TO_ME_TOLERANCE - 0.1)).toBe("إلى");
     expect(choose(5, 5 - TO_ME_TOLERANCE + 0.1)).toBe("إلي");
-    expect(chooseTo(both, { typed: 0, scores: [5, 0] })).toEqual({ replacement: "إلى", detail: "alif_maqsura", margin: 2.5 });
-    expect(chooseTo(both, { typed: 0, scores: [90, 0] })?.margin).toBe(16);
-  });
-
-  it("leaves the choice between other words to chooseInContext", () => {
-    expect(chooseTo(both.slice(0, 1), { typed: 0, scores: [5] })).toBeUndefined();
-    expect(chooseTo([both[1]!, both[0]!], { typed: 0, scores: [5, 5] })).toBeUndefined();
+    expect(chooseVariant(both, { typed: 0, scores: [5, 0] })).toEqual({ replacement: "إلى", detail: "alif_maqsura", margin: 2.5 });
+    expect(chooseVariant(both, { typed: 0, scores: [90, 0] })?.margin).toBe(16);
   });
 });

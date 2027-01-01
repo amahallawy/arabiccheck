@@ -12,14 +12,33 @@ import { MAX_RANK, MAX_SCORE, MIN_RANK_RATIO, type ContextCandidate, type SpellD
  * (its total) is 28 times rarer than مجموعة, and right; الي, مره and غرفه are over 60 times rarer.
  */
 export const RARE_WORD_RATIO = 50;
-/** From this ratio the sentence isn't asked: no one means "his one" by واحده, which is 187 times rarer than واحدة. */
-export const CERTAIN_RATIO = 150;
+/**
+ * The rare words hardly anyone means, so the sentence isn't asked. Frequency can't tell them from the others: جامعه (his
+ * mosque) is 158 times rarer than جامعة, and right.
+ */
+const NEVER_MEANT = new Set("مره واحده جيده قوه الاجابه ابي اين اسيا اكتوبر اغسطس اجمالي واضاف الاولمبية رييس دايما متي وهى يؤدى يرجي".split(" "));
+/** How far the model must prefer the variant of the others: منطقه (his logic) and غرفه (his rooms) are mostly under it. */
+export const RARE_WORD_LEAD = 4.5;
 const MIN_LENGTH = 3;
 
 /** و or ف, then ب, ل or ك, then ال: where a hamza that was left out may follow. */
 const BEFORE_ALEF = /^[وف]?(?:[بك]?ال|لل|[بلك])?$/;
 /** After ال a noun takes no pronoun, so a final ه can only be ة. */
 const ARTICLE = /^[وف]?(?:[بك]?ال|لل)./;
+/** زكاه (praised him): a verb in ى takes its ه after ا. */
+const VERB_WITH_HIM = /اه$/;
+/** سنري (we will show) is as right as سنرى (we will see). */
+const SHOWS = /[أيتن]ري$/;
+/** A command, which has no hamza: اكتب, واكتبها, اجمعوا. Before its last letter it has no ا, as اضافه (إضافة) does. */
+const COMMAND = /^[وف]?ا(.+?)(?:وا|ا|و(?=ه|ن))?(?:ه|ها|هم|هن|هما|ني|نا)?$/;
+
+/** Whether `word` can be a command of a known verb: then أكتب for اكتب would be another word. */
+function isCommand(word: string, words: WordList): boolean {
+  const known = (...forms: string[]): boolean => forms.some((form) => words.rank(form) !== undefined || words.isMore(form));
+  const stem = COMMAND.exec(word)?.[1];
+  if (stem === undefined || stem.length < 2 || stem.at(-2) === "ا") return false;
+  return (stem.length > 2 && known(`ي${stem}`)) || known(`ي${stem}ي`, `ي${stem}ى`, `ي${stem}و`);
+}
 
 /**
  * The lead at which another word from the deep check takes a variant's place: منضمه is منظمة far more often than منضمة.
@@ -74,20 +93,27 @@ function toCandidates(words: WordList): ContextCandidate[] {
   return listed.length === TO_WORDS.length ? listed : [];
 }
 
-/** إلي when the model finds it likely enough, else إلى. Undefined when `candidates` aren't these two. */
-export function chooseTo(candidates: readonly ContextCandidate[], { scores }: AskScores): ContextChoice | undefined {
-  if (candidates.length !== TO_WORDS.length || candidates.some((c, i) => c.word !== TO_WORDS[i]!.word)) return undefined;
+/** Whether `word`'s candidates come from `variantCandidates`: the speller offers none for a listed word. */
+export const isVariantAsk = (word: string, words: WordList): boolean => words.rank(word) !== undefined;
+
+/** The choice for a listed word: for الي, إلي when the model finds it likely enough, else إلى. Another needs RARE_WORD_LEAD. */
+export function chooseVariant(candidates: readonly ContextCandidate[], { typed, scores }: AskScores): ContextChoice | undefined {
+  if (candidates.length === 1) {
+    const { word, detail } = candidates[0]!;
+    const margin = scores[0]! - typed;
+    return margin >= RARE_WORD_LEAD ? { replacement: word, detail, margin } : undefined;
+  }
   const lead = scores[1]! - scores[0]! + TO_ME_TOLERANCE;
   const { word, detail } = candidates[lead > 0 ? 1 : 0]!;
   return { replacement: word, detail, margin: Math.min(Math.abs(lead), MAX_SCORE) };
 }
 
 /**
- * The variant of `word` that is a listed word, when there is one or one is clearly the most frequent. A command to a
- * woman has none: امشي is no أمشي without its hamza.
+ * The variant of `word` that is a listed word, when there is one or one is clearly the most frequent. A command has
+ * none: اكتب and امشي aren't أكتب and أمشي without their hamza.
  */
 function clearVariant(word: string, words: WordList): { readonly variant: Variant & { readonly rank: number }; readonly ratio: number } | undefined {
-  if (word.endsWith("ي") && isSureForm(word, words)) return undefined;
+  if (!NEVER_MEANT.has(word) && (isCommand(word, words) || (word.endsWith("ي") && isSureForm(word, words)))) return undefined;
   const [first, second] = variants(word)
     .flatMap((v) => {
       const rank = words.rank(v.word);
@@ -102,23 +128,23 @@ function clearVariant(word: string, words: WordList): { readonly variant: Varian
 /**
  * The words the sentence has to choose for `word`, if any: إلى or إلي for الي, and for a rare listed word its variant
  * that is RARE_WORD_RATIO times more frequent. Such a word can be right (منطقه, his logic), so the model must prefer
- * the variant.
+ * the variant by RARE_WORD_LEAD.
  */
 export function variantCandidates(word: string, words: WordList): ContextCandidate[] {
   if (word === TO) return toCandidates(words);
   const own = word.length < MIN_LENGTH ? undefined : words.rank(word);
   const found = own === undefined ? undefined : clearVariant(word, words);
-  if (own === undefined || found === undefined || own / found.variant.rank < RARE_WORD_RATIO) return [];
+  if (own === undefined || found === undefined || NEVER_MEANT.has(word) || own / found.variant.rank < RARE_WORD_RATIO) return [];
   return [{ ...found.variant, seen: 0 }];
 }
 
 /**
  * The listed word that `word` is a misspelling of, when that is far likelier than `word` itself:
- * - `word` is listed: the variant is CERTAIN_RATIO times more frequent;
+ * - `word` is listed: it is one of NEVER_MEANT;
  * - `word` is unknown, and ه would be ة: the same word without the ending isn't listed, or is rarer than the variant
  *   (so مقرره, "his rapporteur", is left alone);
  * - `word` is unknown, and ي or ى would be the other: the variant is a common word (MAX_RANK), since تدنى is a word
- *   the list is missing;
+ *   the list is missing. Nor is سنري changed;
  * - `word` is unknown and only a hamza was left out: always.
  * A known misspelling is tinyfix-ar's to judge, and الي is chosen in context.
  */
@@ -129,9 +155,10 @@ export function variantFix(word: string, words: WordList): SpellFix | undefined 
   const last = word.at(-1)!;
   const stem = words.rank(word.slice(0, -1));
   const likely = (variant: string, rank: number): boolean => {
-    if (own !== undefined) return own / rank >= CERTAIN_RATIO;
+    if (own !== undefined) return NEVER_MEANT.has(word);
     if (variant.endsWith(last)) return true;
-    return last === "ه" ? ARTICLE.test(word) || stem === undefined || stem > rank : rank <= MAX_RANK;
+    if (last !== "ه") return rank <= MAX_RANK && !SHOWS.test(word);
+    return ARTICLE.test(word) || (!VERB_WITH_HIM.test(word) && (stem === undefined || stem > rank));
   };
   const found = clearVariant(word, words);
   if (found === undefined || !likely(found.variant.word, found.variant.rank)) return undefined;

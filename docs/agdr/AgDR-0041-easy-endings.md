@@ -24,11 +24,11 @@ than the next.
 
 | The typed word is | Changed when |
 |---|---|
-| unknown, hamza left out (`واردت`) | always |
-| unknown, `ه` for `ة` (`متداخله`) | it has `ال`, or the word without `ه` is unlisted or rarer than the variant. So `مقرره` (his rapporteur) stays |
-| unknown, `ى` and `ي` (`ويأتى`) | the variant is among the 20,000 most common words. `تدنى` is right, and the list lacks it |
-| listed, but 50 times rarer than the variant (`منطقه`) | tinyfix-ar prefers the variant in the sentence |
-| listed, but 150 times rarer (`مره`) | always |
+| unknown, hamza left out (`واردت`) | it can't be a command of a known verb: `اكتبها` is right as it is, and `أكتبها` is another word |
+| unknown, `ه` for `ة` (`متداخله`) | it has `ال`, or the word without `ه` is unlisted or rarer than the variant. So `مقرره` (his rapporteur) stays. Nor is a word in `اه` without `ال` changed: `زكاه` is "praised him" |
+| unknown, `ى` and `ي` (`ويأتى`) | the variant is among the 20,000 most common words. `تدنى` is right, and the list lacks it. `سنري` (we will show) stays too |
+| listed, but 50 times rarer than the variant (`جامعه`) | tinyfix-ar prefers the variant by 4.5 or more in the sentence |
+| one of 19 such words that hardly anyone means (`مره`, `دايما`) | always |
 | `الي` | always: to `إلي` when tinyfix-ar scores it less than 2.5 under `إلى`, else to `إلى` |
 
 Alternatives for rare listed words:
@@ -36,8 +36,17 @@ Alternatives for rare listed words:
 | Option | For | Against |
 |---|---|---|
 | Change them by frequency alone | No model run | `منطقه` (his logic), `دوله` (its states) and `قيمه` (his values) are right in some sentences, and were changed |
+| Change only those 150 times rarer without asking | No list | The first version did. `جامعه` (his mosque) is 158 times rarer than `جامعة`, and right |
 | Ask the sentence for all of them | One rule | The model is unsure about `واحده` (leads from 0.4), which is hardly ever meant as "his one" |
-| **Frequency from 150 times, the sentence from 50** | Keeps both groups right | Two levels |
+| **A list of those hardly anyone means, the sentence for the others** | Keeps both groups right | Only 43 words are this rare, so each was judged by hand, by Claude |
+
+The lead of 4.5 comes from about 130 sentences. Where the word was right, 2 of about
+60 had more (`دوله`, `قصه`); where it was wrong, about a third of those in `ه` had
+less, and stay missed.
+
+**Review found the first version wrong**: it changed 22 words in 29 correct
+sentences with commands, and words such as `جامعه`. The news text has almost no
+commands, so the measurements hadn't shown it.
 
 The line of 50 is above `مجموعه` (its total), which is 28 times rarer than `مجموعة`
 and often right.
@@ -57,33 +66,37 @@ Two more changes:
 
 | | Before | Now |
 |---|---|---|
-| The owner's third test text, 333 mistakes | 255 (76.6%) | 280 (84.1%) |
-| Precision on it | 93.1% | 94.0% |
-| The owner's second test text, 367 mistakes | 285 (77.7%) | 297 (80.9%) |
+| The owner's third test text, 333 mistakes | 255 (76.6%) | 278 (83.5%) |
+| Precision on it | 93.1% | 93.9% |
+| The owner's second test text, 367 mistakes | 285 (77.7%) | 296 (80.7%) |
 | `ar-errors` fixed, of 209 | 174 | 179 |
 | `ar-owner-text`, `ar-owner-1000` fixed | 609, 254 | 609, 253 |
 | False alarms on them, and on the clean sets | 0, 1, 0; 0, 0 | the same |
 | 1,170 words with one letter swapped by ear | 1,041 | 1,041 |
 | 380 of them with a missing hamza or `ة` too | 325 | 326 |
 | Held-out words with `م`/`ن`, and two letters switched | 190, 306 | 190, 306 |
-| 41 correct sentences with "his" words, 211 words | 9 flagged | 10 flagged |
+| 41 correct sentences with "his" words, 211 words | 9 flagged | 9 flagged |
+| 29 correct sentences with commands, 127 words, by the reviewer | 3 flagged | 3 flagged |
+| 213 more correct sentences by the reviewer, 1,215 words, many aimed at the rare words | 26 flagged | 28 flagged |
 | Correct sentences to and about women, 1,398 words | 7 flagged | 7 flagged |
 
 **The third text is no longer a fair test**: its missed words showed what to
 build. The rest of the gain has to be checked on a new text.
 
-News and UN text, 271,369 words: 71 new suggestions. Claude read each one, not a
-native reader. 65 correct a real spelling mistake in the news or write a foreign
-name with its hamza. Six are wrong: `عراه` twice and `منطقه`, which were right; the
-names `اوت` and `اسكوبار`; and `للملايا`, a real mistake given the wrong word. That is
-about 0.02 per 1,000 words.
+News and UN text, 271,369 words: 58 new suggestions. Claude read each one, not a
+native reader. 56 correct a real spelling mistake in the news or write a foreign
+name with its hamza. Two are wrong: the name `اسكوبار`, and `للملايا`, a real mistake
+given the wrong word.
 
-Claude wrote the 41 sentences. The one new flag there is `خدمه` (his servants), next
-to a word that was already flagged wrongly.
+Claude wrote all the sentences. The reviewer's led to parts of the rule, so they are
+no longer a fair test of it. The two new flags are `واحده` for "his only one".
 
 ## Consequences
 
-- A right but very rare word can be changed: `عراه` (befell him) to `عراة`.
+- A right but rare word can still be changed, such as `غرفه` (his rooms) in some
+  sentences.
+- A missing hamza stays when the word can also be a command: `اعبر` for `أعبر`.
+- `آلي` (automatic) typed as `الي` is changed to `إلى` or `إلي`, which is wrong.
 - `إلي` typed as `الي` is still often taken for `إلى`.
 - Words where both readings are common stay as typed, such as `متعبه`.
 - The ids become `arabiccheck-spell@5` and `arabiccheck-slips@9`.

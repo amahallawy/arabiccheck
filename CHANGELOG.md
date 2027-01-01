@@ -72,9 +72,8 @@ for `مدينة`, it is mostly still missed. (#95)
 `الي` is now corrected, to `إلى` (to) or `إلي` (to me), whichever fits the
 sentence. Other easy mistakes that were passed over are caught too: `مره` for
 `مرة`, `متداخله` for `متداخلة`, `واردت` for `وأردت` and `ويأتى` for `ويأتي`. Words
-that only look like them, such as `مجموعه` (its total) and `مقرره` (his
-rapporteur), are left alone. In correct news and UN text this adds about one
-wrong suggestion per 45,000 words. (#99)
+that only look like them, such as `مجموعه` (its total), `جامعه` (his mosque) and
+the command `اكتبها` (write it), are left alone. (#99)
 
 ### Underlines no longer blink while you type
 

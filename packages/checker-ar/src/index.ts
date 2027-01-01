@@ -26,7 +26,7 @@ import { sentences } from "./sentences.js";
 import { createSlips, isSpellingVariant, type SlipsLevels, type SlipsModel } from "./slips.js";
 import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
 import { switchedWord } from "./switched.js";
-import { chooseTo, OTHER_WORD_LEAD, variantCandidates, variantFix } from "./variants.js";
+import { chooseVariant, isVariantAsk, OTHER_WORD_LEAD, variantCandidates, variantFix } from "./variants.js";
 import { readWordPiece } from "./wordpiece.js";
 
 export type { SlipsLevels } from "./slips.js";
@@ -386,7 +386,7 @@ export async function loadArabicChecker(
     if (!(scores instanceof Float32Array)) throw new Error("The Arabic model didn't return float scores.");
     readScores(asks, scores, shape).forEach((scored, i) => {
       const a = asked[i]!;
-      const choice = chooseTo(a.ask.candidates, scored) ?? chooseInContext(a.ask.candidates, scored);
+      const choice = (isVariantAsk(a.typed, words) ? chooseVariant : chooseInContext)(a.ask.candidates, scored);
       if (choice) out[a.part]!.push(contextSuggestion(a, choice));
     });
     return out;
