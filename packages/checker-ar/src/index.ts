@@ -181,7 +181,7 @@ export function contextAsks(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) return;
     if (found.some((s) => s.start < token.end && token.start < s.end)) return;
-    const candidates = [...variantCandidates(token.value, words), ...theyVerbCandidates(token.value, words), ...contextCandidates(token.value, words, seen)].filter(
+    const candidates = [...variantCandidates(token.value, words), ...theyVerbCandidates(token.value, values[position - 1], values[position + 1], words), ...contextCandidates(token.value, words, seen)].filter(
       (c) => addressLead(token.value, c.word, words) === 0,
     );
     if (candidates.length === 0) return;

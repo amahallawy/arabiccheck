@@ -30,34 +30,44 @@ A step in the speller before the letter swaps, in `they-verbs.ts`. An unlisted w
 - **It can't be a verb about one person**: with two letters before the `و`, as in `يصحو`,
   the form with `ا` must be among the 20,000 most common words (`يجدوا`). `نصبو` and
   `أشكو` stay when the same word with `ي` exists. `ادعو` stays too: it may be `أدعو`.
+- **It doesn't look like a doer**: in `طالبو` or `دافعو` the shape is that of a noun, so it
+  stays when the noun with `ال` is a word (`الطالب`). `شاهدو` is the exception.
+- **It isn't "his" in dialect**: `قلبو` stays, since `قلبه` is more common than `قلبوا`.
+  So `كتبو` and `لعبو` stay as typed too.
 - **It isn't a name or a noun from a short list**, and doesn't end in `او`: `جوشو`,
-  `تاجرو`, `أوكيناو`.
+  `تاجرو`, `لكانو` (to Kano), `أوكيناو`.
 
-`كانو` and `وكانو` are listed words, so tinyfix-ar judges the sentence. It must prefer
-`كانوا` by 1.7. Claude wrote 20 sentences: in 10 about the city the lead was 1.5 at most,
-and in 9 of the 10 others 1.8 or more.
+`كانو` and `وكانو` are listed words. They change only when a word beside them speaks for
+the verb: one such as `لأنهم`, `الذين` or `عندما` before; `إذا`, `لو` or `بينما` before and
+a word in `ون` or `ين` after; or, at the start of a sentence or after another verb about
+them, a verb such as `يلعبون` after. Then tinyfix-ar judges the sentence, and must
+prefer `كانوا` by 1.7.
 
 ## Results
 
 | | Before | Now |
 |---|---|---|
-| The owner's fourth test text, 340 mistakes | 270 (79.4%) | 274 (80.6%) |
+| The owner's fourth test text, 340 mistakes | 270 (79.4%) | 273 (80.3%) |
 | Precision on it | 92.5% | 92.9% |
-| The owner's third test text, 333 mistakes | 278 (83.5%) | 279 (83.8%) |
+| The owner's third test text, 333 mistakes | 278 (83.5%) | the same |
 | The owner's second test text, 368 mistakes | 299 (81.2%) | 300 (81.5%) |
 | Marked sets, and false alarms on them | | the same |
 | News and UN text, 271,369 words | | no new suggestion |
+| 20 such mistakes in Claude's sentences | 6 | 16 |
 
-The three texts were used to choose this work, so they aren't a fair test of it. The
-news text showed that the first version changed `نصبو` (we aspire) to `نصبوا`.
+The texts and sentences were used to build the rule, so they aren't a fair test of it.
 
-Claude also wrote 54 correct sentences with such words and 16 with the mistake. No
-correct word was changed by this step, and 19 of the 20 mistakes were fixed.
+The first version asked only tinyfix-ar about `كانو`. In an independent review it changed the city
+or family name in 9 of 20 new sentences (`أهالي كانو يتحدثون`), and also changed `لكانو`
+and `طالبو اللجوء`. This version changes none of those. In the review's 130 other correct
+sentences it changes two dialect words, `درسو` and `ضحكو`, and `وباعو`, which is not a word.
+It fixes 22 more of the review's mistyped words than before, where the first version
+fixed 31 more.
 
 ## Consequences
 
-- `سهرو` stays as typed: neither list has `سهروا`.
-- A plural noun neither list has in `ون` can get an `ا`.
-- A name that looks like a verb and isn't on the short list can get one too.
-- `كانو` in a short sentence can stay as typed: `كانو في البيت أمس`.
+- `سهرو` stays as typed: neither list has `سهروا`. So does `كانو` with nothing beside it
+  to go by: `الأولاد كانو هنا`.
+- A plural noun neither list has in `ون`, a name that looks like a verb, or a dialect word
+  such as `درسو` can get an `ا`.
 - The id becomes `arabiccheck-spell@8`.

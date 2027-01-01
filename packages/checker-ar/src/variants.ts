@@ -19,7 +19,8 @@ export const RARE_WORD_RATIO = 50;
 const NEVER_MEANT = new Set("مره واحده الاجابه ابي اين اسيا اكتوبر اغسطس اجمالي واضاف الاولمبية رييس دايما متي وهى يرجي".split(" "));
 /** How far the model must prefer the variant of the others: منطقه (his logic) and غرفه (his rooms) are mostly under it. */
 export const RARE_WORD_LEAD = 4.5;
-/** The same for كانو, which is also a city: in 10 sentences about it كانوا led by 1.5 at most, in 9 of 10 others by 1.8 or more. */
+/** The same for كانو, which is also a city: in 10 sentences about it كانوا led by 1.5 at most.
+ * In others it led by more, so the words around it must also speak for the verb (they-verbs.ts). */
 export const THEY_LEAD = 1.7;
 const MIN_LENGTH = 3;
 

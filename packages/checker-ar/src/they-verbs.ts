@@ -12,10 +12,15 @@ const ONE_PERSON = /^[وف]?[لس]?[يت]..و$/;
 const I_OR_WE = /^([وف]?[لس]?)[نأ](?=..و$)/;
 /** ادعو is أدعو (I call) or ادعوا (call!), and ارجو likewise. */
 const I_VERB = /^[وف]?ا..و$/;
-/** Names whose ا makes another (Samoa, Papua, Joshua) or that look like a verb, and nouns: تاجرو السلاح, تابعو السلطان. */
-const NAMES = new Set("سامو بابو جوشو فرانسو أونرو كاشيو كورتو تاجرو تابعو".split(" "));
+/** Names whose ا makes another (Samoa, Papua, Joshua) or that look like a verb (لكانو, to Kano), and
+ * nouns: تاجرو السلاح, تابعو السلطان. */
+const NAMES = new Set("سامو بابو جوشو فرانسو أونرو كاشيو كورتو تاجرو تابعو لكانو ولكانو فلكانو".split(" "));
 /** A name such as أوكيناو: no verb ends so. */
 const FOREIGN = /^ال|او$/;
+/** طالبو اللجوء (seekers) and دافعو الضرائب look like the verbs طالبوا and دافعوا. شاهدو is hardly ever the noun. */
+const DOER = /^[وف]?(?!شاهد).ا..$/;
+/** With three letters before the و it may be "his" in dialect: قلبو for قلبه. */
+const SHORT = /^[وف]?...$/;
 /** A command (اجعلو, قولو) without its ا, and a past verb with ت (تزوجو), for the same verb with ي. */
 const COMMAND = /^([وف]?)ا(?=...)/;
 const WITH_TAA = /^([وف]?)ت(?=...)/;
@@ -23,9 +28,28 @@ const WITH_TAA = /^([وف]?)ت(?=...)/;
 /** كانو is 60 times rarer than كانوا, and وكانو 28 times. The next, فازو, is 9 times, and may be a name. */
 const LISTED_RATIO = 20;
 
-/** `word` with its final ا, for the sentence to judge, when `word` is listed but far rarer: كانو is also a city. */
-export function theyVerbCandidates(word: string, words: WordList): ContextCandidate[] {
-  const own = word.endsWith("و") ? words.rank(word) : undefined;
+/** After these comes a verb, or a word about them: كانو is كانوا. */
+const THEY_BEFORE = new Set(
+  ("هم وهم لانهم لأنهم ولانهم ولأنهم انهم أنهم إنهم وانهم وأنهم وإنهم كانهم كأنهم وكانهم وكأنهم لكنهم ولكنهم الذين والذين ممن عندما وعندما حينما كلما طالما مهما").split(" "),
+);
+/** The city can follow these too (لو كانو أقرب), so the next word must be about them: إذا كانو موجودين. */
+const IF_BEFORE = new Set("لو ولو اذا إذا فاذا فإذا واذا وإذا بينما وبينما".split(" "));
+const PLURAL = /..(ون|ين)$/;
+/** At the start, or after another verb about them, such a verb after it says so: كانو يلعبون. Not in أهالي كانو يتحدثون. */
+const THEY_AFTER = /^ي..+ون$/;
+const THEY_VERB_BEFORE = /..وا$|^ي..+ون$/;
+
+/**
+ * `word` with its final ا, for the sentence to judge, when `word` is listed but far rarer, and the word before or after
+ * it speaks for the verb: كانو is also a city. `before` is undefined at the start of a sentence.
+ */
+export function theyVerbCandidates(word: string, before: string | undefined, after: string | undefined, words: WordList): ContextCandidate[] {
+  const next = after ?? "";
+  const they =
+    before === undefined || THEY_VERB_BEFORE.test(before)
+      ? THEY_AFTER.test(next)
+      : THEY_BEFORE.has(before) || (IF_BEFORE.has(before) && PLURAL.test(next));
+  const own = they && word.endsWith("و") ? words.rank(word) : undefined;
   const rank = own === undefined ? undefined : words.rank(`${word}ا`);
   return own === undefined || rank === undefined || own / rank < LISTED_RATIO ? [] : [{ word: `${word}ا`, detail: "alif_fariqa", rank, seen: 0 }];
 }
@@ -52,6 +76,8 @@ export function theyVerbFix(word: string, words: WordList): SpellFix | undefined
   // لاعبون is a word, so لاعبو may be one. The larger list also has لعبون, but لعبوا is a listed word.
   if (ranked(`${stem}ون`) || (rank === undefined && known(`${stem}ون`))) return undefined;
   // The larger list has slips, and some are words it doesn't know as such: the verb must also exist with the ت of "she".
+  if (DOER.test(stem) && known(stem.replace(/^([وف]?)(?=.ا..$)/, "$1ال"))) return undefined;
+  if (SHORT.test(stem) && (words.rank(`${stem}ه`) ?? Infinity) < (rank ?? Infinity)) return undefined;
   // A name such as جوشو has neither form.
   return (rank !== undefined && (sheForm || withYaa)) || (!words.isMore(word) && known(full) && sheForm) ? fix : undefined;
 }

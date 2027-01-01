@@ -12,7 +12,8 @@ when that version ships.
 ### Arabic: the silent `ا` at the end of `كانوا`
 
 `كانو`, `جلسو` and `لم يكتبو` are now corrected to `كانوا`, `جلسوا` and `يكتبوا`. Words that
-rightly end in `و` stay: `لاعبو الفريق`, `يدعو`, and the city of `كانو`. (#105)
+rightly end in `و` stay: `لاعبو الفريق`, `يدعو`. `كانو` is also a city, so it changes only when
+the words beside it show it means "they were". (#105)
 
 ### Arabic: "I" verbs get their missing hamza in more places
 
