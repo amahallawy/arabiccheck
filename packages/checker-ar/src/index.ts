@@ -27,6 +27,7 @@ import { sentences } from "./sentences.js";
 import { createSlips, isSpellingVariant, type SlipsLevels, type SlipsModel } from "./slips.js";
 import { contextCandidates, readWordList, spell, type WordList } from "./spell.js";
 import { switchedWord } from "./switched.js";
+import { theyVerbCandidates, theyVerbFix } from "./they-verbs.js";
 import { chooseVariant, isVariantAsk, OTHER_WORD_LEAD, variantCandidates, variantFix } from "./variants.js";
 import { readWordPiece } from "./wordpiece.js";
 
@@ -39,7 +40,7 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  * in the sentence when it can't (AgDR-0014), the spelling variants both let through (AgDR-0041), "I" verbs without their
  * hamza (AgDR-0042), and the word list and model it reads.
  */
-export const SPELLER_ID = `arabiccheck-spell@7+${CHECKER_ID}`;
+export const SPELLER_ID = `arabiccheck-spell@8+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
 export const DEEP_ID = "arabiccheck-slips@9+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
@@ -130,7 +131,7 @@ export function spellSuggestions(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
-    const fix = iVerbFix(token.value, wordsBefore(i), words) ?? spell(token.value, words) ?? variantFix(token.value, words);
+    const fix = iVerbFix(token.value, wordsBefore(i), words) ?? theyVerbFix(token.value, words) ?? spell(token.value, words) ?? variantFix(token.value, words);
     if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,
@@ -180,7 +181,7 @@ export function contextAsks(
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) return;
     if (found.some((s) => s.start < token.end && token.start < s.end)) return;
-    const candidates = [...variantCandidates(token.value, words), ...contextCandidates(token.value, words, seen)].filter(
+    const candidates = [...variantCandidates(token.value, words), ...theyVerbCandidates(token.value, values[position - 1], values[position + 1], words), ...contextCandidates(token.value, words, seen)].filter(
       (c) => addressLead(token.value, c.word, words) === 0,
     );
     if (candidates.length === 0) return;

@@ -22,7 +22,7 @@ import { readWordList, type ContextCandidate } from "../src/spell.js";
 const vocab = ["<pad>", "<unk>", "<num>", "<s>", "<unk:ال-ة>", "<unk:->", "ذهب", "إلى", "قبل", "قتل", "الحافلة", "،"];
 const words = readWordList(vocab.join("\n"), new Uint8Array(vocab.length).fill(1));
 const id = (w: string) => vocab.indexOf(w);
-const KINDS = { hamza: 1, taa_marbuta: 2, alif_maqsura: 3, sound_alike: 6, dots: 8, keyboard: 8 } as const;
+const KINDS = { hamza: 1, taa_marbuta: 2, alif_maqsura: 3, alif_fariqa: 4, sound_alike: 6, dots: 8, keyboard: 8 } as const;
 /** A small shape so rows are easy to read: 3 words before, 2 after, 3 columns (typed + 2 candidates). */
 const SHAPE: ModelShape = { leftWindow: 3, rightWindow: 2, candidates: 3 };
 const cand = (word: string, rank: number, detail: ContextCandidate["detail"] = "dots", seen = 0): ContextCandidate => ({
@@ -59,7 +59,7 @@ describe("the model's inputs", () => {
   });
 
   it("maps each class to the model's kind: dots and keyboard slips are its typo", () => {
-    const kinds = readKinds('{"typed":0,"hamza":1,"taa_marbuta":2,"alif_maqsura":3,"sound_alike":6,"typo":8}');
+    const kinds = readKinds('{"typed":0,"hamza":1,"taa_marbuta":2,"alif_maqsura":3,"alif_fariqa":4,"sound_alike":6,"typo":8}');
     expect(kinds).toEqual(KINDS);
     expect(() => readKinds('{"hamza":1}')).toThrow(/taa_marbuta/);
   });

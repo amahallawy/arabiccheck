@@ -19,6 +19,9 @@ export const RARE_WORD_RATIO = 50;
 const NEVER_MEANT = new Set("مره واحده الاجابه ابي اين اسيا اكتوبر اغسطس اجمالي واضاف الاولمبية رييس دايما متي وهى يرجي".split(" "));
 /** How far the model must prefer the variant of the others: منطقه (his logic) and غرفه (his rooms) are mostly under it. */
 export const RARE_WORD_LEAD = 4.5;
+/** The same for كانو, which is also a city: in 10 sentences about it كانوا led by 1.5 at most.
+ * In others it led by more, so the words around it must also speak for the verb (they-verbs.ts). */
+export const THEY_LEAD = 1.7;
 const MIN_LENGTH = 3;
 
 /** و or ف, then ب, ل or ك, then ال: where a hamza that was left out may follow. */
@@ -103,7 +106,7 @@ export function chooseVariant(candidates: readonly ContextCandidate[], { typed, 
   if (candidates.length === 1) {
     const { word, detail } = candidates[0]!;
     const margin = scores[0]! - typed;
-    return margin >= RARE_WORD_LEAD ? { replacement: word, detail, margin } : undefined;
+    return margin >= (detail === "alif_fariqa" ? THEY_LEAD : RARE_WORD_LEAD) ? { replacement: word, detail, margin } : undefined;
   }
   const lead = scores[1]! - scores[0]! + TO_ME_TOLERANCE;
   const { word, detail } = candidates[lead > 0 ? 1 : 0]!;

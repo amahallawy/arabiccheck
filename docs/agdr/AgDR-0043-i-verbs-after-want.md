@@ -33,7 +33,7 @@ The rule now gets up to three words, as far as only spaces stand between them.
 `ي` such as `اشتري` for certain. But writers do put a past verb after `قبل أن`, `علي` is
 often `على` or a name, and a past verb is often typed with `ي` for `ى`: `إلى أن انتهي
 الوقت`. Passives end in `ي` too: `استدعي الطبيب`. Of 120 new correct sentences by the
-reviewer it changed 53 words that the merged version left right. Now it changes 8.
+reviewer it changed 51 words that the merged version left right. Now it changes 8.
 
 ## Results
 
