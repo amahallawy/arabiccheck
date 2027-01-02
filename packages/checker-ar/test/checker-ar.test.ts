@@ -155,7 +155,7 @@ describe("spellSuggestions", () => {
   });
 
   it("names the speller and the word list it reads in its id", () => {
-    expect(SPELLER_ID).toBe(`arabiccheck-spell@8+${CHECKER_ID}`);
+    expect(SPELLER_ID).toBe(`arabiccheck-spell@9+${CHECKER_ID}`);
   });
 });
 
@@ -590,6 +590,14 @@ describe("the deep check, with the real models (AgDR-0032)", () => {
     expect(await pairs("لا اعتقد ذلك.")).toEqual([["اعتقد", "أعتقد"]]);
     expect(await pairs("أنا اشترى الخبز كل يوم.")).toEqual([["اشترى", "أشتري"]]);
     for (const text of ["اشغل المحرك الآن.", "قلت له لا، اكتب بالقلم الأزرق.", "بعد أن انتقل الرجل إلى المدينة وجد عملا.", "لا باع ولا اشترى.", "بعد أن اهتز المبنى خرج الناس.", "قلت لهم أن اذهبوا إلى بيوتكم.", "غضب حتى احمر وجهه.", "أوحينا إلى موسى أن اضرب بعصاك.", "قبل أن انتشر الإسلام كانت القبائل متفرقة."]) {
+      expect(await pairs(text), text).toEqual([]);
+    }
+  });
+
+  it("writes إن after قال, unless a comma or a line stands between (AgDR-0045)", async () => {
+    const pairs = async (text: string) => (await deepOf(text)).map((s) => [s.typed, s.replacement]);
+    expect(await pairs("قال المدير أن الأمر بسيط.")).toEqual([["أن", "إن"]]);
+    for (const text of ["قال المدير، أن الأمر بسيط.", "قال المدير\nأن الأمر بسيط.", "قال المدير أن، الأمر بسيط.", "والسبب كما قال المدير أن الأمر بسيط."]) {
       expect(await pairs(text), text).toEqual([]);
     }
   });

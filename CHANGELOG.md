@@ -9,6 +9,11 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic: `إن` after `قال`
+
+`قال أن الأمر بسيط` and `قالت المعلمة أنها ذكية` are now corrected to `إن` and `إنها`. `أن` stays
+where it is right, as in `قال له أن يذهب` and `أعلن أن`. (#107)
+
 ### Arabic: the silent `ا` at the end of `كانوا`
 
 `كانو`, `جلسو` and `لم يكتبو` are now corrected to `كانوا`, `جلسوا` and `يكتبوا`. Words that

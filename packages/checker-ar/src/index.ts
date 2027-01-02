@@ -22,6 +22,7 @@ import {
   type ModelShape,
 } from "./context.js";
 import { iVerbFix } from "./i-verbs.js";
+import { INNA_CONTEXT, innaFix, THAT } from "./inna.js";
 import { readMoreWords } from "./more-words.js";
 import { sentences } from "./sentences.js";
 import { createSlips, isSpellingVariant, type SlipsLevels, type SlipsModel } from "./slips.js";
@@ -40,7 +41,7 @@ export const CHECKER_ID = "tinyfix-ar@1.0.0";
  * in the sentence when it can't (AgDR-0014), the spelling variants both let through (AgDR-0041), "I" verbs without their
  * hamza (AgDR-0042), and the word list and model it reads.
  */
-export const SPELLER_ID = `arabiccheck-spell@8+${CHECKER_ID}`;
+export const SPELLER_ID = `arabiccheck-spell@9+${CHECKER_ID}`;
 /** The deep check (AgDR-0032): the typing-slips model, by the release that holds it, and the rules around it. */
 export const DEEP_ID = "arabiccheck-slips@9+model-arabiccheck-slips-3";
 /** The deep check's model, in its own folder. */
@@ -117,21 +118,31 @@ export function spellSuggestions(
 ): Suggestion[] {
   const out: Suggestion[] = [];
   const { tokens } = tokenize(text);
-  /** Up to three words before token `i`, the nearest first, as far as only spaces stand between them. */
-  const wordsBefore = (i: number): string[] => {
+  /** Up to `most` words before token `i`, the nearest first, as far as only spaces stand between them. */
+  const wordsBefore = (i: number, most: number): string[] => {
     const before: string[] = [];
-    for (let at = i; at > 0 && before.length < 3; at--) {
+    for (let at = i; at > 0 && before.length < most; at--) {
       const [last, token] = [tokens[at - 1], tokens[at]];
       if (!last || !token || !/^[^\S\r\n]+$/.test(text.slice(last.end, token.start))) break;
       before.push(last.value);
     }
     return before;
   };
+  /** The word after token `i`, if only spaces stand between them. */
+  const wordAfter = (i: number): string | undefined => {
+    const [token, next] = [tokens[i], tokens[i + 1]];
+    return token && next && /^[^\S\r\n]+$/.test(text.slice(token.end, next.start)) ? next.value : undefined;
+  };
   for (const [i, token] of tokens.entries()) {
     const typed = text.slice(token.start, token.end);
     if (typed !== token.value) continue;
     if (taken.some((t) => t.start < token.end && token.start < t.end)) continue;
-    const fix = iVerbFix(token.value, wordsBefore(i), words) ?? theyVerbFix(token.value, words) ?? spell(token.value, words) ?? variantFix(token.value, words);
+    const fix =
+      (THAT.test(token.value) ? innaFix(token.value, wordsBefore(i, INNA_CONTEXT), wordAfter(i), words) : undefined) ??
+      iVerbFix(token.value, wordsBefore(i, 3), words) ??
+      theyVerbFix(token.value, words) ??
+      spell(token.value, words) ??
+      variantFix(token.value, words);
     if (!fix || addressLead(token.value, fix.replacement, words) > 0) continue;
     out.push({
       start: token.start,
