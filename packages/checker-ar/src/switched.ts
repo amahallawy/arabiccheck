@@ -1,5 +1,5 @@
 import { isAddressForm } from "./address.js";
-import { FINAL_LETTER_INSIDE, MIN_RANK_RATIO, reading, type WordList } from "./spell.js";
+import { FINAL_LETTER_INSIDE, hasSeatedHamza, MIN_RANK_RATIO, reading, type WordList } from "./spell.js";
 import { CLITICS, isSpellingVariant } from "./slips.js";
 
 /**
@@ -31,16 +31,41 @@ export const LONG_WORD = 6;
 const HAMZA_FORMS: Readonly<Record<string, string>> = { ا: "أإآ", و: "ؤ", ي: "ئ" };
 const MIN_SWITCH_LENGTH = 4;
 const MIN_MEEM_NOON_LENGTH = 3;
+/** For a switched word the lists only know without its ending (ضحنكا). */
+const MIN_FORM_LENGTH = 5;
+
+/** `word` with each two neighbouring letters switched. */
+function switches(word: string): Set<string> {
+  const out = new Set<string>();
+  const letters = [...word];
+  if (letters.length < MIN_SWITCH_LENGTH) return out;
+  for (let i = 0; i + 1 < letters.length; i++) {
+    out.add([...letters.slice(0, i), letters[i + 1], letters[i], ...letters.slice(i + 2)].join(""));
+  }
+  out.delete(word);
+  return out;
+}
+
+/**
+ * A common word with the نا of "we" that the lists lack, for a typed word that can't be read as correct: ضحنكا for ضحكنا
+ * (AgDR-0046). Only when نا itself was broken: a word that ends in نا may be a rare one that is right, such as رسبنا
+ * (we failed) or يعقنا (he disobeys us). With other endings more correct words were changed than wrong ones: خارطات became خاطرات.
+ */
+function switchedWeForm(typed: string, words: WordList): string | undefined {
+  if (typed.length < MIN_FORM_LENGTH || typed.endsWith("نا") || reading(typed, words).kind !== "unknown") return undefined;
+  let best: { word: string; rank: number } | undefined;
+  for (const word of switches(typed)) {
+    const stem = /^[وف]?(.{3,})نا$/.exec(word)?.[1];
+    const rank = stem === undefined || FINAL_LETTER_INSIDE.test(word) ? undefined : words.rank(stem);
+    if (rank !== undefined && rank <= COMMON_RANK && (best === undefined || rank < best.rank)) best = { word, rank };
+  }
+  return best?.word;
+}
 
 /** The words that typing `word` with one of the two slips could have been meant as, dictionary words or not. */
 function unswitched(word: string, known: boolean): Set<string> {
-  const out = new Set<string>();
+  const out = switches(word);
   const letters = [...word];
-  if (letters.length >= MIN_SWITCH_LENGTH) {
-    for (let i = 0; i + 1 < letters.length; i++) {
-      out.add([...letters.slice(0, i), letters[i + 1], letters[i], ...letters.slice(i + 2)].join(""));
-    }
-  }
   if (letters.length >= MIN_MEEM_NOON_LENGTH) {
     letters.forEach((letter, i) => {
       if (letter !== "م" && letter !== "ن") return;
@@ -81,6 +106,8 @@ export function switchedWord(typed: string, words: WordList, current?: string): 
   if (words.rank(typed) !== undefined) return undefined;
   if (current !== undefined && isSpellingVariant(typed, current)) return undefined;
   if (onlyLacksHamza(typed, words) || isAddressForm(typed, words)) return undefined;
+  // أنبائهم (their news) is right, and not أبنائهم.
+  if (hasSeatedHamza(typed, words)) return undefined;
   const known = reading(typed, words).kind === "strong";
   let best: { other: string; changes: number; rank: number } | undefined;
   for (const word of unswitched(typed, known)) {
@@ -93,7 +120,11 @@ export function switchedWord(typed: string, words: WordList, current?: string): 
       if (best === undefined || changes < best.changes || (changes === best.changes && rank < best.rank)) best = { other, changes, rank };
     }
   }
-  if (best === undefined || best.other === current) return undefined;
+  if (best === undefined) {
+    const form = current === undefined ? switchedWeForm(typed, words) : undefined;
+    return form === undefined ? undefined : { other: form, level: SWITCH_LEVELS.longRare };
+  }
+  if (best.other === current) return undefined;
   const { other, rank } = best;
   const long = typed.length >= LONG_WORD;
   if (rank > COMMON_RANK && (known || !long)) return undefined;

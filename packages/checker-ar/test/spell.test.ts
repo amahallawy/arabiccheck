@@ -352,3 +352,57 @@ describe("spell", () => {
     expect(spell("زقزقة", list("كتاب"))).toBeUndefined();
   });
 });
+
+describe("words with one clear correction (AgDR-0046)", () => {
+  /** Each word on the given line (1-based); the other lines are empty. */
+  function at(lines: Record<string, number>) {
+    const size = Math.max(...Object.values(lines));
+    const vocab = Array.from({ length: size }, () => "");
+    for (const [word, line] of Object.entries(lines)) vocab[line - 1] = word;
+    return readWordList(vocab.join("\n"), new Uint8Array(size).fill(1));
+  }
+
+  it("writes وء for a final ؤ, before any other repair", () => {
+    const words = at({ هدوء: 14_000, هدأ: 9000, سوء: 900, سو: 400 });
+    expect(spell("هدؤ", words)?.replacement).toBe("هدوء");
+    expect(spell("بهدؤ", words)?.replacement).toBe("بهدوء");
+    expect(spell("سؤ", words)?.replacement).toBe("سوء");
+  });
+
+  it("leaves a final ؤ alone when وء makes no word", () => {
+    const words = at({ هدوء: 14_000, وضوء: 900 });
+    for (const word of ["تباطؤ", "تكافؤ", "لؤلؤ"]) expect(spell(word, words)).toBeUndefined();
+  });
+
+  it("puts back a hamza and ة left out together", () => {
+    const words = at({ الأغطية: 34_000, أغنية: 3000, أغني: 49_000, الأسئلة: 5000, اسأل: 4000 });
+    expect(spell("الاغطيه", words)?.replacement).toBe("الأغطية");
+    expect(spell("اغنيه", words)?.replacement).toBe("أغنية");
+    expect(spell("الاسئله", words)?.replacement).toBe("الأسئلة");
+  });
+
+  it("only restores the hamza of a word with the pronoun ه", () => {
+    expect(spell("ادبه", at({ أدب: 900 }))?.replacement).toBe("أدبه");
+  });
+
+  it("leaves a rare short word alone", () => {
+    expect(spell("اجمه", at({ أجمة: 40_000 }))).toBeUndefined();
+  });
+
+  it("knows a word in اء with a pronoun, its hamza on either seat", () => {
+    const words = at({ أسماء: 1700, أبناء: 900, علماء: 1200, عملاء: 3000 });
+    for (const word of ["أسمائنا", "بأسمائنا", "أبناؤه", "وعلماؤنا"]) expect(spell(word, words)).toBeUndefined();
+  });
+
+  it("takes a second repair only after a hamza on a bare alef", () => {
+    // بالغائه is بإلغائه (cancelling it), never بالغاية.
+    const words = at({ غاية: 2000, غاي: 30_000 });
+    for (const word of ["بالغائه", "والغائه"]) expect(spell(word, words)).toBeUndefined();
+  });
+
+  it("doesn't take the alef that gets the hamza for the article", () => {
+    const words = at({ إله: 3000, آلهة: 9000, إلهة: 15_000 });
+    expect(spell("والهه", words)?.replacement).toBe("وإلهه");
+    expect(spell("الهه", words)?.replacement).toBe("إلهه");
+  });
+});

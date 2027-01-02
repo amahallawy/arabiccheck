@@ -198,10 +198,22 @@ function* splits(word: string, suffixes: readonly string[], minStem: number): Ge
 }
 
 /**
+ * Whether a word is a listed one in اء with a pronoun, its ء on a seat as the case asks: أسمائنا and أبناؤه, from أسماء and
+ * أبناء (AgDR-0046). The lists hold few of these forms.
+ */
+export function hasSeatedHamza(word: string, words: WordList): boolean {
+  for (const stem of splits(word, PRONOUNS.slice(1), 4)) {
+    if (/ا[ئؤ]$/.test(stem) && words.rank(`${stem.slice(0, -1)}ء`) !== undefined) return true;
+  }
+  return false;
+}
+
+/**
  * How a word is known to be correct:
  * - "strong": in the list, or a word in the list of three letters or more with clitics, an inflection
  *   and a pronoun, or with another imperfect prefix (ننسى is known if ينسى is), or with the accusative alef; or one
- *   of the words the list is missing, as it stands (AgDR-0034: with clitics too, fewer mistakes were fixed);
+ *   of the words the list is missing, as it stands (AgDR-0034: with clitics too, fewer mistakes were fixed); or a
+ *   listed word in اء with a pronoun (أسمائنا);
  * - "weak": only as clitics and endings around a two-letter stem in the list (وهت as و + هت), with the
  *   best such stem's rank;
  * - "unknown": neither.
@@ -221,7 +233,7 @@ export function reading(word: string, words: WordList): Reading {
   };
   if (words.isMore(word) || strong(word)) return { kind: "strong" };
   for (const stem of splits(word, SUFFIXES, 2)) if (strong(stem)) return { kind: "strong" };
-  if (isAccusative(word, words)) return { kind: "strong" };
+  if (isAccusative(word, words) || hasSeatedHamza(word, words)) return { kind: "strong" };
   return weak === undefined ? { kind: "unknown" } : { kind: "weak", rank: weak };
 }
 
@@ -292,6 +304,14 @@ const COST: Readonly<Record<SpellDetail, number>> = {
   keyboard: 3,
 };
 
+/** Below every other: nobody writes هدؤ for هدأ. */
+const FINAL_HAMZA_COST = 0;
+/**
+ * A word with ال takes no pronoun, so its last ه can only be ة (الاسئله): then that mistake costs nothing. Tested on the
+ * corrected word: in والهه the alef isn't the article's, it lacks a hamza (وإلهه).
+ */
+const WITH_ARTICLE = /^[وف]?(?:[بك]?ال|لل)/;
+
 /** The bare letters a hamza form may be typed as: its own seat, never another (أ is never و or ي). */
 const SEAT_OF: Readonly<Record<string, string>> = { أ: "ا", إ: "ا", آ: "ا", ؤ: "و", ئ: "يى", ء: "اويى" };
 
@@ -300,6 +320,13 @@ function isHamzaSlip(typed: string, right: string): boolean {
   if (HAMZA.has(typed) && HAMZA.has(right)) return true; // the wrong seat: مسئول for مسؤول
   const [hamza, bare] = HAMZA.has(typed) ? [typed, right] : [right, typed];
   return HAMZA.has(hamza) && (SEAT_OF[hamza] ?? "").includes(bare);
+}
+
+/** Whether `fixed` is `word` with one bare alef given its hamza or madda. */
+function addsAlefHamza(word: string, fixed: string): boolean {
+  if (word.length !== fixed.length) return false;
+  const at = [...word].findIndex((letter, i) => letter !== fixed[i]);
+  return word[at] === "ا" && "أإآ".includes(fixed[at]!) && word.slice(at + 1) === fixed.slice(at + 1);
 }
 
 /** The class of typing `typed` where `right` was meant, in AgDR-0009's order; undefined if none applies. */
@@ -336,6 +363,23 @@ const tier = (c: Candidate) => c.cost * 2 + (c.whole ? 0 : 1);
 /** The corrections one classed letter away, best first: by tier, then by frequency. */
 function candidates(word: string, words: WordList): Candidate[] {
   const best = new Map<string, Candidate>();
+  // هدؤ for هدوء: one letter for two.
+  if (/[^اأإآ]ؤ$/.test(word)) {
+    const fixed = `${word.slice(0, -1)}وء`;
+    const standing = candidateRank(fixed, words);
+    if (standing) best.set(fixed, { word: fixed, detail: "hamza", cost: FINAL_HAMZA_COST, ...standing });
+  }
+  // الاغطيه for الأغطية: two mistakes that often come together.
+  if (word.endsWith("ه")) {
+    for (let i = 0; i < word.length; i++) {
+      if (word[i] !== "ا") continue;
+      for (const hamza of "أإآ") {
+        const fixed = `${word.slice(0, i)}${hamza}${word.slice(i + 1, -1)}ة`;
+        const standing = candidateRank(fixed, words);
+        if (standing?.whole) best.set(fixed, { word: fixed, detail: "hamza", cost: COST.hamza + (WITH_ARTICLE.test(fixed) ? 0 : COST.taa_marbuta), ...standing });
+      }
+    }
+  }
   for (let i = 0; i < word.length; i++) {
     const typed = word[i]!;
     for (const right of LETTERS) {
@@ -410,9 +454,15 @@ export function spell(word: string, words: WordList): SpellFix | undefined {
     const [best, runnerUp] = twoDotCandidates(word, words);
     return best && best.rank <= MAX_RANK ? clearWinner(best, runnerUp) : undefined;
   }
+  // اغنيه reads as أغنيه (I sing it), which this would correct to أغنية. Only after a hamza on a bare alef: بالغائه is
+  // بإلغائه, and reading its ئ as ي would end in بالغاية.
+  // And only to a commoner word: والهه is وإلهه (and his God), not وإلهة.
+  const finished = known.kind === "unknown" && first.word.endsWith("ه") && addsAlefHamza(word, first.word) ? spell(first.word, words) : undefined;
+  if (finished?.detail === "taa_marbuta" && candidateRank(finished.replacement, words)!.rank < first.rank) return finished;
   if (first.rank > MAX_RANK) {
     const onlyNeighbour = all.length === 1 && first.whole && first.detail === "dots";
-    if (!onlyNeighbour || first.rank > MAX_RARE_RANK || word.length < RARE_MIN_LENGTH) return undefined;
+    const hamzaAndTaa = first.detail === "hamza" && word.endsWith("ه") && first.word.endsWith("ة");
+    if ((!onlyNeighbour && !hamzaAndTaa) || first.rank > MAX_RARE_RANK || word.length < RARE_MIN_LENGTH) return undefined;
   }
   return clearWinner(first, second);
 }

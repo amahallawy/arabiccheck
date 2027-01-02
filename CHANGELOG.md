@@ -9,6 +9,11 @@ while writing, and names the issue that has the detail. Versions follow
 Merged but not yet released. Each entry moves into the next version's section
 when that version ships.
 
+### Arabic: more misspelled words with one clear correction
+
+`هدؤ`, `الاغطيه`, `اغنيه` and `ضحنكا` are now corrected to `هدوء`, `الأغطية`, `أغنية` and `ضحكنا`.
+Correct words such as `أسمائنا` and `أبناؤه` are no longer changed. (#109)
+
 ### Arabic: `إن` after `قال`
 
 `قال أن الأمر بسيط` and `قالت المعلمة أنها ذكية` are now corrected to `إن` and `إنها`. `أن` stays

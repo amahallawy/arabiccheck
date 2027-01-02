@@ -91,4 +91,28 @@ describe("switchedWord", () => {
     expect(switchedWord("امه", at({ أنه: 280, أمه: 4300 }), "أمه")).toBeUndefined();
     expect(switchedWord("الطيرق", some, "الطريق")).toBeUndefined();
   });
+
+  it("finds a common word with the نا of we that the list lacks (AgDR-0046)", () => {
+    const common = at({ ضحك: 12_000, اكتشف: 2900, خاطر: 5000 });
+    expect(switchedWord("ضحنكا", common)).toEqual({ other: "ضحكنا", level: SWITCH_LEVELS.longRare });
+    expect(switchedWord("واكتشنفا", common)?.other).toBe("واكتشفنا");
+    expect(switchedWord("ضحكنا", common)).toBeUndefined();
+    expect(switchedWord("خارطات", common)).toBeUndefined();
+    expect(switchedWord("ضحنكا", at({ ضحك: COMMON_RANK + 1 }))).toBeUndefined();
+    expect(switchedWord("ضحنكا", common, "ضحكا")).toBeUndefined();
+  });
+
+  it("leaves alone a verb whose نا is us (AgDR-0046)", () => {
+    const common = at({ يقع: 900, تلحق: 9000, يكتب: 2000, كتبت: 3000 });
+    for (const word of ["يعقنا", "تلقحنا", "يكبتنا", "تكبتنا", "ويعقنا", "سيكبتنا"]) expect(switchedWord(word, common)).toBeUndefined();
+  });
+
+  it("leaves alone a rare word with a whole نا (AgDR-0046)", () => {
+    const common = at({ سرب: 900, سلع: 2000, هرب: 3000, استقر: 4000 });
+    for (const word of ["رسبنا", "سعلنا", "وهبرنا", "استرقنا"]) expect(switchedWord(word, common)).toBeUndefined();
+  });
+
+  it("leaves alone a word in اء with a pronoun (AgDR-0046)", () => {
+    expect(switchedWord("أنبائهم", at({ أنباء: 4000, أبنائهم: 6000 }))).toBeUndefined();
+  });
 });
