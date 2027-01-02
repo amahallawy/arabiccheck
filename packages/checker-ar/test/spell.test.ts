@@ -393,4 +393,16 @@ describe("words with one clear correction (AgDR-0046)", () => {
     const words = at({ أسماء: 1700, أبناء: 900, علماء: 1200, عملاء: 3000 });
     for (const word of ["أسمائنا", "بأسمائنا", "أبناؤه", "وعلماؤنا"]) expect(spell(word, words)).toBeUndefined();
   });
+
+  it("takes a second repair only after a hamza on a bare alef", () => {
+    // بالغائه is بإلغائه (cancelling it), never بالغاية.
+    const words = at({ غاية: 2000, غاي: 30_000 });
+    for (const word of ["بالغائه", "والغائه"]) expect(spell(word, words)).toBeUndefined();
+  });
+
+  it("doesn't take the alef that gets the hamza for the article", () => {
+    const words = at({ إله: 3000, آلهة: 9000, إلهة: 15_000 });
+    expect(spell("والهه", words)?.replacement).toBe("وإلهه");
+    expect(spell("الهه", words)?.replacement).toBe("إلهه");
+  });
 });

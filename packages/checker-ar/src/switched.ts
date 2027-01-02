@@ -1,5 +1,5 @@
 import { isAddressForm } from "./address.js";
-import { FINAL_LETTER_INSIDE, MIN_RANK_RATIO, reading, type WordList } from "./spell.js";
+import { FINAL_LETTER_INSIDE, hasSeatedHamza, MIN_RANK_RATIO, reading, type WordList } from "./spell.js";
 import { CLITICS, isSpellingVariant } from "./slips.js";
 
 /**
@@ -33,6 +33,8 @@ const MIN_SWITCH_LENGTH = 4;
 const MIN_MEEM_NOON_LENGTH = 3;
 /** For a switched word the lists only know without its ending (ضحنكا). */
 const MIN_FORM_LENGTH = 5;
+/** How a present-tense verb starts, where نا is "us": يعقنا (he disobeys us) is right, and not يقعنا. */
+const MAY_BE_PRESENT = /^[وف]?[سل]?[أنيت]/;
 
 /** `word` with each two neighbouring letters switched. */
 function switches(word: string): Set<string> {
@@ -48,10 +50,10 @@ function switches(word: string): Set<string> {
 
 /**
  * A common word with the نا of "we" that the lists lack, for a typed word that can't be read as correct: ضحنكا for ضحكنا
- * (AgDR-0046). With other endings more correct words were changed than wrong ones: خارطات became خاطرات.
+ * (AgDR-0046). Not for a word that may be a present-tense verb. With other endings more correct words were changed than wrong ones: خارطات became خاطرات.
  */
 function switchedWeForm(typed: string, words: WordList): string | undefined {
-  if (typed.length < MIN_FORM_LENGTH || reading(typed, words).kind !== "unknown") return undefined;
+  if (typed.length < MIN_FORM_LENGTH || MAY_BE_PRESENT.test(typed) || reading(typed, words).kind !== "unknown") return undefined;
   let best: { word: string; rank: number } | undefined;
   for (const word of switches(typed)) {
     const stem = /^[وف]?(.{3,})نا$/.exec(word)?.[1];
@@ -105,6 +107,8 @@ export function switchedWord(typed: string, words: WordList, current?: string): 
   if (words.rank(typed) !== undefined) return undefined;
   if (current !== undefined && isSpellingVariant(typed, current)) return undefined;
   if (onlyLacksHamza(typed, words) || isAddressForm(typed, words)) return undefined;
+  // أنبائهم (their news) is right, and not أبنائهم.
+  if (hasSeatedHamza(typed, words)) return undefined;
   const known = reading(typed, words).kind === "strong";
   let best: { other: string; changes: number; rank: number } | undefined;
   for (const word of unswitched(typed, known)) {

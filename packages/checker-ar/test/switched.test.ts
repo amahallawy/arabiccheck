@@ -101,4 +101,13 @@ describe("switchedWord", () => {
     expect(switchedWord("ضحنكا", at({ ضحك: COMMON_RANK + 1 }))).toBeUndefined();
     expect(switchedWord("ضحنكا", common, "ضحكا")).toBeUndefined();
   });
+
+  it("leaves alone a verb whose نا is us (AgDR-0046)", () => {
+    const common = at({ يقع: 900, تلحق: 9000, يكتب: 2000, كتبت: 3000 });
+    for (const word of ["يعقنا", "تلقحنا", "يكبتنا", "تكبتنا", "ويعقنا", "سيكبتنا"]) expect(switchedWord(word, common)).toBeUndefined();
+  });
+
+  it("leaves alone a word in اء with a pronoun (AgDR-0046)", () => {
+    expect(switchedWord("أنبائهم", at({ أنباء: 4000, أبنائهم: 6000 }))).toBeUndefined();
+  });
 });

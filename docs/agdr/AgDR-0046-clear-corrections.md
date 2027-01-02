@@ -26,11 +26,15 @@ It also changed correct words. `أسمائنا` isn't in the lists, so it became
 1. **Final `ؤ`**: try `وء`, ahead of every other repair.
 2. **Hamza and `ة` together**: try both at once. After `ال` this counts as one mistake, since such
    a word takes no pronoun. A word of six letters or more may be as rare as the 55,000th.
-   When only the hamza was missing and the result is a word that the speller would itself
-   correct to `ة`, it does so at once: `اغنيه`, `أغنيه`, `أغنية`.
+   The alef that gets the hamza must not be the one in `ال`: `والهه` is `وإلهه`, not `وآلهة`.
+   When only the hamza of a bare alef was missing and the result is a word that the speller would
+   itself correct to a commoner one in `ة`, it does so at once: `اغنيه`, `أغنيه`, `أغنية`.
+   This step has no limit on how rare the first word is, only the speller's usual limits on the second.
 3. **Switched letters in a "we" word**: when no listed word fits, try one of the 20,000 most common
-   words with `نا`, with or without `و` or `ف`. The deep check must still prefer it.
-4. **Words in `اء` with a pronoun are known**: `أسمائنا`, `أبناؤه`, `علماؤنا`.
+   words with `نا`, with or without `و` or `ف`. The deep check must still prefer it. A word that may
+   be a present-tense verb is left alone, since its `نا` is "us": `يعقنا`, `تلقحنا`.
+4. **Words in `اء` with a pronoun are known**: `أسمائنا`, `أبناؤه`, `علماؤنا`. They are never read as
+   switched letters either: `أنبائهم` ("their news") is not `أبنائهم`.
 
 ## Results
 
@@ -41,7 +45,7 @@ It also changed correct words. `أسمائنا` isn't in the lists, so it became
 | Marked sets | | 3 more fixed, no new false alarm |
 | Owner's four test texts, 1,315 mistakes, fixed | 1,081 | 1,092 |
 | News and UN text, 271,369 words | | 7 wrong changes gone, none new |
-| The 60,000 most common words: those with a hamza on `ا` and `ة`, typed without either | | 556 more corrected |
+| The 60,000 most common words: those with a hamza on `ا` and `ة`, typed without either | | 547 more corrected |
 | The same words with a pronoun added, 216,225 forms | | none newly changed by the speller |
 
 The sentences were written along with the rules, and the owner's texts showed which mistakes to
@@ -51,6 +55,8 @@ look at, so neither is a fair test.
 
 - `اسئله` still becomes `اسأله`, as before; `الاسئله` is now right.
 - `وضؤ` ("he was radiant", very rare) becomes `وضوء`.
+- Switched letters in a "we" verb that starts with `أ`, `ن`, `ي` or `ت` are missed unless the lists
+  have the verb with `نا`.
 - `وبيطخ` and `خجلو` are still missed: `بطيخ` and `خجول` are too rare.
 - `باجره` becomes `بأجرة` ("for a fee"), also when "for his wage" was meant.
 - The ids become `arabiccheck-spell@10` and `arabiccheck-slips@10`.
