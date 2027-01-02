@@ -107,6 +107,11 @@ describe("switchedWord", () => {
     for (const word of ["يعقنا", "تلقحنا", "يكبتنا", "تكبتنا", "ويعقنا", "سيكبتنا"]) expect(switchedWord(word, common)).toBeUndefined();
   });
 
+  it("leaves alone a rare word with a whole نا (AgDR-0046)", () => {
+    const common = at({ سرب: 900, سلع: 2000, هرب: 3000, استقر: 4000 });
+    for (const word of ["رسبنا", "سعلنا", "وهبرنا", "استرقنا"]) expect(switchedWord(word, common)).toBeUndefined();
+  });
+
   it("leaves alone a word in اء with a pronoun (AgDR-0046)", () => {
     expect(switchedWord("أنبائهم", at({ أنباء: 4000, أبنائهم: 6000 }))).toBeUndefined();
   });

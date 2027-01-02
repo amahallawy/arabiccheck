@@ -31,9 +31,10 @@ It also changed correct words. `أسمائنا` isn't in the lists, so it became
    itself correct to a commoner one in `ة`, it does so at once: `اغنيه`, `أغنيه`, `أغنية`.
    This step has no limit on how rare the first word is, only the speller's usual limits on the second.
 3. **Switched letters in a "we" word**: when no listed word fits, try one of the 20,000 most common
-   words with `نا`, with or without `و` or `ف`. The deep check must still prefer it. A word that may
-   be a present-tense verb is left alone, since its `نا` is "us": `يعقنا`, `تلقحنا`.
-4. **Words in `اء` with a pronoun are known**: `أسمائنا`, `أبناؤه`, `علماؤنا`. They are never read as
+   words with `نا`, with or without `و` or `ف`. The deep check must still prefer it. Only when
+   the switch broke the `نا` itself: a typed word that still ends in `نا` may be a rare one that is
+   right, such as `رسبنا` ("we failed"), `كفافنا` or `يعقنا` ("he disobeys us").
+4. **Words in `اء` of four letters or more are known with a pronoun**: `أسمائنا`, `أبناؤه`, `علماؤنا`. They are never read as
    switched letters either: `أنبائهم` ("their news") is not `أبنائهم`.
 
 ## Results
@@ -55,8 +56,9 @@ look at, so neither is a fair test.
 
 - `اسئله` still becomes `اسأله`, as before; `الاسئله` is now right.
 - `وضؤ` ("he was radiant", very rare) becomes `وضوء`.
-- Switched letters in a "we" verb that starts with `أ`, `ن`, `ي` or `ت` are missed unless the lists
-  have the verb with `نا`.
+- Letters switched before the `نا` of a "we" word are missed unless the lists have the word with `نا`.
+- `ماؤنا` still becomes `ماءنا`, as before: `ماء` has three letters.
+- `افريقيه` is missed: `أفريقي` is commoner than `أفريقية`.
 - `وبيطخ` and `خجلو` are still missed: `بطيخ` and `خجول` are too rare.
 - `باجره` becomes `بأجرة` ("for a fee"), also when "for his wage" was meant.
 - The ids become `arabiccheck-spell@10` and `arabiccheck-slips@10`.

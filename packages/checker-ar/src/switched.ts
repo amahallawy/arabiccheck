@@ -33,8 +33,6 @@ const MIN_SWITCH_LENGTH = 4;
 const MIN_MEEM_NOON_LENGTH = 3;
 /** For a switched word the lists only know without its ending (ضحنكا). */
 const MIN_FORM_LENGTH = 5;
-/** How a present-tense verb starts, where نا is "us": يعقنا (he disobeys us) is right, and not يقعنا. */
-const MAY_BE_PRESENT = /^[وف]?[سل]?[أنيت]/;
 
 /** `word` with each two neighbouring letters switched. */
 function switches(word: string): Set<string> {
@@ -50,10 +48,11 @@ function switches(word: string): Set<string> {
 
 /**
  * A common word with the نا of "we" that the lists lack, for a typed word that can't be read as correct: ضحنكا for ضحكنا
- * (AgDR-0046). Not for a word that may be a present-tense verb. With other endings more correct words were changed than wrong ones: خارطات became خاطرات.
+ * (AgDR-0046). Only when نا itself was broken: a word that ends in نا may be a rare one that is right, such as رسبنا
+ * (we failed) or يعقنا (he disobeys us). With other endings more correct words were changed than wrong ones: خارطات became خاطرات.
  */
 function switchedWeForm(typed: string, words: WordList): string | undefined {
-  if (typed.length < MIN_FORM_LENGTH || MAY_BE_PRESENT.test(typed) || reading(typed, words).kind !== "unknown") return undefined;
+  if (typed.length < MIN_FORM_LENGTH || typed.endsWith("نا") || reading(typed, words).kind !== "unknown") return undefined;
   let best: { word: string; rank: number } | undefined;
   for (const word of switches(typed)) {
     const stem = /^[وف]?(.{3,})نا$/.exec(word)?.[1];
